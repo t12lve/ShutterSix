@@ -5,6 +5,7 @@
 #include "backend.h"
 #include "camera.h"
 #include "config.h"
+#include "freecam.h"
 #include "input.h"
 #include "vicesuite.h"
 #include "rage/fault_guard.h"
@@ -368,6 +369,17 @@ struct MockWorld {
     vise::Vec3 gameplayCamPos{ 12.0f, 18.0f, 32.0f };
     vise::Vec3 gameplayCamRotRad{ 0.1f, 0.0f, 0.2f };
     float gameplayFov = 58.0f;
+    bool hasFinalRenderedCam = false;
+    vise::Vec3 finalCamPos{ 80.0f, 90.0f, 12.0f };
+    vise::Vec3 finalCamRotRad{ -0.15f, 0.08f, 1.2f };
+    float finalCamFov = 34.0f;
+    float finalCamNearClip = 0.25f;
+    uint32_t pauseStateFlags = 0u;
+    bool scriptCanBePaused = true;
+    int scriptPauseSetCalls = 0;
+    int gamePausedTrueCalls = 0;
+    int gamePausedFalseCalls = 0;
+    bool lastForceRelativeIfPaused = true;
     vise::Vec3 camPos{};
     vise::Vec3 camRotRad{};
     float camFov = 0.0f;
@@ -535,6 +547,43 @@ vise_status_t VISE_CALL MockInvokeNative(void* user, uint64_t hash, vise_native_
     }
     if (hash == N::CAMERA::RENDER_SCRIPT_CAMS) {
         m->renderScriptCams = (ctx->args[0] != 0u);
+        m->lastForceRelativeIfPaused = (ctx->args[3] != 0u);
+        return VISE_OK;
+    }
+    if (hash == N::CAMERA::GET_FINAL_RENDERED_CAM_COORD && m->hasFinalRenderedCam) {
+        PackVec3Returns(ctx, m->finalCamPos);
+        return VISE_OK;
+    }
+    if (hash == N::CAMERA::GET_FINAL_RENDERED_CAM_ROT && m->hasFinalRenderedCam) {
+        PackVec3Returns(ctx, m->finalCamRotRad);
+        return VISE_OK;
+    }
+    if (hash == N::CAMERA::GET_FINAL_RENDERED_CAM_FOV && m->hasFinalRenderedCam) {
+        ctx->return_count = 1u;
+        ctx->returns[0] = static_cast<uint64_t>(std::bit_cast<uint32_t>(m->finalCamFov));
+        return VISE_OK;
+    }
+    if (hash == N::CAMERA::GET_FINAL_RENDERED_CAM_NEAR_CLIP && m->hasFinalRenderedCam) {
+        ctx->return_count = 1u;
+        ctx->returns[0] = static_cast<uint64_t>(std::bit_cast<uint32_t>(m->finalCamNearClip));
+        return VISE_OK;
+    }
+    if (hash == N::MISC::_GET_PAUSE_STATE_FLAGS) {
+        ctx->return_count = 1u;
+        ctx->returns[0] = static_cast<uint64_t>(m->pauseStateFlags);
+        return VISE_OK;
+    }
+    if (hash == N::MISC::SET_THIS_SCRIPT_CAN_BE_PAUSED) {
+        m->scriptCanBePaused = (ctx->args[0] != 0u);
+        ++m->scriptPauseSetCalls;
+        return VISE_OK;
+    }
+    if (hash == N::MISC::SET_GAME_PAUSED) {
+        if (ctx->args[0] != 0u) {
+            ++m->gamePausedTrueCalls;
+        } else {
+            ++m->gamePausedFalseCalls;
+        }
         return VISE_OK;
     }
     if (hash == N::CAMERA::DESTROY_CAM) {
@@ -680,6 +729,66 @@ void TestRageCamSession() {
 }
 
 // ------------------------------------------------------------------ config / waypoints / runtime
+
+void TestNativePhotoModeSupport() {
+    MockWorld world{};
+    world.hasFinalRenderedCam = true;
+    world.pauseStateFlags = 0x04u; // Simulate native Photo Mode pause ownership
+
+    vise_host_api_v1 host{};
+    host.size = sizeof(host);
+    host.abi_major = VISE_ABI_MAJOR;
+    host.abi_minor = VISE_ABI_MINOR;
+    host.ctx = &world;
+    host.query_capability = &MockQueryCap;
+    host.invoke_native = &MockInvokeNative;
+
+    vc::Config cfg{};
+    cfg.moveDamping = 0.0f;
+    vc::RageCamSession session;
+
+    // 1. Passive telemetry polling mirrors GET_FINAL_RENDERED_CAM_* while FreeCam is OFF.
+    session.Tick(&host, vc::CamInput{}, cfg, 0.016f);
+    {
+        const vc::SessionSnapshot passive = session.Snapshot();
+        CHECK(!passive.active);
+        CHECK(passive.nativePaused && passive.pauseStateFlags == 0x04u);
+        CHECK(Near(passive.cam.pos[0], 80.0f) && Near(passive.cam.pos[1], 90.0f) && Near(passive.cam.pos[2], 12.0f));
+        CHECK(Near(passive.cam.fov, 34.0f));
+        CHECK(Near(passive.cam.nearClip, 0.25f));
+    }
+
+    // 2. Activating inside native Photo Mode seeds from GET_FINAL_RENDERED_CAM_*,
+    //    sets script pause immunity, and passes force_relative_if_paused = false.
+    CHECK(session.Activate(&host, cfg));
+    CHECK(!world.scriptCanBePaused && world.scriptPauseSetCalls >= 1);
+    CHECK(!world.lastForceRelativeIfPaused);
+    CHECK(Near(world.camPos.x, 80.0f) && Near(world.camPos.y, 90.0f) && Near(world.camPos.z, 12.0f));
+    CHECK(Near(world.camFov, 34.0f));
+    CHECK(Near(world.camRotRad.y, 0.08f));
+
+    // 3. Frame-skip / Deactivate must NOT call SET_GAME_PAUSED(false) when Photo Mode owns the pause.
+    vc::SessionControls ctrls{};
+    ctrls.timePaused = true;
+    ctrls.hardPause = true;
+    ctrls.pendingFrameSkips = 1;
+    session.Tick(&host, vc::CamInput{}, cfg, ctrls, 0.016f);
+    CHECK(world.gamePausedFalseCalls == 0);
+
+    session.Deactivate(&host, cfg);
+    CHECK(world.gamePausedFalseCalls == 0);
+    CHECK(world.scriptCanBePaused); // restored cleanly on exit
+
+    // 4. Fallback check: scheduler default defer wait is <= 16ms for paused responsiveness.
+    CHECK(vc::rage::ScriptTickScheduler::kDefaultFallbackDeferWait <= std::chrono::milliseconds(16));
+
+    // 5. Dead-man input-capture watchdog check (never lock user out when script ticks stall).
+    CHECK(!vc::FreeCam::IsTickTimestampFresh(1000u, 0u, 350u));
+    CHECK(vc::FreeCam::IsTickTimestampFresh(1000u, 800u, 350u));
+    CHECK(vc::FreeCam::IsTickTimestampFresh(1000u, 650u, 350u));
+    CHECK(!vc::FreeCam::IsTickTimestampFresh(1000u, 649u, 350u));
+    CHECK(!vc::FreeCam::IsTickTimestampFresh(500u, 600u, 350u));
+}
 
 void TestWaypointsPersistence() {
     const std::filesystem::path dir = TempDir(L"vicecam_wp_tests");
@@ -924,6 +1033,7 @@ int main() {
     TestFaultGuard();
     TestInlineHookChaining();
     TestRageCamSession();
+    TestNativePhotoModeSupport();
     TestWaypointsPersistence();
     TestConfig();
     std::printf("%d/%d checks passed\n", g_checks - g_failures, g_checks);

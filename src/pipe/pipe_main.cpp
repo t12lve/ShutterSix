@@ -9,9 +9,9 @@
 #include "../ui/rangefinder_style.h"
 #include "../ui/rangefinder_ui.h"
 
-#include <imgui.h>
 #include <Windows.h>
 
+#include <cstdio>
 #include <cstring>
 #include <filesystem>
 #include <string>
@@ -25,6 +25,12 @@ s6::ui::RangefinderViewModel g_uiVm{};
 std::vector<s6::pipe::lut_upload::DiscoveredLut> g_cachedLuts;
 bool g_lutsScanned = false;
 bool g_styleApplied = false;
+bool g_loggedFirstBeginEffects = false;
+bool g_loggedFirstOverlay = false;
+bool g_announcedPipeReady = false;
+bool g_hasPrevToastSnap = false;
+s6::ipc::ShutterSixIpcBlock g_prevToastSnap{};
+uint64_t g_lastOverlayFrame = ~0ull;
 
 std::filesystem::path GetHostProcessDir() {
     wchar_t pathBuf[MAX_PATH]{};
@@ -59,10 +65,55 @@ void RefreshPipeFlags(s6::ipc::ShutterSixIpcBlock& snap) {
     snap.nrDetected = g_pipe.nr.detected ? 1u : 0u;
 }
 
+void UpdateIpcAutoToasts(const s6::ipc::ShutterSixIpcBlock& cur) {
+    if (!g_hasPrevToastSnap) {
+        g_prevToastSnap = cur;
+        g_hasPrevToastSnap = true;
+        return;
+    }
+
+    const bool prevFreecam = (g_prevToastSnap.uiFlags & s6::ipc::UiFlags::kFreecamActive) != 0u;
+    const bool curFreecam = (cur.uiFlags & s6::ipc::UiFlags::kFreecamActive) != 0u;
+    if (prevFreecam != curFreecam) {
+        s6::ui::PushToast("FREECAM", curFreecam ? "ON" : "OFF",
+                          curFreecam ? s6::ui::ToastTone::Active : s6::ui::ToastTone::Neutral, "ipc_freecam");
+    }
+
+    const bool prevPaused = (g_prevToastSnap.uiFlags & s6::ipc::UiFlags::kTimePaused) != 0u;
+    const bool curPaused = (cur.uiFlags & s6::ipc::UiFlags::kTimePaused) != 0u;
+    if (prevPaused != curPaused) {
+        s6::ui::PushToast("TIMESTOP", curPaused ? "ON" : "OFF",
+                          curPaused ? s6::ui::ToastTone::Active : s6::ui::ToastTone::Neutral, "ipc_timestop");
+    }
+
+    const bool prevHudHidden = (g_prevToastSnap.uiFlags & s6::ipc::UiFlags::kGameHudHidden) != 0u;
+    const bool curHudHidden = (cur.uiFlags & s6::ipc::UiFlags::kGameHudHidden) != 0u;
+    if (prevHudHidden != curHudHidden) {
+        s6::ui::PushToast("HUD", curHudHidden ? "HIDDEN" : "VISIBLE",
+                          curHudHidden ? s6::ui::ToastTone::Active : s6::ui::ToastTone::Neutral, "ipc_hud");
+    }
+
+    if (g_prevToastSnap.hotsampleW != cur.hotsampleW || g_prevToastSnap.hotsampleH != cur.hotsampleH) {
+        char buf[64]{};
+        if (cur.hotsampleW > 0u && cur.hotsampleH > 0u) {
+            std::snprintf(buf, sizeof(buf), "%ux%u", cur.hotsampleW, cur.hotsampleH);
+            s6::ui::PushToast("HOTSAMPLE", buf, s6::ui::ToastTone::Active, "ipc_hotsample");
+        } else {
+            s6::ui::PushToast("HOTSAMPLE", "NATIVE", s6::ui::ToastTone::Neutral, "ipc_hotsample");
+        }
+    }
+
+    if (g_prevToastSnap.captureReqSeq != cur.captureReqSeq && cur.captureReqSeq != 0u) {
+        s6::ui::PushToast("SHUTTER", "CAPTURING", s6::ui::ToastTone::Success, "ipc_shutter");
+    }
+
+    g_prevToastSnap = cur;
+}
+
 void OnInitEffectRuntime(reshade::api::effect_runtime* runtime) {
     g_pipe.activeRuntime = runtime;
     g_pipe.gameDir = GetHostProcessDir();
-    g_pipe.ipc.Open(true);
+    const bool ipcOk = g_pipe.ipc.Open(true);
 
     s6::pipe::lut_upload::CacheOpticsUniforms(runtime, g_pipe.uniforms);
     g_pipe.shaderActive = g_pipe.uniforms.valid;
@@ -70,6 +121,23 @@ void OnInitEffectRuntime(reshade::api::effect_runtime* runtime) {
     g_pipe.depthAvailable = s6::pipe::capture::IsDepthAvailable(runtime);
     g_lutsScanned = false;
     g_styleApplied = false;
+    g_loggedFirstBeginEffects = false;
+    g_loggedFirstOverlay = false;
+
+    char msg[256]{};
+    std::snprintf(msg, sizeof(msg),
+                  "ShutterSix_Pipe: init_effect_runtime | IPC=%s | Optics=%d | Depth=%d | DLSS5_NR=%d (%s)",
+                  ipcOk ? "connected" : "failed",
+                  g_pipe.shaderActive ? 1 : 0,
+                  g_pipe.depthAvailable ? 1 : 0,
+                  g_pipe.nr.detected ? 1 : 0,
+                  g_pipe.nr.backendName.empty() ? "none" : g_pipe.nr.backendName.c_str());
+    reshade::log::message(reshade::log::level::info, msg);
+
+    if (ipcOk && !g_announcedPipeReady) {
+        s6::ui::PushToast("SHUTTERSIX", "PIPE READY", s6::ui::ToastTone::Success, "pipe_ready");
+        g_announcedPipeReady = true;
+    }
 }
 
 void OnDestroyEffectRuntime(reshade::api::effect_runtime* runtime) {
@@ -78,6 +146,7 @@ void OnDestroyEffectRuntime(reshade::api::effect_runtime* runtime) {
         g_pipe.uniforms = {};
         g_pipe.shaderActive = false;
         g_styleApplied = false;
+        reshade::log::message(reshade::log::level::info, "ShutterSix_Pipe: destroy_effect_runtime");
     }
 }
 
@@ -88,6 +157,10 @@ void OnReshadeBeginEffects(reshade::api::effect_runtime* runtime,
     if (runtime != g_pipe.activeRuntime) {
         return;
     }
+    if (!g_loggedFirstBeginEffects) {
+        g_loggedFirstBeginEffects = true;
+        reshade::log::message(reshade::log::level::info, "ShutterSix_Pipe: first reshade_begin_effects tick");
+    }
     if (!g_pipe.ipc.IsOpen()) {
         g_pipe.ipc.Open(true);
     }
@@ -96,6 +169,7 @@ void OnReshadeBeginEffects(reshade::api::effect_runtime* runtime,
     if (g_pipe.ipc.Read(snap)) {
         g_pipe.lastSnapshot = snap;
         g_pipe.hasSnapshot = true;
+        UpdateIpcAutoToasts(snap);
     } else if (g_pipe.hasSnapshot) {
         snap = g_pipe.lastSnapshot;
     }
@@ -107,6 +181,9 @@ void OnReshadeBeginEffects(reshade::api::effect_runtime* runtime,
         if (!requestedLut.empty()) {
             g_pipe.lutLoaded = s6::pipe::lut_upload::LoadAndUploadLut(
                 runtime, g_pipe.uniforms, g_pipe.gameDir, requestedLut, g_pipe.activeLutSize);
+            if (g_pipe.lutLoaded) {
+                s6::ui::PushToast("LUT", requestedLut.c_str(), s6::ui::ToastTone::Active, "ipc_lut");
+            }
         } else {
             g_pipe.lutLoaded = false;
         }
@@ -140,10 +217,20 @@ void OnReshadeFinishEffects(reshade::api::effect_runtime* runtime,
     g_pipe.ipc.Write(snap);
 }
 
-void OnReshadeOverlay(reshade::api::effect_runtime* runtime) {
+void OnAlwaysVisibleOverlay(reshade::api::effect_runtime* runtime) {
     if (runtime != g_pipe.activeRuntime) {
         return;
     }
+    if (g_lastOverlayFrame == g_pipe.frameCounter) {
+        return;
+    }
+    g_lastOverlayFrame = g_pipe.frameCounter;
+
+    if (!g_loggedFirstOverlay) {
+        g_loggedFirstOverlay = true;
+        reshade::log::message(reshade::log::level::info, "ShutterSix_Pipe: overlay active");
+    }
+
     if (!g_styleApplied) {
         s6::ui::ApplyRangefinderStyle(ImGui::GetStyle());
         g_styleApplied = true;
@@ -171,15 +258,19 @@ void OnReshadeOverlay(reshade::api::effect_runtime* runtime) {
         return;
     }
 
+    s6::ui::RenderToasts(g_uiVm.drawerOpen, g_uiVm.captureBusy, g_uiVm.uiScale, g_uiVm.viewportW, nullptr);
+
     bool dirty = false;
     s6::ui::RangefinderCallbacks cb{};
     cb.onReloadLuts = [&]() {
         RefreshLutCatalog();
         ++snap.lutReloadSeq;
+        s6::ui::PushToast("LUTS", "RELOADED", s6::ui::ToastTone::Success, "ipc_lut_reload");
         dirty = true;
     };
     cb.onCaptureShutter = [&]() {
         ++snap.captureReqSeq;
+        s6::ui::PushToast("SHUTTER", "CAPTURING", s6::ui::ToastTone::Success, "ipc_shutter");
         dirty = true;
     };
     cb.onCloseDrawer = [&]() {
@@ -207,6 +298,21 @@ void OnReshadeOverlay(reshade::api::effect_runtime* runtime) {
     }
 }
 
+void OnSettingsOverlay(reshade::api::effect_runtime* runtime) {
+    if (runtime != g_pipe.activeRuntime) {
+        return;
+    }
+    ImGui::Text("ShutterSix Pipe  |  IPC: %s  |  Optics: %s  |  DLSS 5 NR: %s",
+                g_pipe.ipc.IsOpen() ? "OK" : "WAIT",
+                g_pipe.shaderActive ? "OK" : "WAIT",
+                g_pipe.nr.detected ? "DETECTED" : "NOT DETECTED");
+    if (ImGui::Button("Toggle Rangefinder Drawer")) {
+        g_pipe.lastSnapshot.uiFlags ^= s6::ipc::UiFlags::kDrawerOpen;
+        g_pipe.hasSnapshot = true;
+        g_pipe.ipc.Write(g_pipe.lastSnapshot);
+    }
+}
+
 } // namespace
 
 extern "C" __declspec(dllexport) const char* NAME = "ShutterSix_Pipe";
@@ -220,15 +326,18 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD reason, LPVOID /*reserved*/) {
             if (!reshade::register_addon(hModule)) {
                 return FALSE;
             }
+            reshade::log::message(reshade::log::level::info, "ShutterSix_Pipe: registered addon (API 20)");
             reshade::register_event<reshade::addon_event::init_effect_runtime>(&OnInitEffectRuntime);
             reshade::register_event<reshade::addon_event::destroy_effect_runtime>(&OnDestroyEffectRuntime);
             reshade::register_event<reshade::addon_event::reshade_begin_effects>(&OnReshadeBeginEffects);
             reshade::register_event<reshade::addon_event::reshade_finish_effects>(&OnReshadeFinishEffects);
-            reshade::register_event<reshade::addon_event::reshade_overlay>(&OnReshadeOverlay);
+            reshade::register_overlay(nullptr, &OnAlwaysVisibleOverlay);
+            reshade::register_overlay("ShutterSix", &OnSettingsOverlay);
             break;
 
         case DLL_PROCESS_DETACH:
-            reshade::unregister_event<reshade::addon_event::reshade_overlay>(&OnReshadeOverlay);
+            reshade::unregister_overlay("ShutterSix", &OnSettingsOverlay);
+            reshade::unregister_overlay(nullptr, &OnAlwaysVisibleOverlay);
             reshade::unregister_event<reshade::addon_event::reshade_finish_effects>(&OnReshadeFinishEffects);
             reshade::unregister_event<reshade::addon_event::reshade_begin_effects>(&OnReshadeBeginEffects);
             reshade::unregister_event<reshade::addon_event::destroy_effect_runtime>(&OnDestroyEffectRuntime);

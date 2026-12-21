@@ -73,7 +73,11 @@ s6::ipc::ShutterSixIpcBlock g_localIpc{};
 uint64_t g_asiHeartbeat = 0;
 uint64_t g_lastSeenPipeHeartbeat = 0;
 ULONGLONG g_lastPipeBeatTick = 0;
+std::atomic<uint64_t> g_lastScriptTickMs{ 0 };
 std::atomic<bool> g_shutterRequested{ false };
+std::atomic<bool> g_pipeClosedDrawer{ false };
+bool g_lastSentDrawerOpen = false;
+bool g_haveSentDrawerOpen = false;
 
 RageCamSession g_scriptSession;
 IGameBackend* g_backend = nullptr;
@@ -88,6 +92,7 @@ void PushCommand(Command cmd) {
 }
 
 void VISE_CALL OnScriptTick(const vise_host_api_v1* host, float dtSeconds) {
+    g_lastScriptTickMs.store(GetTickCount64(), std::memory_order_release);
     Config cfg{};
     CamInput in{};
     SessionControls ctrls{};
@@ -283,7 +288,25 @@ void TickRender(const Config& cfg, float dt, bool focused, bool textInputActive)
         g_autoCycleElapsedSec = 0.0f;
     }
 
-    Input::SetCaptured(snapActive);
+    // Dead-man input watchdog: only swallow game input while the script thread is actively ticking.
+    const bool tickFresh = IsScriptTickFresh(350u);
+    Input::SetCaptured(snapActive && tickFresh);
+}
+
+bool IsScriptTickFresh(uint64_t maxAgeMs) noexcept {
+    return IsTickTimestampFresh(GetTickCount64(), g_lastScriptTickMs.load(std::memory_order_acquire), maxAgeMs);
+}
+
+void ForceReleaseInput() noexcept {
+    {
+        std::lock_guard<std::mutex> lock(g_mailboxMutex);
+        g_snapshot.active = false;
+    }
+    Input::SetCaptured(false);
+}
+
+bool ConsumePipeDrawerCloseRequest() noexcept {
+    return g_pipeClosedDrawer.exchange(false, std::memory_order_acq_rel);
 }
 
 void SyncIpc(const Config& cfg, HWND gameHwnd, bool drawerOpen) {
@@ -301,14 +324,42 @@ void SyncIpc(const Config& cfg, HWND gameHwnd, bool drawerOpen) {
             g_lastSeenPipeHeartbeat = peer.pipeHeartbeat;
             g_lastPipeBeatTick = GetTickCount64();
         }
-        // Preserve pipe-owned state fields while updating ASI-owned fields.
+        // Preserve ALL pipe-owned fields so ASI telemetry updates never clobber ReShade UI/optics/NR state.
         g_localIpc.pipeHeartbeat = peer.pipeHeartbeat;
         g_localIpc.pipeFlags = peer.pipeFlags;
+        g_localIpc.captureFlags = peer.captureFlags;
+        g_localIpc.fisheyeMode = peer.fisheyeMode;
+        g_localIpc.fisheyeStrength = peer.fisheyeStrength;
+        g_localIpc.fisheyeCircular = peer.fisheyeCircular;
+        g_localIpc.fisheyeChromatic = peer.fisheyeChromatic;
+        g_localIpc.opticalDofEnabled = peer.opticalDofEnabled;
+        g_localIpc.dofFocusDist = peer.dofFocusDist;
+        g_localIpc.dofApertureFStop = peer.dofApertureFStop;
+        g_localIpc.dofFocusUv[0] = peer.dofFocusUv[0];
+        g_localIpc.dofFocusUv[1] = peer.dofFocusUv[1];
+        g_localIpc.lutIndex = peer.lutIndex;
+        g_localIpc.lutIntensity = peer.lutIntensity;
+        g_localIpc.grainIntensity = peer.grainIntensity;
+        g_localIpc.vignetteIntensity = peer.vignetteIntensity;
+        g_localIpc.nrMode = peer.nrMode;
+        g_localIpc.nrWarmupFrames = peer.nrWarmupFrames;
+        g_localIpc.nrIntensity = peer.nrIntensity;
         g_localIpc.nrDetected = peer.nrDetected;
         g_localIpc.captureAckSeq = peer.captureAckSeq;
         g_localIpc.captureErrorCode = peer.captureErrorCode;
+        g_localIpc.lutReloadSeq = peer.lutReloadSeq;
         g_localIpc.maskTarget = peer.maskTarget;
         g_localIpc.maskPhase = peer.maskPhase;
+        std::memcpy(g_localIpc.activeLutName, peer.activeLutName, sizeof(g_localIpc.activeLutName));
+        // If ReShade pipe cleared kDrawerOpen via its close button while we thought it was open, honor it.
+        const bool peerDrawerOpen = (peer.uiFlags & s6::ipc::UiFlags::kDrawerOpen) != 0u;
+        if (g_haveSentDrawerOpen && g_lastSentDrawerOpen && drawerOpen && !peerDrawerOpen) {
+            g_pipeClosedDrawer.store(true, std::memory_order_release);
+        }
+        // Preserve pipe-initiated captureReqSeq bumps.
+        if (peer.captureReqSeq > g_localIpc.captureReqSeq) {
+            g_localIpc.captureReqSeq = peer.captureReqSeq;
+        }
     }
 
     SessionSnapshot snap{};
@@ -319,6 +370,12 @@ void SyncIpc(const Config& cfg, HWND gameHwnd, bool drawerOpen) {
             // Forward 2-frame differential cutout mask phase requests into the script thread.
             g_controls.maskTarget = peer.maskTarget;
             g_controls.maskPhase = peer.maskPhase;
+            if ((peer.uiFlags & s6::ipc::UiFlags::kTimePaused) != 0u) {
+                g_controls.timePaused = true;
+            }
+            if ((peer.uiFlags & s6::ipc::UiFlags::kGameHudHidden) != 0u) {
+                g_controls.gameHudHidden = true;
+            }
         }
         snap = g_snapshot;
         ctrls = g_controls;
@@ -326,9 +383,13 @@ void SyncIpc(const Config& cfg, HWND gameHwnd, bool drawerOpen) {
 
     g_localIpc.asiHeartbeat = ++g_asiHeartbeat;
 
-    uint32_t uiFlags = 0u;
+    // Preserve pipe-owned kBypassAllShaders bit while updating ASI-owned uiFlags.
+    uint32_t uiFlags = readOk ? (peer.uiFlags & s6::ipc::UiFlags::kBypassAllShaders) : 0u;
     if (snap.active) uiFlags |= s6::ipc::UiFlags::kFreecamActive;
-    if (drawerOpen) uiFlags |= s6::ipc::UiFlags::kDrawerOpen;
+    const bool effectiveDrawerOpen = drawerOpen && !g_pipeClosedDrawer.load(std::memory_order_relaxed);
+    if (effectiveDrawerOpen) uiFlags |= s6::ipc::UiFlags::kDrawerOpen;
+    g_lastSentDrawerOpen = effectiveDrawerOpen;
+    g_haveSentDrawerOpen = true;
     if (cfg.hudMode != HudMode::Hidden) uiFlags |= s6::ipc::UiFlags::kTelemetryVisible;
     if (ctrls.gameHudHidden) uiFlags |= s6::ipc::UiFlags::kGameHudHidden;
     if (ctrls.nativeDofDisabled) uiFlags |= s6::ipc::UiFlags::kNativeDofDisabled;

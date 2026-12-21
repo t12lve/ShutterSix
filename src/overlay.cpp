@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "overlay.h"
 
+#include "inspector.h"
 #include "optics/focal_math.h"
 #include "ui/rangefinder_style.h"
 #include "ui/rangefinder_ui.h"
@@ -71,18 +72,27 @@ void ShutdownOverlay() {
 void NotifyCornerChanged(HudCorner corner) {
     g_cornerFlashText = CornerDisplayLabel(corner);
     g_cornerFlashUntilTick = GetTickCount64() + 2000ULL;
+    s6::ui::PushToast("HUD CORNER", CornerDisplayLabel(corner) + 8, s6::ui::ToastTone::Neutral, "hud_corner");
 }
 
 void RenderOverlay(const PillStatus& st, const Config& config, uint32_t backbufferWidth, uint32_t backbufferHeight) {
-    if (config.hudMode == HudMode::Hidden || backbufferWidth == 0 || backbufferHeight == 0) {
+    if (backbufferWidth == 0 || backbufferHeight == 0) {
+        return;
+    }
+
+    const float uiScale = std::clamp((static_cast<float>(backbufferHeight) / 1080.0f) * config.menuScale, 0.75f, 1.75f);
+    if (config.hudMode == HudMode::Hidden) {
+        // Keep discreet Rangefinder toasts visible even when the telemetry strip (H) is hidden.
+        s6::ui::RenderToasts(Inspector::IsOpen(), false, uiScale, backbufferWidth, g_fontRegular);
         return;
     }
 
     s6::ui::RangefinderViewModel vm;
     vm.isReshadePipe = false;
     vm.freecamActive = st.freeCam;
+    vm.drawerOpen = Inspector::IsOpen();
     vm.telemetryVisible = true;
-    vm.uiScale = std::clamp((static_cast<float>(backbufferHeight) / 1080.0f) * config.menuScale, 0.75f, 1.75f);
+    vm.uiScale = uiScale;
     vm.viewportW = backbufferWidth;
     vm.viewportH = backbufferHeight;
     vm.vFovDeg = st.fov;

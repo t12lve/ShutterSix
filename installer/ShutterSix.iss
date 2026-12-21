@@ -1,5 +1,5 @@
 #ifndef AppVersion
-  #define AppVersion "0.1.0"
+  #define AppVersion "0.2.0"
 #endif
 
 #define AppName "ShutterSix"
@@ -78,6 +78,7 @@ Source: "..\assets\luts\ShutterSixPLUS\*"; DestDir: "{localappdata}\ShutterSix\l
 Source: "..\LICENSE"; DestDir: "{app}\ShutterSix_Docs"; Components: Core; Flags: ignoreversion
 Source: "..\THIRD_PARTY_NOTICES.md"; DestDir: "{app}\ShutterSix_Docs"; Components: Core; Flags: ignoreversion
 Source: "..\assets\app.ico"; DestDir: "{app}\ShutterSix_Docs"; Components: Core; Flags: ignoreversion
+Source: "..\docs\GUIDE.html"; DestDir: "{app}\ShutterSix_Docs"; Components: Core; Flags: ignoreversion
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\ShutterSix_Docs"

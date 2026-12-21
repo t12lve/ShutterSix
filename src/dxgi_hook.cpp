@@ -236,7 +236,9 @@ void SetInspectorOpen(bool open) {
         Input::ResetMenuState();
     }
     g_inspectorOpen = open;
-    Input::SetUiOpen(open);
+    // Never swallow user input into an invisible drawer if the pipe is absent/unresponsive.
+    const bool uiVisible = !g_pipePumpMode.load(std::memory_order_acquire) || FreeCam::IsPipeActive();
+    Input::SetUiOpen(open && uiVisible);
 }
 
 void PollHotkeys(bool focused, bool textInputActive) {
@@ -267,7 +269,13 @@ void PollHotkeys(bool focused, bool textInputActive) {
     const bool gameHudDown = !textInputActive && vicesuite::ChordDown(ctl.keyGameHud, 0);
 
     if ((camDown && !g_hotkeyState.prevCam) || (camAltDown && !g_hotkeyState.prevCamAlt)) {
-        FreeCam::Toggle();
+        if (!FreeCam::IsScriptTickFresh(350u)) {
+            // Dead-man guard: script thread is stalled (e.g. Photo Mode paused all scripts).
+            // Release input capture immediately rather than locking the user out.
+            FreeCam::ForceReleaseInput();
+        } else {
+            FreeCam::Toggle();
+        }
     }
     if (inspectorDown && !g_hotkeyState.prevInspector) {
         SetInspectorOpen(!g_inspectorOpen);
@@ -990,6 +998,9 @@ DWORD WINAPI PipePumpThreadProc(LPVOID) {
         PollHotkeys(focused, false);
         TickCamera(focused, false);
         FreeCam::SyncIpc(g_config, hwnd, g_inspectorOpen);
+        if (FreeCam::ConsumePipeDrawerCloseRequest() && g_inspectorOpen) {
+            SetInspectorOpen(false);
+        }
         Sleep(8);
     }
     return 0;

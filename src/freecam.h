@@ -29,6 +29,23 @@ void TickRender(const Config& cfg, float dt, bool focused, bool textInputActive 
 // Synchronizes Local\ShutterSix_IPC_v1 (asiHeartbeat, telemetry, capture handshake, mask phase).
 void SyncIpc(const Config& cfg, HWND gameHwnd, bool drawerOpen);
 
+// Pure watchdog helper (testable without linking freecam.cpp).
+inline constexpr bool IsTickTimestampFresh(uint64_t nowMs, uint64_t lastTickMs, uint64_t maxAgeMs = 350u) noexcept {
+    if (lastTickMs == 0u || nowMs < lastTickMs) {
+        return false;
+    }
+    return (nowMs - lastTickMs) <= maxAgeMs;
+}
+
+// Returns true when the script thread ticked within maxAgeMs (dead-man safety watchdog).
+bool IsScriptTickFresh(uint64_t maxAgeMs = 350u) noexcept;
+
+// Force-releases input capture immediately if the script thread stalled (never lock user out).
+void ForceReleaseInput() noexcept;
+
+// Returns true once when ShutterSix_Pipe cleared kDrawerOpen via its Close button.
+bool ConsumePipeDrawerCloseRequest() noexcept;
+
 // Returns true when ShutterSix_Pipe.addon64 is loaded or actively heartbeating via IPC.
 bool IsPipeActive() noexcept;
 

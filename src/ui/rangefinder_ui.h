@@ -218,6 +218,25 @@ struct RangefinderUiState {
     char newPathName[64] = "Path 1";
 };
 
+enum class ToastTone : uint8_t {
+    Neutral = 0, // muted slate #5E6570 (toggle off / neutral info)
+    Active  = 1, // Leica red #C2412D (toggle on / action / capture)
+    Success = 2, // sage #6E9E75 (saved / captured)
+};
+
+// Thread-safe discreet Rangefinder toast notification (deduped by key, max 4 visible, auto-hidden on capture).
+void PushToast(const char* label,
+               const char* value,
+               ToastTone tone = ToastTone::Active,
+               const char* dedupeKey = nullptr);
+
+// Render stacked top-right toasts (shifts left of the 320px Right Drawer when open; deduplicates per frame).
+void RenderToasts(bool drawerOpen,
+                  bool captureBusy,
+                  float uiScale = 1.0f,
+                  uint32_t viewportW = 0u,
+                  ImFont* monoFont = nullptr);
+
 // Render the 320px docked Right Drawer (Tab).
 void RenderRangefinderDrawer(RangefinderViewModel& vm,
                              const RangefinderCallbacks& cb,

@@ -1,0 +1,891 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ShutterSix — Guide d'utilisation v0.2.0</title>
+<style>
+  :root {
+    --bg-void: #0F1012;
+    --bg-surface: #16181B;
+    --bg-card: #1E2126;
+    --bg-hover: #272B31;
+    --border: #2C313A;
+    --border-soft: rgba(255, 255, 255, 0.10);
+    --ink: #E8EAEF;
+    --ink-2: #9CA3AF;
+    --ink-muted: #5E6570;
+    --accent: #C2412D;
+    --accent-subtle: rgba(194, 65, 45, 0.14);
+    --sage: #6E9E75;
+    --brass: #C29B57;
+    --font-sans: "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-mono: "Cascadia Mono", "Consolas", "SFMono-Regular", Menlo, monospace;
+    --radius: 3px;
+  }
+
+  * { box-sizing: border-box; }
+
+  html {
+    background: var(--bg-void);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 15px;
+    line-height: 1.58;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    margin: 0;
+    background: var(--bg-void);
+    color: var(--ink);
+  }
+
+  a {
+    color: var(--ink);
+    text-decoration: none;
+    border-bottom: 1px solid var(--border);
+  }
+  a:hover {
+    border-bottom-color: var(--accent);
+  }
+
+  code, pre, .kbd, .mono {
+    font-family: var(--font-mono);
+  }
+
+  code {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 2px;
+    padding: 0.08em 0.35em;
+    font-size: 0.88em;
+    color: var(--ink);
+  }
+
+  pre {
+    background: var(--bg-surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 14px 16px;
+    overflow-x: auto;
+    font-size: 0.85em;
+    line-height: 1.55;
+    color: var(--ink-2);
+    margin: 14px 0;
+  }
+
+  .kbd {
+    display: inline-block;
+    background: var(--bg-void);
+    border: 1px solid var(--border);
+    border-radius: 2px;
+    padding: 2px 6px;
+    font-size: 0.8em;
+    line-height: 1.3;
+    color: var(--ink);
+    white-space: nowrap;
+  }
+
+  /* Layout */
+  .shell {
+    display: grid;
+    grid-template-columns: 248px minmax(0, 1fr);
+    min-height: 100vh;
+  }
+
+  .sidebar {
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    overflow-y: auto;
+    background: var(--bg-surface);
+    border-right: 1px solid var(--border);
+    padding: 24px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding-bottom: 16px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .brand-title {
+    font-size: 16px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    color: var(--ink);
+    line-height: 1.2;
+  }
+
+  .brand-sub {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--ink-muted);
+    margin-top: 2px;
+  }
+
+  .nav-group {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .nav-label {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--ink-muted);
+    margin-bottom: 6px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+
+  .nav-link {
+    display: block;
+    padding: 6px 10px;
+    border: none;
+    border-left: 2px solid transparent;
+    border-radius: 0 2px 2px 0;
+    color: var(--ink-2);
+    font-size: 13.5px;
+    line-height: 1.35;
+  }
+  .nav-link:hover, .nav-link.active {
+    background: var(--bg-card);
+    color: var(--ink);
+    border-left-color: var(--accent);
+    border-bottom: none;
+  }
+
+  .sidebar-foot {
+    margin-top: auto;
+    padding-top: 14px;
+    border-top: 1px solid var(--border);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--ink-muted);
+    line-height: 1.5;
+  }
+
+  .main {
+    padding: 36px 48px 72px;
+    max-width: 960px;
+    width: 100%;
+  }
+
+  /* Header */
+  .hero {
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 24px;
+    margin-bottom: 32px;
+  }
+
+  .hero-top {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 12px;
+    flex-wrap: wrap;
+  }
+
+  h1 {
+    margin: 0 0 8px;
+    font-size: 30px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    color: var(--ink);
+    line-height: 1.2;
+  }
+
+  .lead {
+    margin: 0;
+    color: var(--ink-2);
+    font-size: 15.5px;
+    max-width: 68ch;
+  }
+
+  /* Status chips */
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    padding: 3px 8px;
+    border-radius: 2px;
+    background: var(--bg-surface);
+    border: 1px solid var(--border);
+    color: var(--ink-2);
+    white-space: nowrap;
+  }
+  .chip.primary { color: var(--ink); }
+  .chip.muted { color: var(--ink-muted); }
+  .dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    display: inline-block;
+    flex-shrink: 0;
+  }
+  .dot-accent { background: var(--accent); }
+  .dot-sage { background: var(--sage); }
+  .dot-brass { background: var(--brass); }
+  .dot-slate { background: var(--ink-muted); }
+
+  /* Sections */
+  section {
+    margin-bottom: 44px;
+    scroll-margin-top: 24px;
+  }
+
+  h2 {
+    margin: 0 0 14px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--border);
+    font-size: 19px;
+    font-weight: 600;
+    color: var(--ink);
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+  }
+
+  .sec-num {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--accent);
+    font-weight: 500;
+  }
+
+  h3 {
+    margin: 22px 0 8px;
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--ink);
+  }
+
+  p {
+    margin: 0 0 12px;
+    color: var(--ink-2);
+  }
+
+  ul {
+    margin: 8px 0 14px;
+    padding-left: 20px;
+    color: var(--ink-2);
+  }
+  li { margin-bottom: 6px; }
+
+  /* Cards & grids */
+  .grid-2 {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    margin: 14px 0;
+  }
+
+  .grid-4 {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+    margin: 14px 0;
+  }
+
+  .card {
+    background: var(--bg-surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 14px 16px;
+  }
+
+  .card-title {
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--ink);
+    margin: 0 0 6px;
+  }
+
+  .card p {
+    font-size: 13.5px;
+    margin: 0;
+    color: var(--ink-2);
+  }
+
+  .step-card {
+    background: var(--bg-surface);
+    border: 1px solid var(--border);
+    border-top: 2px solid var(--accent);
+    border-radius: var(--radius);
+    padding: 14px 14px 12px;
+  }
+
+  .step-kicker {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--ink-muted);
+    margin-bottom: 4px;
+  }
+
+  .step-title {
+    font-size: 14.5px;
+    font-weight: 600;
+    color: var(--ink);
+    margin-bottom: 6px;
+  }
+
+  /* Note callout */
+  .note {
+    background: var(--bg-surface);
+    border: 1px solid var(--border);
+    border-left: 2px solid var(--accent);
+    border-radius: 0 var(--radius) var(--radius) 0;
+    padding: 12px 14px;
+    margin: 14px 0;
+    font-size: 13.8px;
+    color: var(--ink-2);
+  }
+  .note strong { color: var(--ink); }
+
+  /* Tables */
+  .table-wrap {
+    overflow-x: auto;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--bg-surface);
+    margin: 12px 0;
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13.5px;
+  }
+
+  th {
+    text-align: left;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    font-weight: 500;
+    color: var(--ink-muted);
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--border);
+    background: var(--bg-card);
+  }
+
+  td {
+    padding: 9px 12px;
+    border-bottom: 1px solid var(--border);
+    color: var(--ink-2);
+    vertical-align: top;
+  }
+
+  tr:last-child td { border-bottom: none; }
+  td strong { color: var(--ink); font-weight: 500; }
+
+  /* Layout switcher */
+  .switcher-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 10px;
+  }
+
+  .segmented {
+    display: inline-flex;
+    background: var(--bg-void);
+    border: 1px solid var(--border);
+    border-radius: 2px;
+    overflow: hidden;
+  }
+
+  .seg-btn {
+    background: transparent;
+    color: var(--ink-2);
+    border: none;
+    padding: 6px 14px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    cursor: pointer;
+    border-bottom: 2px solid transparent;
+  }
+  .seg-btn:hover {
+    background: var(--bg-hover);
+    color: var(--ink);
+  }
+  .seg-btn.active {
+    background: var(--accent-subtle);
+    color: var(--ink);
+    border-bottom-color: var(--accent);
+  }
+
+  /* Toast legend */
+  .toast-demo {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    background: var(--bg-surface);
+    border: 1px solid var(--border);
+    border-left: 2px solid var(--ink-muted);
+    border-radius: 2px;
+    padding: 6px 10px;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    margin: 4px 6px 4px 0;
+  }
+  .toast-demo.active { border-left-color: var(--accent); }
+  .toast-demo.success { border-left-color: var(--sage); }
+  .toast-demo .t-lbl { color: var(--ink-2); }
+  .toast-demo .t-val { color: var(--ink); }
+
+  /* Focal rail visual */
+  .focal-rail {
+    display: grid;
+    grid-template-columns: repeat(9, 1fr);
+    background: var(--bg-void);
+    border: 1px solid var(--border);
+    border-radius: 2px;
+    margin: 12px 0;
+    font-family: var(--font-mono);
+    font-size: 12px;
+  }
+  .focal-rail span {
+    text-align: center;
+    padding: 7px 4px;
+    color: var(--ink-2);
+    border-right: 1px solid var(--border);
+  }
+  .focal-rail span:last-child { border-right: none; }
+  .focal-rail span.on {
+    background: var(--accent-subtle);
+    color: var(--ink);
+    border-bottom: 2px solid var(--accent);
+  }
+
+  /* FAQ */
+  details {
+    background: var(--bg-surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    margin-bottom: 8px;
+  }
+  summary {
+    padding: 11px 14px;
+    cursor: pointer;
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--ink);
+    list-style: none;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::before {
+    content: "+ ";
+    font-family: var(--font-mono);
+    color: var(--accent);
+  }
+  details[open] summary::before { content: "- "; }
+  details .faq-body {
+    padding: 0 14px 12px;
+    font-size: 13.5px;
+    color: var(--ink-2);
+    border-top: 1px solid var(--border);
+    padding-top: 10px;
+  }
+
+  .footer {
+    border-top: 1px solid var(--border);
+    padding-top: 18px;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    color: var(--ink-muted);
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  @media (max-width: 900px) {
+    .shell { grid-template-columns: 1fr; }
+    .sidebar {
+      position: static;
+      height: auto;
+      border-right: none;
+      border-bottom: 1px solid var(--border);
+    }
+    .nav-group { flex-direction: row; flex-wrap: wrap; gap: 4px; }
+    .nav-link { border-left: none; border-bottom: 2px solid transparent; padding: 5px 8px; }
+    .nav-link:hover, .nav-link.active { border-bottom-color: var(--accent); }
+    .main { padding: 24px 18px 48px; }
+    .grid-2, .grid-4 { grid-template-columns: 1fr; }
+    .focal-rail { grid-template-columns: repeat(5, 1fr); }
+  }
+
+  @media print {
+    :root {
+      --bg-void: #FFFFFF;
+      --bg-surface: #FFFFFF;
+      --bg-card: #F5F6F8;
+      --border: #D0D5DD;
+      --ink: #111318;
+      --ink-2: #343A46;
+      --ink-muted: #5E6570;
+    }
+    .sidebar, .switcher-bar .segmented { display: none; }
+    .shell { grid-template-columns: 1fr; }
+    .main { padding: 0; max-width: 100%; }
+    section { break-inside: avoid; margin-bottom: 24px; }
+    a { border-bottom: none; }
+  }
+</style>
+</head>
+<body>
+<div class="shell">
+  <aside class="sidebar">
+    <div class="brand">
+      <!-- Inline ShutterSix 6-blade aperture iris SVG -->
+      <svg width="34" height="34" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="ShutterSix Iris">
+        <circle cx="32" cy="32" r="28" stroke="#E8EAEF" stroke-width="2" />
+        <polygon points="32,14 47.6,23 47.6,41 32,50 16.4,41 16.4,23" stroke="#9CA3AF" stroke-width="1.4" fill="none" />
+        <line x1="32" y1="4" x2="40" y2="23" stroke="#E8EAEF" stroke-width="1.6" />
+        <line x1="56.2" y1="18" x2="41.5" y2="31.5" stroke="#E8EAEF" stroke-width="1.6" />
+        <line x1="56.2" y1="46" x2="34.5" y2="41" stroke="#E8EAEF" stroke-width="1.6" />
+        <line x1="32" y1="60" x2="24" y2="41" stroke="#E8EAEF" stroke-width="1.6" />
+        <line x1="7.8" y1="46" x2="22.5" y2="32.5" stroke="#E8EAEF" stroke-width="1.6" />
+        <line x1="7.8" y1="18" x2="29.5" y2="23" stroke="#E8EAEF" stroke-width="1.6" />
+        <circle cx="52" cy="12" r="3.2" fill="#C2412D" />
+      </svg>
+      <div>
+        <div class="brand-title">SHUTTERSIX</div>
+        <div class="brand-sub">Guide d'utilisation v0.2.0</div>
+      </div>
+    </div>
+
+    <nav class="nav-group" aria-label="Table des matières">
+      <div class="nav-label">Sommaire</div>
+      <a class="nav-link" href="#demarrage">1. Premier lancement</a>
+      <a class="nav-link" href="#raccourcis">2. Raccourcis complets</a>
+      <a class="nav-link" href="#photomode">3. Mode Photo natif</a>
+      <a class="nav-link" href="#workflow">4. Workflow en 4 étapes</a>
+      <a class="nav-link" href="#onglets">5. Onglets &amp; Toasts</a>
+      <a class="nav-link" href="#captures">6. Captures RAW &amp; LUTs</a>
+      <a class="nav-link" href="#config">7. Config &amp; Dépannage</a>
+    </nav>
+
+    <div class="sidebar-foot">
+      100% hors-ligne<br>
+      Zéro télémétrie<br>
+      GNU GPL v3
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="hero">
+      <div class="hero-top">
+        <span class="chip primary"><span class="dot dot-accent"></span>RANGEFINDER UI</span>
+        <span class="chip primary">PIPE: RESHADE</span>
+        <span class="chip">PIPE: STANDALONE</span>
+        <span class="chip muted">ZERO TELEMETRY</span>
+      </div>
+      <h1>ShutterSix — Guide d'utilisation</h1>
+      <p class="lead">Suite de photographie virtuelle pour GTA VI (VODKA &amp; VISE) avec optique 35 mm, captures RAW multi-passes (EXR FP16, Depth 16-bit, masque cutout), LUTs 3D et intégration transparente au Mode Photo natif.</p>
+    </header>
+
+    <!-- 1. Premier lancement -->
+    <section id="demarrage">
+      <h2><span class="sec-num">01</span> Premier lancement (VODKA / VISE + ReShade 6.9.1)</h2>
+      <p>L'installeur <code>ShutterSix-Setup-v0.2.0.0.exe</code> détecte automatiquement votre installation <strong>VODKA</strong> (<code>mods\</code>) ou <strong>VISE</strong> (<code>plugins\</code>). Si vous sélectionnez directement le dossier <code>mods</code> ou <code>plugins</code>, il remonte automatiquement d'un niveau pour éviter tout doublon <code>mods\mods\</code>.</p>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-title"><span class="chip primary">PIPE: RESHADE</span> &nbsp;Recommandé</div>
+          <p>Actif dès que <strong>ReShade 6.9.1 Add-on Support</strong> (inclus dans l'installeur) et <code>ShutterSix_Pipe.addon64</code> sont chargés. ShutterSix désactive son propre hook DX12 pour éviter tout conflit avec DLSS/FSR Frame Generation et débloque la capture HDR/EXR, le Depth 16-bit et les LUTs GPU.</p>
+        </div>
+        <div class="card">
+          <div class="card-title"><span class="chip">PIPE: STANDALONE</span> &nbsp;Repli autonome</div>
+          <p>Actif si ReShade est absent ou désactivé. <code>ShutterSix.asi</code> affiche exactement le même tiroir Rangefinder via son rendu DX12 intégré, avec toutes les fonctions de caméra, focales, chemins Catmull-Rom, éclairages studio et hotsampling.</p>
+        </div>
+      </div>
+
+      <ul>
+        <li><strong>Menu ReShade :</strong> appuyez sur <span class="kbd">Home</span> (Origine). L'effet pré-configuré <code>ShutterSix_Optics.fx</code> est chargé automatiquement via <code>ShutterSix_Default.ini</code> avec des valeurs neutres.</li>
+        <li><strong>Tiroir ShutterSix :</strong> appuyez sur <span class="kbd">Tab</span> pour ouvrir ou fermer le panneau droit (320 px).</li>
+        <li><strong>Bandeau télémétrie :</strong> appuyez sur <span class="kbd">H</span> pour afficher/masquer la barre minimale en bas à gauche (les toasts discrets restent actifs même bandeau masqué).</li>
+      </ul>
+    </section>
+
+    <!-- 2. Raccourcis complets -->
+    <section id="raccourcis">
+      <h2><span class="sec-num">02</span> Raccourcis complets</h2>
+      <div class="switcher-bar">
+        <p style="margin:0;">Disposition clavier détectée automatiquement au premier lancement. Basculez ci-dessous pour consulter les touches :</p>
+        <div class="segmented" role="group" aria-label="Disposition clavier">
+          <button type="button" class="seg-btn active" data-layout="azerty">AZERTY</button>
+          <button type="button" class="seg-btn" data-layout="qwerty">QWERTY</button>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Action</th>
+              <th id="col-kbd">Clavier (AZERTY)</th>
+              <th>Manette XInput</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Activer / Quitter FreeCam</strong></td>
+              <td><span class="kbd">End</span> ou <span class="kbd">Ctrl+Shift+P</span></td>
+              <td><span class="kbd">L3 + R3</span></td>
+            </tr>
+            <tr>
+              <td><strong>Ouvrir / Fermer le tiroir</strong></td>
+              <td><span class="kbd">Tab</span></td>
+              <td><span class="kbd">LB + RB + Y</span></td>
+            </tr>
+            <tr>
+              <td><strong>Déplacement horizontal</strong></td>
+              <td data-azerty="Z / Q / S / D" data-qwerty="W / A / S / D"><span class="kbd">Z / Q / S / D</span></td>
+              <td>Stick gauche</td>
+            </tr>
+            <tr>
+              <td><strong>Monter / Descendre</strong></td>
+              <td data-azerty="A / E" data-qwerty="Q / E"><span class="kbd">A / E</span></td>
+              <td><span class="kbd">RT / LT</span></td>
+            </tr>
+            <tr>
+              <td><strong>Vitesse rapide / Micro-précision</strong></td>
+              <td><span class="kbd">Shift</span> (rapide) / <span class="kbd">Ctrl</span> (micro)</td>
+              <td>—</td>
+            </tr>
+            <tr>
+              <td><strong>Focale (zoom 35 mm)</strong></td>
+              <td>Molette souris</td>
+              <td>Selon réglage UI</td>
+            </tr>
+            <tr>
+              <td><strong>Bandeau télémétrie</strong></td>
+              <td><span class="kbd">H</span></td>
+              <td>—</td>
+            </tr>
+            <tr>
+              <td><strong>Masquer HUD / Minimap du jeu</strong></td>
+              <td><span class="kbd">Suppr</span> (<span class="mono">Delete</span>)</td>
+              <td>—</td>
+            </tr>
+            <tr>
+              <td><strong>Déclencheur capture (Shutter)</strong></td>
+              <td><span class="kbd">Espace</span> ou <span class="kbd">F11</span></td>
+              <td>Bouton Capture UI</td>
+            </tr>
+            <tr>
+              <td><strong>Timestop (Pause / Reprise)</strong></td>
+              <td><span class="kbd">P</span> ou <span class="kbd">Numpad 0</span></td>
+              <td>—</td>
+            </tr>
+            <tr>
+              <td><strong>Frame-Skip (image suivante)</strong></td>
+              <td><span class="kbd">.</span> ou <span class="kbd">PageDown</span></td>
+              <td>—</td>
+            </tr>
+            <tr>
+              <td><strong>Slots caméra 1 à 5</strong></td>
+              <td><span class="kbd">Ctrl+F1..F5</span> (sauver) / <span class="kbd">F1..F5</span> (rappeler)</td>
+              <td>Onglet <code>Optics</code></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="note"><strong>Zéro conflit :</strong> les touches VODKA (<span class="kbd">F5–F10</span>), VISE (<span class="kbd">Insert</span> / <span class="kbd">F4</span>) et ReShade (<span class="kbd">Home</span>) sont préservées. Toutes les touches sont modifiables dans <code>ShutterSix.ini</code>.</div>
+    </section>
+
+    <!-- 3. Mode Photo natif -->
+    <section id="photomode">
+      <h2><span class="sec-num">03</span> Utiliser ShutterSix dans le Mode Photo natif</h2>
+      <p>ShutterSix est conçu pour fonctionner <strong>directement à l'intérieur du Mode Photo natif</strong> de GTA VI sans casser votre cadrage ni figer son interface.</p>
+      <ul>
+        <li><strong>Reprise automatique du cadrage (<code>GET_FINAL_RENDERED_CAM_*</code>) :</strong> lorsque vous activez le FreeCam (<span class="kbd">End</span>) depuis le Mode Photo natif, ShutterSix reprend exactement la position, la rotation, le roulis, la focale et le plan proche (<code>near clip</code>) déjà cadrés. Lorsque le FreeCam est désactivé, la télémétrie et ReShade continuent de suivre la caméra native en direct.</li>
+        <li><strong>Tick fluide à ~60 Hz pendant la pause :</strong> le planificateur interne réduit l'attente de repli à <code>16 ms</code> et déclare le script insensible à la pause (<code>SET_THIS_SCRIPT_CAN_BE_PAUSED(false)</code>). Les mouvements caméra, l'interface et les toasts restent fluides même lorsque le jeu est figé.</li>
+        <li><strong>Protection de la pause native :</strong> ShutterSix mémorise l'état de pause présent à l'entrée (<code>_GET_PAUSE_STATE_FLAGS</code>). En quittant le FreeCam ou en utilisant le Frame-Skip, il ne force jamais la reprise du jeu si le Mode Photo natif était propriétaire de la pause.</li>
+      </ul>
+    </section>
+
+    <!-- 4. Workflow en 4 étapes -->
+    <section id="workflow">
+      <h2><span class="sec-num">04</span> Workflow photo en 4 étapes</h2>
+      <div class="grid-4">
+        <div class="step-card">
+          <div class="step-kicker">ÉTAPE 1</div>
+          <div class="step-title">Cadrer</div>
+          <p>Activez FreeCam (<span class="kbd">End</span>) ou ouvrez le Mode Photo natif. Choisissez une focale sur le rail 35 mm et peaufinez avec <span class="kbd">Ctrl</span> (micro-précision).</p>
+        </div>
+        <div class="step-card">
+          <div class="step-kicker">ÉTAPE 2</div>
+          <div class="step-title">Figer</div>
+          <p>Appuyez sur <span class="kbd">P</span> (Timestop) ou avancez image par image avec <span class="kbd">.</span> / <span class="kbd">PageDown</span>. Masquez le HUD natif avec <span class="kbd">Suppr</span>.</p>
+        </div>
+        <div class="step-card">
+          <div class="step-kicker">ÉTAPE 3</div>
+          <div class="step-title">Régler</div>
+          <p>Ajustez <code>Optics</code> (DoF 6 lames, fisheye, near clip), <code>Color</code> (LUT 3D, grain, vignettage) et <code>Rig</code> (lumières studio, météo, chemins).</p>
+        </div>
+        <div class="step-card">
+          <div class="step-kicker">ÉTAPE 4</div>
+          <div class="step-title">Capturer</div>
+          <p>Déclenchez avec <span class="kbd">Espace</span> / <span class="kbd">F11</span>. L'UI et les toasts se masquent automatiquement pendant la capture multi-passes asynchrone.</p>
+        </div>
+      </div>
+      <div class="focal-rail" aria-label="Rail de focales 35 mm">
+        <span>12</span><span>16</span><span>24</span><span class="on">35</span><span>50</span><span>85</span><span>135</span><span>300</span><span>600</span>
+      </div>
+    </section>
+
+    <!-- 5. Guide des 4 onglets & Toasts -->
+    <section id="onglets">
+      <h2><span class="sec-num">05</span> Guide des 4 onglets Rangefinder &amp; Toasts</h2>
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-title">Optics</div>
+          <p>Rail rapide 35 mm (<code>12–600 mm</code>), vFOV fin (<code>1.0°–145.0°</code>), roulis horizon, vitesse &amp; amorti, <code>Near Clip</code>, persistance végétation/LOD, projection Fisheye (Stereographic / Equidistant / Equisolid + CA), désactivation du DoF natif, DoF optique 6 lames (clic-to-focus), et Slots caméra 1 à 5.</p>
+        </div>
+        <div class="card">
+          <div class="card-title">Color</div>
+          <p>Pont DLSS 5 Neural Rendering (<code>OFF</code>, <code>LIVE</code>, <code>CAPTURE ONLY</code> avec frames de préchauffage), sélecteur de LUTs 3D <code>.cube</code> + bouton <code>Reload</code>, intensité LUT, grain argentique fin, vignettage optique <code>cos⁴</code>, et mode <code>Bypass All Shaders</code>.</p>
+        </div>
+        <div class="card">
+          <div class="card-title">Capture</div>
+          <p>Sorties multi-passes (<code>EXR FP16</code>, <code>TIFF 16-bit</code>, <code>PNG</code>, <code>Depth 16-bit TIF</code>, masque cutout 2 frames Player/Vehicle/NPCs, Dual NR, sidecar JSON), presets Hotsampling (<code>4:5 IG</code>, <code>2:3</code>, <code>1:1</code>, <code>21:9</code>, <code>4K</code>, <code>6K</code>, <code>8K</code> + restauration native), Timestop, Slow-Mo, Frame-Skip et garde Alt-Tab.</p>
+        </div>
+        <div class="card">
+          <div class="card-title">Rig</div>
+          <p>Chemins caméra Catmull-Rom (création, ajout/édition/suppression de nœuds, scrub, lecture en boucle, mode relatif au joueur, tremblement main levée, import/export JSON), éclairages studio illimités (Point/Spot, Kelvin/RGB, attache World/Camera/Subject, atténuation ambiante), météo/heure/flaques/humidité et contrôles acteur.</p>
+        </div>
+      </div>
+
+      <h3>Signification des toasts discrets (en haut à droite)</h3>
+      <p>Les toasts se décalent automatiquement à gauche du tiroir lorsqu'il est ouvert, se dédoublonnent en place et ne sont <strong>jamais</strong> inclus dans les captures.</p>
+      <div>
+        <span class="toast-demo active"><span class="t-lbl">FREECAM</span><span class="t-val">ON</span></span>
+        <span class="toast-demo active"><span class="t-lbl">TIMESTOP</span><span class="t-val">HARD PAUSE</span></span>
+        <span class="toast-demo success"><span class="t-lbl">SHUTTER</span><span class="t-val">CAPTURED</span></span>
+        <span class="toast-demo success"><span class="t-lbl">SLOT 2</span><span class="t-val">SAVED</span></span>
+        <span class="toast-demo"><span class="t-lbl">HUD</span><span class="t-val">VISIBLE</span></span>
+        <span class="toast-demo"><span class="t-lbl">FRAME SKIP</span><span class="t-val">+1</span></span>
+      </div>
+      <ul>
+        <li><span class="dot dot-accent"></span> &nbsp;<strong>Rouge émail (<code>#C2412D</code>) :</strong> fonction active ou bascule activée (FreeCam, Timestop, HUD masqué, LUT, Fisheye, Hotsample).</li>
+        <li><span class="dot dot-sage"></span> &nbsp;<strong>Sauge (<code>#6E9E75</code>) :</strong> action confirmée / sauvegarde réussie (capture, slot, chemins, rig lumières).</li>
+        <li><span class="dot dot-slate"></span> &nbsp;<strong>Ardoise (<code>#5E6570</code>) :</strong> fonction désactivée, reprise ou info neutre (résolution native, Frame-Skip, coin HUD).</li>
+      </ul>
+    </section>
+
+    <!-- 6. Captures RAW & LUTs -->
+    <section id="captures">
+      <h2><span class="sec-num">06</span> Captures RAW &amp; LUTs 3D</h2>
+      <p>Toutes les captures sont écrites en arrière-plan (sans bloquer le rendu) dans un dossier horodaté :</p>
+      <pre>%USERPROFILE%\Pictures\ShutterSix\YYYY-MM-DD_HHMMSS\
+├── shot_0001.exr          # Image linéaire HDR FP16 (ZIP, sans clipping 8-bit)
+├── shot_0001.tif          # Optionnel : TIFF 16-bit RGB non compressé
+├── shot_0001.png          # Optionnel : aperçu SDR tonemappé ACES sans perte
+├── shot_0001_depth.tif    # Carte de profondeur Z 16-bit noir-vers-blanc
+├── shot_0001_mask.png     # Masque cutout 2 frames nettoyé (3x3 + lissage)
+└── shot_0001.json         # Sidecar complet (focale, vFOV, pos/rot, LUT, NR, météo)</pre>
+      <p>Si l'option <strong>Dual NR</strong> est activée, ShutterSix produit automatiquement une paire <code>_NR_OFF</code> et <code>_NR_ON</code> pour comparaison ou retouche.</p>
+
+      <h3>Bibliothèque de LUTs <code>.cube</code></h3>
+      <ul>
+        <li><strong>5 LUTs Starter incluses :</strong> <code>Kodak_2383_Clean</code>, <code>Portra_Neutral</code>, <code>Noir_HighContrast</code>, <code>Night_Neon_Balanced</code>, <code>Flat_Log_Edit</code> (<code>%LOCALAPPDATA%\ShutterSix\luts\starter\</code>).</li>
+        <li><strong>ShutterSixPLUS (40 LUTs, Free Forever) :</strong> inclus par défaut à l'installation dans <code>%LOCALAPPDATA%\ShutterSix\luts\ShutterSixPLUS\</code> (5 LUTs par univers : Tropical/Vice, Neon Night, Art/Editorial, Instagram Clean, Glitch, Gritty/Film Burn, Classy/Luxury, Noir).</li>
+        <li><strong>LUTs personnelles :</strong> copiez vos fichiers <code>.cube</code> (<code>17³</code>, <code>33³</code> ou <code>65³</code>) dans <code>%LOCALAPPDATA%\ShutterSix\luts\custom\</code> puis cliquez sur <code>Reload</code> dans l'onglet <code>Color</code>.</li>
+      </ul>
+    </section>
+
+    <!-- 7. Configuration & Dépannage -->
+    <section id="config">
+      <h2><span class="sec-num">07</span> Fichiers de configuration &amp; Dépannage</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Fichier</th>
+              <th>Rôle</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>%LOCALAPPDATA%\ShutterSix\ShutterSix.ini</code></td>
+              <td>Raccourcis clavier/manette, sensibilité, disposition AZERTY/QWERTY, dossier de capture, slots caméra 1–5 et paramètres par défaut (rechargement à chaud).</td>
+            </tr>
+            <tr>
+              <td><code>%LOCALAPPDATA%\ShutterSix\ShutterSixPaths.json</code></td>
+              <td>Chemins caméra Catmull-Rom sauvegardés depuis l'onglet <code>Rig</code>.</td>
+            </tr>
+            <tr>
+              <td><code>%LOCALAPPDATA%\ShutterSix\ShutterSixRigs.json</code></td>
+              <td>Configurations de lumières studio (Point/Spot, Kelvin, attachement, intensité ambiante).</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>FAQ rapide</h3>
+      <details>
+        <summary>Le badge affiche PIPE: STANDALONE au lieu de PIPE: RESHADE</summary>
+        <div class="faq-body">Vérifiez que <code>dxgi.dll</code> (ReShade Add-on Support) et <code>ShutterSix_Pipe.addon64</code> sont bien placés à la racine du jeu (à côté de <code>vodka.exe</code> ou <code>vise_core.dll</code>, pas dans <code>mods\</code>). Relancez le jeu et vérifiez avec <span class="kbd">Home</span> que l'add-on apparaît dans l'onglet <em>Add-ons</em> de ReShade.</div>
+      </details>
+      <details>
+        <summary>Y a-t-il un risque de double hook avec DLSS / FSR Frame Generation ?</summary>
+        <div class="faq-body">Non. Dès que <code>ShutterSix_Pipe.addon64</code> est détecté en mémoire, <code>ShutterSix.asi</code> n'installe aucun hook DX12 <code>Present</code> et délègue intégralement l'affichage et la capture à ReShade.</div>
+      </details>
+      <details>
+        <summary>Le badge affiche NR: NOT DETECTED</summary>
+        <div class="faq-body">C'est normal si aucun module DLSS 5 Neural Rendering compatible (<code>nvngx_dlssnr.dll</code>, add-on GITC Uplift ou RenoDX DLSS 5) n'est chargé dans le processus du jeu. Toutes les autres fonctions Optics, LUTs et captures HDR/EXR restent pleinement opérationnelles.</div>
+      </details>
+      <details>
+        <summary>Les raccourcis clavier ne correspondent pas à mon clavier</summary>
+        <div class="faq-body">ShutterSix interroge la langue de votre disposition Windows au premier lancement. Vous pouvez réassigner n'importe quelle touche dans <code>%LOCALAPPDATA%\ShutterSix\ShutterSix.ini</code> sans redémarrer le jeu.</div>
+      </details>
+    </section>
+
+    <footer class="footer">
+      <span>ShutterSix v0.2.0 — Fork de PEVsufferer/ViceCam (GNU GPL v3)</span>
+      <span>100% local · Zéro réseau · Zéro télémétrie</span>
+    </footer>
+  </main>
+</div>
+
+<script>
+(function () {
+  var btns = document.querySelectorAll('.seg-btn[data-layout]');
+  var col = document.getElementById('col-kbd');
+  var cells = document.querySelectorAll('td[data-azerty][data-qwerty]');
+
+  function setLayout(layout) {
+    btns.forEach(function (b) {
+      b.classList.toggle('active', b.getAttribute('data-layout') === layout);
+    });
+    if (col) {
+      col.textContent = 'Clavier (' + layout.toUpperCase() + ')';
+    }
+    cells.forEach(function (td) {
+      var val = td.getAttribute('data-' + layout);
+      td.innerHTML = '<span class="kbd">' + val + '</span>';
+    });
+  }
+
+  btns.forEach(function (b) {
+    b.addEventListener('click', function () {
+      setLayout(b.getAttribute('data-layout'));
+    });
+  });
+})();
+</script>
+</body>
+</html>

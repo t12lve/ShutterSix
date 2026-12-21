@@ -128,6 +128,83 @@ void InvokeUnlockTimeScale(const vise_host_api_v1* host) noexcept {
     (void)host->invoke_native(host->ctx, vise::natives::MISC::_UNLOCK_TIME_SCALE, &nc.ctx);
 }
 
+uint32_t InvokeGetPauseStateFlags(const vise_host_api_v1* host) noexcept {
+    if (!host || !host->invoke_native) {
+        return 0u;
+    }
+    vise::NativeCall nc{};
+    if (host->invoke_native(host->ctx, vise::natives::MISC::_GET_PAUSE_STATE_FLAGS, &nc.ctx) != VISE_OK) {
+        return 0u;
+    }
+    return static_cast<uint32_t>(nc.return_i32());
+}
+
+void InvokeSetThisScriptCanBePaused(const vise_host_api_v1* host, bool canBePaused) noexcept {
+    if (!host || !host->invoke_native) {
+        return;
+    }
+    vise::NativeCall nc{};
+    nc.push_bool(canBePaused);
+    (void)host->invoke_native(host->ctx, vise::natives::MISC::SET_THIS_SCRIPT_CAN_BE_PAUSED, &nc.ctx);
+}
+
+bool TryReadFinalRenderedCam(const vise_host_api_v1* host,
+                             vise::Vec3& outPos,
+                             vise::Vec3& outRotRad,
+                             float& outFovDeg,
+                             float& outNearClip,
+                             bool& outHasPos,
+                             bool& outHasRot,
+                             bool& outHasFov,
+                             bool& outHasNear) noexcept {
+    outHasPos = outHasRot = outHasFov = outHasNear = false;
+    if (!host || !host->invoke_native) {
+        return false;
+    }
+    {
+        vise::NativeCall nc{};
+        if (host->invoke_native(host->ctx, vise::natives::CAMERA::GET_FINAL_RENDERED_CAM_COORD, &nc.ctx) == VISE_OK) {
+            const vise::Vec3 v = nc.return_vec3();
+            if (vise::game::is_finite(v) && (v.x != 0.0f || v.y != 0.0f || v.z != 0.0f)) {
+                outPos = v;
+                outHasPos = true;
+            }
+        }
+    }
+    {
+        vise::NativeCall nc{};
+        nc.push_i32(2);
+        if (host->invoke_native(host->ctx, vise::natives::CAMERA::GET_FINAL_RENDERED_CAM_ROT, &nc.ctx) == VISE_OK) {
+            const vise::Vec3 r = nc.return_vec3();
+            if (vise::game::is_finite(r)) {
+                outRotRad = r;
+                outHasRot = true;
+            }
+        }
+    }
+    {
+        vise::NativeCall nc{};
+        if (host->invoke_native(host->ctx, vise::natives::CAMERA::GET_FINAL_RENDERED_CAM_FOV, &nc.ctx) == VISE_OK) {
+            const float fov = nc.return_f32();
+            if (std::isfinite(fov) && fov >= 1.0f && fov <= 145.0f) {
+                outFovDeg = fov;
+                outHasFov = true;
+            }
+        }
+    }
+    {
+        vise::NativeCall nc{};
+        if (host->invoke_native(host->ctx, vise::natives::CAMERA::GET_FINAL_RENDERED_CAM_NEAR_CLIP, &nc.ctx) == VISE_OK) {
+            const float clip = nc.return_f32();
+            if (std::isfinite(clip) && clip >= 0.001f && clip <= 10.0f) {
+                outNearClip = clip;
+                outHasNear = true;
+            }
+        }
+    }
+    return outHasPos || outHasRot || outHasFov || outHasNear;
+}
+
 void InvokeDrawLightWithRange(const vise_host_api_v1* host,
                               const float pos[3],
                               const float rgb[3],
@@ -226,9 +303,18 @@ void RageCamSession::InitFromConfig(const Config& cfg) noexcept {
 void RageCamSession::SeedFromPlayer(const vise_host_api_v1* host, const Config& cfg) noexcept {
     InitFromConfig(cfg);
     vise::game::Camera cam(host);
-    vise::Vec3 pos = cam.coords();
-    const vise::Vec3 rotRad = cam.cam_rot_rad(2);
-    const float fov = cam.fov();
+
+    vise::Vec3 finalPos{}, finalRotRad{};
+    float finalFov = 0.0f;
+    float finalNear = 0.0f;
+    bool hasFinalPos = false, hasFinalRot = false, hasFinalFov = false, hasFinalNear = false;
+    (void)TryReadFinalRenderedCam(
+        host, finalPos, finalRotRad, finalFov, finalNear,
+        hasFinalPos, hasFinalRot, hasFinalFov, hasFinalNear);
+
+    vise::Vec3 pos = hasFinalPos ? finalPos : cam.coords();
+    const vise::Vec3 rotRad = hasFinalRot ? finalRotRad : cam.cam_rot_rad(2);
+    const float fov = hasFinalFov ? finalFov : cam.fov();
 
     if (!vise::game::is_finite(pos) || (pos.x == 0.0f && pos.y == 0.0f && pos.z == 0.0f)) {
         const auto ped = vise::game::Player::local(host).ped();
@@ -245,14 +331,16 @@ void RageCamSession::SeedFromPlayer(const vise_host_api_v1* host, const Config& 
     }
     cam_.vel[0] = cam_.vel[1] = cam_.vel[2] = 0.0f;
     cam_.pitch = std::isfinite(rotRad.x) ? ClampPitchDeg(RadToDeg(rotRad.x)) : 0.0f;
-    cam_.roll = 0.0f;
+    cam_.roll = hasFinalRot && std::isfinite(rotRad.y) ? WrapDeg(RadToDeg(rotRad.y)) : 0.0f;
     cam_.yaw = std::isfinite(rotRad.z) ? WrapDeg(RadToDeg(rotRad.z)) : 0.0f;
     const float validFov = (std::isfinite(fov) && fov >= cfg.fovMin && fov <= cfg.fovMax)
         ? fov
         : std::clamp(cfg.fovDefault, cfg.fovMin, cfg.fovMax);
     cam_.fov = validFov;
     cam_.baseFov = validFov;
-    cam_.nearClip = std::clamp(cfg.nearClipDefault, 0.01f, 5.0f);
+    cam_.nearClip = hasFinalNear
+        ? std::clamp(finalNear, 0.01f, 5.0f)
+        : std::clamp(cfg.nearClipDefault, 0.01f, 5.0f);
     cam_.foliageLodPersist = cfg.foliageLodPersist;
 }
 
@@ -283,7 +371,8 @@ void RageCamSession::AssertCamActiveAndRendering(const vise_host_api_v1* host) n
         nc.push_bool(true);
         nc.push_bool(false);
         nc.push_i32(0);
-        nc.push_bool(true);
+        // When native Photo Mode / pause owns the frame, pass false so the engine does not fight our cam.
+        nc.push_bool(pauseStateFlags_ == 0u);
         nc.push_bool(false);
         nc.push_i32(0);
         const vise_status_t st =
@@ -375,6 +464,12 @@ bool RageCamSession::Activate(const vise_host_api_v1* host, const Config& cfg) n
         return false;
     }
 
+    // Snapshot pause ownership before taking over so we never unpause native Photo Mode on exit.
+    enteredPauseFlags_ = InvokeGetPauseStateFlags(host);
+    pauseStateFlags_ = enteredPauseFlags_;
+    InvokeSetThisScriptCanBePaused(host, false);
+    scriptPauseImmuneApplied_ = true;
+
     SeedFromPlayer(host, cfg);
     if (camHandle_ != 0) {
         vise::game::Camera cam(host);
@@ -416,9 +511,16 @@ void RageCamSession::Deactivate(const vise_host_api_v1* host, const Config& cfg)
     RestoreHiddenMaskEntities(host);
 
     if (host && appliedPaused_) {
-        InvokeSetGamePaused(host, false);
+        if (enteredPauseFlags_ == 0u) {
+            InvokeSetGamePaused(host, false);
+        }
         appliedPaused_ = false;
     }
+    if (host && scriptPauseImmuneApplied_) {
+        InvokeSetThisScriptCanBePaused(host, true);
+        scriptPauseImmuneApplied_ = false;
+    }
+    enteredPauseFlags_ = 0u;
     if (host && appliedTimeScale_ != 1.0f) {
         vise::game::World(host).reset_time_scale();
         appliedTimeScale_ = 1.0f;
@@ -493,6 +595,12 @@ void RageCamSession::ResetToPlayer(const vise_host_api_v1* host, const Config& c
     if (!host) {
         return;
     }
+    // Snapshot pause ownership before taking over so we never unpause native Photo Mode on exit.
+    enteredPauseFlags_ = InvokeGetPauseStateFlags(host);
+    pauseStateFlags_ = enteredPauseFlags_;
+    InvokeSetThisScriptCanBePaused(host, false);
+    scriptPauseImmuneApplied_ = true;
+
     SeedFromPlayer(host, cfg);
     if (active_ && camHandle_ != 0) {
         ApplyPoseToCam(host);
@@ -814,13 +922,15 @@ void RageCamSession::StepTimeAndPause(const vise_host_api_v1* host, const Sessio
         return;
     }
     if (frameSkipRemaining_ > 0) {
-        // Temporarily unpause for one tick to advance simulation safely.
-        if (appliedPaused_) {
+        // Temporarily unpause for one tick only if we own the pause (never unpause native Photo Mode).
+        if (appliedPaused_ && enteredPauseFlags_ == 0u) {
             InvokeSetGamePaused(host, false);
             appliedPaused_ = false;
         }
-        vise::game::World(host).set_time_scale(1.0f, false);
-        appliedTimeScale_ = 1.0f;
+        if (enteredPauseFlags_ == 0u) {
+            vise::game::World(host).set_time_scale(1.0f, false);
+            appliedTimeScale_ = 1.0f;
+        }
         --frameSkipRemaining_;
         return;
     }
@@ -833,7 +943,7 @@ void RageCamSession::StepTimeAndPause(const vise_host_api_v1* host, const Sessio
                 appliedHardPause_ = true;
             }
         } else {
-            if (appliedPaused_ && appliedHardPause_) {
+            if (appliedPaused_ && appliedHardPause_ && enteredPauseFlags_ == 0u) {
                 InvokeSetGamePaused(host, false);
             }
             // CRITICAL: NEVER pass 0.0f to SET_TIME_SCALE (trips g_TimeScaleLocked).
@@ -847,7 +957,9 @@ void RageCamSession::StepTimeAndPause(const vise_host_api_v1* host, const Sessio
     }
 
     if (appliedPaused_) {
-        InvokeSetGamePaused(host, false);
+        if (enteredPauseFlags_ == 0u) {
+            InvokeSetGamePaused(host, false);
+        }
         appliedPaused_ = false;
     }
     const float desiredScale = std::clamp(controls.timeScale, 0.01f, 4.0f);
@@ -1084,7 +1196,34 @@ void RageCamSession::Tick(const vise_host_api_v1* host,
     StepMaskResponder(host, controls);
     RenderStudioLights(host, controls);
 
+    pauseStateFlags_ = InvokeGetPauseStateFlags(host);
+
     if (!active_) {
+        // Passively mirror the final rendered camera (incl. native Photo Mode) into telemetry & IPC.
+        vise::Vec3 finalPos{}, finalRotRad{};
+        float finalFov = 0.0f;
+        float finalNear = 0.0f;
+        bool hasPos = false, hasRot = false, hasFov = false, hasNear = false;
+        if (TryReadFinalRenderedCam(
+                host, finalPos, finalRotRad, finalFov, finalNear,
+                hasPos, hasRot, hasFov, hasNear)) {
+            if (hasPos) {
+                cam_.pos[0] = finalPos.x;
+                cam_.pos[1] = finalPos.y;
+                cam_.pos[2] = finalPos.z;
+            }
+            if (hasRot) {
+                cam_.pitch = ClampPitchDeg(RadToDeg(finalRotRad.x));
+                cam_.roll = WrapDeg(RadToDeg(finalRotRad.y));
+                cam_.yaw = WrapDeg(RadToDeg(finalRotRad.z));
+            }
+            if (hasFov) {
+                cam_.fov = std::clamp(finalFov, s6::optics::kMinVFovDeg, s6::optics::kMaxVFovDeg);
+            }
+            if (hasNear) {
+                cam_.nearClip = std::clamp(finalNear, 0.01f, 5.0f);
+            }
+        }
         return;
     }
 
@@ -1094,7 +1233,9 @@ void RageCamSession::Tick(const vise_host_api_v1* host,
         if (camHandle_ == 0) {
             return;
         }
-    } else if (!camIsActive_ || !camIsRendering_) {
+    } else if (!camIsActive_ || !camIsRendering_ || pauseStateFlags_ != 0u) {
+        // While native Photo Mode / pause is active, re-assert script cam ownership each tick
+        // so the engine's internal camera cannot silently reclaim rendering.
         AssertCamActiveAndRendering(host);
         QueryCamState(host);
     }
@@ -1138,6 +1279,8 @@ SessionSnapshot RageCamSession::Snapshot() const noexcept {
     s.inVehicle = inVehicle_;
     s.teleportPending = teleport_.active;
     s.timePaused = appliedPaused_;
+    s.nativePaused = (pauseStateFlags_ != 0u);
+    s.pauseStateFlags = pauseStateFlags_;
     s.gameHudHidden = appliedHudHidden_;
     s.maskEntityHidden = !hiddenMaskEntities_.empty();
     s.lastAckedMaskPhase = lastAckedMaskPhase_;

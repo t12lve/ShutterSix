@@ -249,10 +249,25 @@ void Render(bool* open, Config& config, const std::filesystem::path& moduleDir) 
     cb.onSpeedChanged = [](float speed) { FreeCam::SetSpeed(speed); };
     cb.onDampingChanged = [](float damping) { FreeCam::SetDamping(damping); };
     cb.onNearClipChanged = [](float nearClip) { FreeCam::SetNearClip(nearClip); };
-    cb.onSaveSlot = [](int slotIdx) { (void)FreeCam::SaveSlot(static_cast<size_t>(slotIdx)); };
-    cb.onRecallSlot = [](int slotIdx) { (void)FreeCam::RecallSlot(static_cast<size_t>(slotIdx)); };
+    cb.onSaveSlot = [](int slotIdx) {
+        if (FreeCam::SaveSlot(static_cast<size_t>(slotIdx))) {
+            char lbl[16]{};
+            std::snprintf(lbl, sizeof(lbl), "SLOT %d", slotIdx + 1);
+            s6::ui::PushToast(lbl, "SAVED", s6::ui::ToastTone::Success, "slot");
+        }
+    };
+    cb.onRecallSlot = [](int slotIdx) {
+        if (FreeCam::RecallSlot(static_cast<size_t>(slotIdx))) {
+            char lbl[16]{};
+            std::snprintf(lbl, sizeof(lbl), "SLOT %d", slotIdx + 1);
+            s6::ui::PushToast(lbl, "RECALLED", s6::ui::ToastTone::Neutral, "slot");
+        }
+    };
 
-    cb.onCaptureShutter = []() { FreeCam::TriggerShutter(); };
+    cb.onCaptureShutter = []() {
+        FreeCam::TriggerShutter();
+        s6::ui::PushToast("SHUTTER", "CAPTURED", s6::ui::ToastTone::Success, "shutter");
+    };
     cb.onOpenCaptureFolder = []() {
         if (!g_vm.captureDir.empty()) {
             std::error_code ec;
@@ -260,9 +275,24 @@ void Render(bool* open, Config& config, const std::filesystem::path& moduleDir) 
             ShellExecuteA(nullptr, "open", g_vm.captureDir.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
         }
     };
-    cb.onApplyHotsample = [](uint32_t w, uint32_t h) { (void)DxgiHook::ApplyHotsample(w, h); };
-    cb.onRestoreNativeRes = []() { (void)DxgiHook::RestoreNativeResolution(); };
-    cb.onFrameSkip = [](int frames) { FreeCam::QueueFrameSkip(frames); };
+    cb.onApplyHotsample = [](uint32_t w, uint32_t h) {
+        if (DxgiHook::ApplyHotsample(w, h)) {
+            char buf[32]{};
+            std::snprintf(buf, sizeof(buf), "%ux%u", w, h);
+            s6::ui::PushToast("HOTSAMPLE", buf, s6::ui::ToastTone::Active, "hotsample");
+        }
+    };
+    cb.onRestoreNativeRes = []() {
+        if (DxgiHook::RestoreNativeResolution()) {
+            s6::ui::PushToast("HOTSAMPLE", "NATIVE", s6::ui::ToastTone::Neutral, "hotsample");
+        }
+    };
+    cb.onFrameSkip = [](int frames) {
+        FreeCam::QueueFrameSkip(frames);
+        char buf[16]{};
+        std::snprintf(buf, sizeof(buf), "+%d", frames);
+        s6::ui::PushToast("FRAME SKIP", buf, s6::ui::ToastTone::Neutral, "frameskip");
+    };
 
     cb.onPathCreate = [](const std::string& name) {
         const size_t idx = FreeCam::Paths().CreatePath(name);
@@ -314,13 +344,16 @@ void Render(bool* open, Config& config, const std::filesystem::path& moduleDir) 
         }
     };
     cb.onPathSaveJson = []() {
-        (void)s6::paths::SavePathsJson(s6::paths::GetDefaultPathsJsonPath(), FreeCam::Paths().GetPaths());
+        if (s6::paths::SavePathsJson(s6::paths::GetDefaultPathsJsonPath(), FreeCam::Paths().GetPaths())) {
+            s6::ui::PushToast("PATHS", "SAVED", s6::ui::ToastTone::Success, "paths_io");
+        }
     };
     cb.onPathLoadJson = []() {
         std::vector<s6::paths::CameraPath> loaded;
         if (s6::paths::LoadPathsJson(s6::paths::GetDefaultPathsJsonPath(), loaded)) {
             FreeCam::Paths().GetPathsMutable() = std::move(loaded);
             g_vm.activePathIndex = FreeCam::Paths().GetPaths().empty() ? -1 : 0;
+            s6::ui::PushToast("PATHS", "LOADED", s6::ui::ToastTone::Success, "paths_io");
         }
     };
 
@@ -348,13 +381,16 @@ void Render(bool* open, Config& config, const std::filesystem::path& moduleDir) 
     };
     cb.onLightSaveRig = []() {
         std::vector<s6::lights::LightRig> rigs{ FreeCam::ActiveRig() };
-        (void)s6::lights::SaveRigsJson(s6::lights::GetDefaultRigsJsonPath(), rigs);
+        if (s6::lights::SaveRigsJson(s6::lights::GetDefaultRigsJsonPath(), rigs)) {
+            s6::ui::PushToast("LIGHT RIG", "SAVED", s6::ui::ToastTone::Success, "rig_io");
+        }
     };
     cb.onLightLoadRig = []() {
         std::vector<s6::lights::LightRig> rigs;
         if (s6::lights::LoadRigsJson(s6::lights::GetDefaultRigsJsonPath(), rigs) && !rigs.empty()) {
             FreeCam::SetActiveRig(rigs.front());
             g_vm.selectedLightIndex = rigs.front().lights.empty() ? -1 : 0;
+            s6::ui::PushToast("LIGHT RIG", "LOADED", s6::ui::ToastTone::Success, "rig_io");
         }
     };
 

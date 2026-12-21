@@ -67,6 +67,8 @@ struct SessionSnapshot {
     bool inVehicle = false;
     bool teleportPending = false;
     bool timePaused = false;
+    bool nativePaused = false;
+    uint32_t pauseStateFlags = 0u;
     bool gameHudHidden = false;
     bool maskEntityHidden = false;
     uint32_t lastAckedMaskPhase = 0u;
@@ -169,6 +171,9 @@ private:
     PendingTeleport teleport_{};
 
     // Cached runtime tracking so natives are only toggled on change (except per-frame natives).
+    uint32_t pauseStateFlags_ = 0u;
+    uint32_t enteredPauseFlags_ = 0u;
+    bool scriptPauseImmuneApplied_ = false;
     bool appliedPaused_ = false;
     bool appliedHardPause_ = true;
     int frameSkipRemaining_ = 0;

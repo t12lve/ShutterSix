@@ -8,9 +8,11 @@
 #include <imgui.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <mutex>
 
 namespace s6::ui {
 
@@ -127,6 +129,189 @@ bool DrawUnderlineTabs(DrawerTab& activeTab, float width, float scale) {
 void MarkDirty(const RangefinderCallbacks& cb) {
     if (cb.onStateDirty) {
         cb.onStateDirty();
+    }
+}
+
+struct ToastEntry {
+    std::string label;
+    std::string value;
+    std::string dedupeKey;
+    ToastTone tone = ToastTone::Active;
+    std::chrono::steady_clock::time_point createdAt{};
+};
+
+std::mutex g_toastMutex;
+std::vector<ToastEntry> g_toasts;
+int g_lastToastRenderFrame = -1;
+
+struct AutoToastSnapshot {
+    bool initialized = false;
+    bool freecamActive = false;
+    bool timePaused = false;
+    bool useHardPause = true;
+    float timeScale = 1.0f;
+    bool gameHudHidden = false;
+    bool nativeDofDisabled = false;
+    bool opticalDofEnabled = false;
+    int fisheyeMode = 0;
+    int selectedLutIndex = -1;
+    std::string activeLutName;
+    int nrMode = 0;
+    bool foliageLodPersist = false;
+    bool letterboxRemoved = false;
+    bool focusLossGuard = false;
+    bool playerVisible = true;
+    bool playerInvincible = false;
+    bool freezeNpcs = false;
+    uint32_t hotsampleW = 0u;
+    uint32_t hotsampleH = 0u;
+    bool pathPlaying = false;
+};
+
+AutoToastSnapshot g_autoSnap{};
+
+std::string ToUpperAscii(const std::string& s) {
+    std::string out = s;
+    for (char& ch : out) {
+        if (ch >= 'a' && ch <= 'z') {
+            ch = static_cast<char>(ch - ('a' - 'A'));
+        }
+    }
+    return out;
+}
+
+void UpdateAutoToasts(const RangefinderViewModel& vm) {
+    if (!g_autoSnap.initialized) {
+        g_autoSnap.initialized = true;
+        g_autoSnap.freecamActive = vm.freecamActive;
+        g_autoSnap.timePaused = vm.timePaused;
+        g_autoSnap.useHardPause = vm.useHardPause;
+        g_autoSnap.timeScale = vm.timeScale;
+        g_autoSnap.gameHudHidden = vm.gameHudHidden;
+        g_autoSnap.nativeDofDisabled = vm.nativeDofDisabled;
+        g_autoSnap.opticalDofEnabled = vm.opticalDofEnabled;
+        g_autoSnap.fisheyeMode = vm.fisheyeMode;
+        g_autoSnap.selectedLutIndex = vm.selectedLutIndex;
+        g_autoSnap.activeLutName = vm.activeLutName;
+        g_autoSnap.nrMode = vm.nrMode;
+        g_autoSnap.foliageLodPersist = vm.foliageLodPersist;
+        g_autoSnap.letterboxRemoved = vm.letterboxRemoved;
+        g_autoSnap.focusLossGuard = vm.focusLossGuard;
+        g_autoSnap.playerVisible = vm.playerVisible;
+        g_autoSnap.playerInvincible = vm.playerInvincible;
+        g_autoSnap.freezeNpcs = vm.freezeNpcs;
+        g_autoSnap.hotsampleW = vm.hotsampleW;
+        g_autoSnap.hotsampleH = vm.hotsampleH;
+        g_autoSnap.pathPlaying = vm.pathPlaying;
+        return;
+    }
+
+    if (vm.freecamActive != g_autoSnap.freecamActive) {
+        g_autoSnap.freecamActive = vm.freecamActive;
+        PushToast("FREECAM", vm.freecamActive ? "ON" : "OFF",
+                  vm.freecamActive ? ToastTone::Active : ToastTone::Neutral, "freecam");
+    }
+    if (vm.timePaused != g_autoSnap.timePaused || vm.useHardPause != g_autoSnap.useHardPause) {
+        g_autoSnap.timePaused = vm.timePaused;
+        g_autoSnap.useHardPause = vm.useHardPause;
+        if (vm.timePaused) {
+            PushToast("TIMESTOP", vm.useHardPause ? "HARD PAUSE" : "0.0001x", ToastTone::Active, "timestop");
+        } else {
+            PushToast("TIMESTOP", "RESUMED", ToastTone::Neutral, "timestop");
+        }
+    }
+    if (std::fabs(vm.timeScale - g_autoSnap.timeScale) >= 0.05f) {
+        g_autoSnap.timeScale = vm.timeScale;
+        char buf[24]{};
+        std::snprintf(buf, sizeof(buf), "%.2fx", vm.timeScale);
+        PushToast("TIME SCALE", buf, ToastTone::Neutral, "timescale");
+    }
+    if (vm.gameHudHidden != g_autoSnap.gameHudHidden) {
+        g_autoSnap.gameHudHidden = vm.gameHudHidden;
+        PushToast("HUD", vm.gameHudHidden ? "HIDDEN" : "VISIBLE",
+                  vm.gameHudHidden ? ToastTone::Active : ToastTone::Neutral, "hud");
+    }
+    if (vm.nativeDofDisabled != g_autoSnap.nativeDofDisabled) {
+        g_autoSnap.nativeDofDisabled = vm.nativeDofDisabled;
+        PushToast("NATIVE DOF", vm.nativeDofDisabled ? "DISABLED" : "RESTORED",
+                  vm.nativeDofDisabled ? ToastTone::Active : ToastTone::Neutral, "native_dof");
+    }
+    if (vm.opticalDofEnabled != g_autoSnap.opticalDofEnabled) {
+        g_autoSnap.opticalDofEnabled = vm.opticalDofEnabled;
+        PushToast("OPTICAL DOF", vm.opticalDofEnabled ? "ON" : "OFF",
+                  vm.opticalDofEnabled ? ToastTone::Active : ToastTone::Neutral, "optical_dof");
+    }
+    if (vm.fisheyeMode != g_autoSnap.fisheyeMode) {
+        g_autoSnap.fisheyeMode = vm.fisheyeMode;
+        const char* names[] = { "OFF", "STEREOGRAPHIC", "EQUIDISTANT", "EQUISOLID" };
+        const int idx = std::clamp(vm.fisheyeMode, 0, 3);
+        PushToast("FISHEYE", names[idx], idx > 0 ? ToastTone::Active : ToastTone::Neutral, "fisheye");
+    }
+    if (vm.selectedLutIndex != g_autoSnap.selectedLutIndex || vm.activeLutName != g_autoSnap.activeLutName) {
+        g_autoSnap.selectedLutIndex = vm.selectedLutIndex;
+        g_autoSnap.activeLutName = vm.activeLutName;
+        if (vm.selectedLutIndex < 0 && vm.activeLutName.empty()) {
+            PushToast("LUT", "NONE", ToastTone::Neutral, "lut");
+        } else {
+            std::string shortName = vm.activeLutName;
+            if (shortName.size() > 22) {
+                shortName.resize(22);
+            }
+            const std::string upper = ToUpperAscii(shortName.empty() ? "LOADED" : shortName);
+            PushToast("LUT", upper.c_str(), ToastTone::Active, "lut");
+        }
+    }
+    if (vm.nrMode != g_autoSnap.nrMode) {
+        g_autoSnap.nrMode = vm.nrMode;
+        const char* names[] = { "OFF", "LIVE", "CAPTURE ONLY" };
+        const int idx = std::clamp(vm.nrMode, 0, 2);
+        PushToast("DLSS 5 NR", names[idx], idx > 0 ? ToastTone::Active : ToastTone::Neutral, "nr_mode");
+    }
+    if (vm.foliageLodPersist != g_autoSnap.foliageLodPersist) {
+        g_autoSnap.foliageLodPersist = vm.foliageLodPersist;
+        PushToast("LOD PERSIST", vm.foliageLodPersist ? "ON" : "OFF",
+                  vm.foliageLodPersist ? ToastTone::Active : ToastTone::Neutral, "lod_persist");
+    }
+    if (vm.letterboxRemoved != g_autoSnap.letterboxRemoved) {
+        g_autoSnap.letterboxRemoved = vm.letterboxRemoved;
+        PushToast("LETTERBOX", vm.letterboxRemoved ? "REMOVED" : "RESTORED",
+                  vm.letterboxRemoved ? ToastTone::Active : ToastTone::Neutral, "letterbox");
+    }
+    if (vm.focusLossGuard != g_autoSnap.focusLossGuard) {
+        g_autoSnap.focusLossGuard = vm.focusLossGuard;
+        PushToast("FOCUS GUARD", vm.focusLossGuard ? "ON" : "OFF",
+                  vm.focusLossGuard ? ToastTone::Active : ToastTone::Neutral, "focus_guard");
+    }
+    if (vm.playerVisible != g_autoSnap.playerVisible) {
+        g_autoSnap.playerVisible = vm.playerVisible;
+        PushToast("PLAYER", vm.playerVisible ? "VISIBLE" : "HIDDEN",
+                  vm.playerVisible ? ToastTone::Neutral : ToastTone::Active, "player_vis");
+    }
+    if (vm.playerInvincible != g_autoSnap.playerInvincible) {
+        g_autoSnap.playerInvincible = vm.playerInvincible;
+        PushToast("GODMODE", vm.playerInvincible ? "ON" : "OFF",
+                  vm.playerInvincible ? ToastTone::Active : ToastTone::Neutral, "player_inv");
+    }
+    if (vm.freezeNpcs != g_autoSnap.freezeNpcs) {
+        g_autoSnap.freezeNpcs = vm.freezeNpcs;
+        PushToast("NPCS", vm.freezeNpcs ? "FROZEN" : "ACTIVE",
+                  vm.freezeNpcs ? ToastTone::Active : ToastTone::Neutral, "freeze_npcs");
+    }
+    if (vm.hotsampleW != g_autoSnap.hotsampleW || vm.hotsampleH != g_autoSnap.hotsampleH) {
+        g_autoSnap.hotsampleW = vm.hotsampleW;
+        g_autoSnap.hotsampleH = vm.hotsampleH;
+        if (vm.hotsampleW > 0u && vm.hotsampleH > 0u) {
+            char buf[32]{};
+            std::snprintf(buf, sizeof(buf), "%ux%u", vm.hotsampleW, vm.hotsampleH);
+            PushToast("HOTSAMPLE", buf, ToastTone::Active, "hotsample");
+        } else {
+            PushToast("HOTSAMPLE", "NATIVE", ToastTone::Neutral, "hotsample");
+        }
+    }
+    if (vm.pathPlaying != g_autoSnap.pathPlaying) {
+        g_autoSnap.pathPlaying = vm.pathPlaying;
+        PushToast("PATH", vm.pathPlaying ? "PLAYING" : "STOPPED",
+                  vm.pathPlaying ? ToastTone::Active : ToastTone::Neutral, "path_play");
     }
 }
 
@@ -752,9 +937,154 @@ void RangefinderViewModel::WriteToIpc(s6::ipc::ShutterSixIpcBlock& ipc) const no
     s6::ipc::SetFixedString(ipc.captureDir, sizeof(ipc.captureDir), captureDir.c_str());
 }
 
+void PushToast(const char* label,
+               const char* value,
+               ToastTone tone,
+               const char* dedupeKey) {
+    if (!label || !label[0]) {
+        return;
+    }
+    const char* safeVal = value ? value : "";
+    const std::string key = (dedupeKey && dedupeKey[0]) ? std::string(dedupeKey) : std::string(label);
+    const auto now = std::chrono::steady_clock::now();
+
+    std::lock_guard<std::mutex> lock(g_toastMutex);
+    for (auto it = g_toasts.begin(); it != g_toasts.end(); ++it) {
+        if (it->dedupeKey == key) {
+            ToastEntry updated = std::move(*it);
+            g_toasts.erase(it);
+            updated.label = label;
+            updated.value = safeVal;
+            updated.tone = tone;
+            updated.createdAt = now;
+            g_toasts.push_back(std::move(updated));
+            return;
+        }
+    }
+
+    constexpr std::size_t kMaxVisibleToasts = 4u;
+    if (g_toasts.size() >= kMaxVisibleToasts) {
+        g_toasts.erase(g_toasts.begin());
+    }
+
+    ToastEntry e{};
+    e.label = label;
+    e.value = safeVal;
+    e.dedupeKey = key;
+    e.tone = tone;
+    e.createdAt = now;
+    g_toasts.push_back(std::move(e));
+}
+
+void RenderToasts(bool drawerOpen,
+                  bool captureBusy,
+                  float uiScale,
+                  uint32_t viewportW,
+                  ImFont* monoFont) {
+    if (captureBusy) {
+        return; // Never draw toasts inside captured screenshots
+    }
+
+    const int curFrame = ImGui::GetFrameCount();
+    if (curFrame == g_lastToastRenderFrame) {
+        return; // Deduplicate if both RenderOverlay and RenderTelemetryStrip run on the same frame
+    }
+    g_lastToastRenderFrame = curFrame;
+
+    constexpr float kFadeInSec = 0.12f;
+    constexpr float kHoldSec = 1.80f;
+    constexpr float kFadeOutSec = 0.35f;
+    constexpr float kTotalSec = kFadeInSec + kHoldSec + kFadeOutSec;
+
+    const auto now = std::chrono::steady_clock::now();
+    std::vector<ToastEntry> snapshot;
+    {
+        std::lock_guard<std::mutex> lock(g_toastMutex);
+        g_toasts.erase(
+            std::remove_if(g_toasts.begin(), g_toasts.end(),
+                           [&now](const ToastEntry& t) {
+                               const float age = std::chrono::duration<float>(now - t.createdAt).count();
+                               return age >= kTotalSec;
+                           }),
+            g_toasts.end());
+        if (g_toasts.empty()) {
+            return;
+        }
+        snapshot = g_toasts;
+    }
+
+    const float scale = std::clamp(uiScale, 0.75f, 1.75f);
+    const float vpW = viewportW > 0u ? static_cast<float>(viewportW) : std::max(1.0f, ImGui::GetIO().DisplaySize.x);
+    const float drawerOffset = drawerOpen ? std::min(vpW - 16.0f, std::round(320.0f * scale)) : 0.0f;
+    const float margin = std::round(14.0f * scale);
+    const float barW = std::max(2.0f, std::round(2.0f * scale));
+    const float padLeft = std::round(9.0f * scale);
+    const float padRight = std::round(10.0f * scale);
+    const float padY = std::round(6.0f * scale);
+    const float midGap = std::round(10.0f * scale);
+    const float toastGap = std::round(6.0f * scale);
+    const float fontSize = std::round(11.5f * scale);
+    const float rounding = std::round(2.0f * scale);
+
+    ImFont* font = monoFont ? monoFont : ImGui::GetFont();
+    ImDrawList* dl = ImGui::GetForegroundDrawList();
+
+    float curY = margin;
+    // Draw newest first at the top-right
+    for (auto it = snapshot.rbegin(); it != snapshot.rend(); ++it) {
+        const float age = std::chrono::duration<float>(now - it->createdAt).count();
+        float alpha = 1.0f;
+        if (age < kFadeInSec) {
+            alpha = std::clamp(age / kFadeInSec, 0.0f, 1.0f);
+        } else if (age > (kFadeInSec + kHoldSec)) {
+            alpha = std::clamp(1.0f - (age - kFadeInSec - kHoldSec) / kFadeOutSec, 0.0f, 1.0f);
+        }
+        if (alpha <= 0.01f) {
+            continue;
+        }
+
+        const ImVec2 lSz = font->CalcTextSizeA(fontSize, FLT_MAX, 0.0f, it->label.c_str());
+        const ImVec2 vSz = it->value.empty() ? ImVec2(0.0f, 0.0f)
+                                             : font->CalcTextSizeA(fontSize, FLT_MAX, 0.0f, it->value.c_str());
+        const float toastW = std::round(barW + padLeft + lSz.x + (it->value.empty() ? 0.0f : (midGap + vSz.x)) + padRight);
+        const float toastH = std::round(std::max(lSz.y, vSz.y) + padY * 2.0f);
+
+        const float x1 = vpW - drawerOffset - margin;
+        const ImVec2 p0(x1 - toastW, curY);
+        const ImVec2 p1(x1, curY + toastH);
+
+        const ImU32 bgCol = IM_COL32(22, 24, 27, static_cast<int>(std::lround(230.0f * alpha)));
+        const ImU32 brdCol = IM_COL32(255, 255, 255, static_cast<int>(std::lround(26.0f * alpha)));
+        const ImU32 lblCol = IM_COL32(156, 163, 175, static_cast<int>(std::lround(255.0f * alpha)));
+        const ImU32 valCol = IM_COL32(232, 234, 239, static_cast<int>(std::lround(255.0f * alpha)));
+
+        ImU32 accentCol = IM_COL32(94, 101, 112, static_cast<int>(std::lround(255.0f * alpha)));
+        if (it->tone == ToastTone::Active) {
+            accentCol = IM_COL32(194, 65, 45, static_cast<int>(std::lround(255.0f * alpha))); // Leica red #C2412D
+        } else if (it->tone == ToastTone::Success) {
+            accentCol = IM_COL32(110, 158, 117, static_cast<int>(std::lround(255.0f * alpha))); // Sage #6E9E75
+        }
+
+        dl->AddRectFilled(p0, p1, bgCol, rounding);
+        dl->AddRectFilled(p0, ImVec2(p0.x + barW, p1.y), accentCol, rounding, ImDrawFlags_RoundCornersLeft);
+        dl->AddRect(p0, p1, brdCol, rounding, 0, 1.0f);
+
+        const float textY = p0.y + (toastH - fontSize) * 0.5f;
+        float tx = p0.x + barW + padLeft;
+        dl->AddText(font, fontSize, ImVec2(tx, textY), lblCol, it->label.c_str());
+        if (!it->value.empty()) {
+            tx += lSz.x + midGap;
+            dl->AddText(font, fontSize, ImVec2(tx, textY), valCol, it->value.c_str());
+        }
+
+        curY += toastH + toastGap;
+    }
+}
+
 void RenderRangefinderDrawer(RangefinderViewModel& vm,
                              const RangefinderCallbacks& cb,
                              RangefinderUiState& state) {
+    UpdateAutoToasts(vm);
     if (!vm.drawerOpen || vm.viewportW == 0u || vm.viewportH == 0u) {
         return;
     }
@@ -946,6 +1276,9 @@ void RenderTelemetryStrip(const RangefinderViewModel& vm, ImFont* monoFont) {
         cx += sepW + gap;
         dl->AddText(font, fontSize, ImVec2(cx, textY), Palette::kU32InkSecondary, ftStr);
     }
+
+    UpdateAutoToasts(vm);
+    RenderToasts(vm.drawerOpen, vm.captureBusy, scale, vm.viewportW, font);
 }
 
 void RenderRangefinderFromIpc(s6::ipc::ShutterSixIpcBlock& ipc,
@@ -963,11 +1296,15 @@ void RenderRangefinderFromIpc(s6::ipc::ShutterSixIpcBlock& ipc,
     vm.telemetryVisible = renderTelemetry;
     vm.frametimeMs = ImGui::GetIO().DeltaTime * 1000.0f;
 
+    UpdateAutoToasts(vm);
+
     if (renderDrawer) {
         RenderRangefinderDrawer(vm, cb, state);
     }
     if (renderTelemetry) {
         RenderTelemetryStrip(vm, ImGui::GetFont());
+    } else {
+        RenderToasts(renderDrawer, vm.captureBusy, vm.uiScale, viewportW, ImGui::GetFont());
     }
 
     vm.WriteToIpc(ipc);
