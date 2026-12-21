@@ -396,6 +396,14 @@ struct MockWorld {
     int groundProbes = 0;
     int vehicleGroundCalls = 0;
     int loadSceneStops = 0;
+    vise::NativeHandle npcHandle{ 0xEEE555ULL, 0xFFF666ULL };
+    bool npcExists = false;
+    bool npcFrozen = false;
+    bool npcVisible = true;
+    int closestPedCalls = 0;
+    int closestPedBadAbiCalls = 0;
+    int drawLightCalls = 0;
+    int managedLightShadowCalls = 0;
 };
 
 vise::Vec3 UnpackVec3Args(const uint64_t* args) {
@@ -442,7 +450,8 @@ vise_status_t VISE_CALL MockInvokeNative(void* user, uint64_t hash, vise_native_
         ctx->return_count = 1u;
         const bool isPed = (h.lo == m->pedHandle.lo && h.hi == m->pedHandle.hi && m->playerValid);
         const bool isVeh = (h.lo == m->vehHandle.lo && h.hi == m->vehHandle.hi && m->inVehicle);
-        ctx->returns[0] = (isPed || isVeh) ? 1u : 0u;
+        const bool isNpc = (h.lo == m->npcHandle.lo && h.hi == m->npcHandle.hi && m->npcExists);
+        ctx->returns[0] = (isPed || isVeh || isNpc) ? 1u : 0u;
         return VISE_OK;
     }
     if (hash == N::ENTITY::GET_ENTITY_COORDS) {
@@ -452,7 +461,44 @@ vise_status_t VISE_CALL MockInvokeNative(void* user, uint64_t hash, vise_native_
         return VISE_OK;
     }
     if (hash == N::ENTITY::FREEZE_ENTITY_POSITION) {
-        m->frozen = (ctx->args[2] != 0u);
+        const vise::NativeHandle h{ ctx->args[0], ctx->args[1] };
+        if (h.lo == m->npcHandle.lo && h.hi == m->npcHandle.hi) {
+            m->npcFrozen = (ctx->args[2] != 0u);
+        } else {
+            m->frozen = (ctx->args[2] != 0u);
+        }
+        return VISE_OK;
+    }
+    if (hash == N::ENTITY::SET_ENTITY_VISIBLE) {
+        const vise::NativeHandle h{ ctx->args[0], ctx->args[1] };
+        if (h.lo == m->npcHandle.lo && h.hi == m->npcHandle.hi) {
+            m->npcVisible = (ctx->args[2] != 0u);
+        }
+        return VISE_OK;
+    }
+    if (hash == N::PED::GET_CLOSEST_PED) {
+        ++m->closestPedCalls;
+        auto* outPed = reinterpret_cast<vise::NativeHandle*>(static_cast<uintptr_t>(ctx->args[5]));
+        if (ctx->arg_count != 10u || outPed == nullptr) {
+            ++m->closestPedBadAbiCalls;
+            return VISE_ERR_INTERNAL;
+        }
+        ctx->return_count = 1u;
+        if (m->npcExists) {
+            *outPed = m->npcHandle;
+            ctx->returns[0] = 1u;
+        } else {
+            *outPed = {};
+            ctx->returns[0] = 0u;
+        }
+        return VISE_OK;
+    }
+    if (hash == N::GRAPHICS::DRAW_LIGHT_WITH_RANGE) {
+        ++m->drawLightCalls;
+        return VISE_OK;
+    }
+    if (hash == N::GRAPHICS::_SET_LIGHT_SHADOWS_ENABLED) {
+        ++m->managedLightShadowCalls;
         return VISE_OK;
     }
     if (hash == N::ENTITY::_SET_ENTITY_COORDS_AND_HEADING_NO_OFFSET) {
@@ -735,6 +781,54 @@ void TestRageCamSession() {
 
 // ------------------------------------------------------------------ config / waypoints / runtime
 
+void TestClosestPedAndStudioLightAbis() {
+    MockWorld world{};
+    world.npcExists = true;
+    vise_host_api_v1 host{};
+    host.size = sizeof(host);
+    host.abi_major = VISE_ABI_MAJOR;
+    host.abi_minor = VISE_ABI_MINOR;
+    host.ctx = &world;
+    host.query_capability = &MockQueryCap;
+    host.invoke_native = &MockInvokeNative;
+    vc::Config cfg{};
+    vc::RageCamSession session;
+
+    // 1. freezeNpcs=true must call PED::GET_CLOSEST_PED with 10 cells and a non-null outPed pointer at args[5].
+    vc::SessionControls ctrls{};
+    ctrls.freezeNpcs = true;
+    session.Tick(&host, vc::CamInput{}, cfg, ctrls, 0.016f);
+    CHECK(world.closestPedCalls == 1 && world.closestPedBadAbiCalls == 0);
+    CHECK(world.npcFrozen);
+
+    // Turning freezeNpcs off unfreezes the cached NPC cleanly.
+    ctrls.freezeNpcs = false;
+    session.Tick(&host, vc::CamInput{}, cfg, ctrls, 0.016f);
+    CHECK(!world.npcFrozen);
+
+    // 2. MaskTarget::Npcs hides & restores nearby NPCs through the same verified GET_CLOSEST_PED ABI.
+    ctrls.maskTarget = static_cast<uint32_t>(s6::ipc::MaskTarget::Npcs);
+    ctrls.maskPhase = static_cast<uint32_t>(s6::ipc::MaskPhase::HideEntity);
+    session.Tick(&host, vc::CamInput{}, cfg, ctrls, 0.016f);
+    CHECK(world.closestPedBadAbiCalls == 0 && !world.npcVisible);
+
+    ctrls.maskPhase = static_cast<uint32_t>(s6::ipc::MaskPhase::RestoreEntity);
+    session.Tick(&host, vc::CamInput{}, cfg, ctrls, 0.016f);
+    CHECK(world.npcVisible);
+
+    // 3. Studio lights with castShadows=true use immediate DRAW_LIGHT_WITH_RANGE and never touch
+    //    managed script light pool index via _SET_LIGHT_SHADOWS_ENABLED.
+    ctrls.maskPhase = static_cast<uint32_t>(s6::ipc::MaskPhase::Idle);
+    s6::lights::StudioLight key{};
+    key.enabled = true;
+    key.castShadows = true;
+    key.intensity = 4.0f;
+    key.range = 10.0f;
+    ctrls.activeRig.lights.push_back(key);
+    session.Tick(&host, vc::CamInput{}, cfg, ctrls, 0.016f);
+    CHECK(world.drawLightCalls >= 1 && world.managedLightShadowCalls == 0);
+}
+
 void TestNativePhotoModeSupport() {
     MockWorld world{};
     world.hasFinalRenderedCam = true;
@@ -1005,7 +1099,7 @@ void TestPipeViewportOnScaledDesktop() {
     CHECK(s6::pipe::ClientToBackBuffer(864, 1728, 2160u) == 1080);
     CHECK(s6::pipe::ClientToBackBuffer(-8, 3072, 3840u) == -10); // cursor left of the window
     CHECK(s6::pipe::ClientToBackBuffer(500, 0, 3840u) == 500);   // minimized window
-    CHECK(Near(s6::pipe::UiScaleForHeight(1080u), 1.0f) && Near(s6::pipe::UiScaleForHeight(2160u), 1.75f));
+    CHECK(Near(s6::pipe::UiScaleForHeight(1080u), 1.0f) && Near(s6::pipe::UiScaleForHeight(2160u), 2.16f));
 }
 
 size_t KeyRowIndex(const std::vector<s6::keys::Row>& rows, const char* label) {
@@ -1518,6 +1612,7 @@ int main() {
     TestFaultGuard();
     TestInlineHookChaining();
     TestRageCamSession();
+    TestClosestPedAndStudioLightAbis();
     TestNativePhotoModeSupport();
     TestPhotoCamPoseEncoding();
     TestPhotoCamHook();

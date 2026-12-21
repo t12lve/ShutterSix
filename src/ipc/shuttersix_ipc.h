@@ -37,8 +37,9 @@ inline constexpr uint32_t kFocusLossGuard = 1u << 6;
 inline constexpr uint32_t kTimePaused = 1u << 7;
 inline constexpr uint32_t kPlayerRelativePath = 1u << 8;
 inline constexpr uint32_t kBypassAllShaders = 1u << 9;
-inline constexpr uint32_t kKeyCaptureActive = 1u << 10; // pipe -> ASI: the Keys tab waits for a key, hotkeys pause
-inline constexpr uint32_t kMcpBridgeActive = 1u << 11;  // ASI -> pipe: Local MCP Named Pipe server is active
+inline constexpr uint32_t kKeyCaptureActive = 1u << 10;   // pipe -> ASI: the Keys tab waits for a key, hotkeys pause
+inline constexpr uint32_t kMcpBridgeActive = 1u << 11;    // ASI -> pipe: Local MCP Named Pipe server is active
+inline constexpr uint32_t kMcpClientConnected = 1u << 12; // ASI -> pipe: an MCP client is connected / recently active
 } // namespace UiFlags
 
 namespace CaptureFlags {

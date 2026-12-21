@@ -97,6 +97,9 @@ void SetCameraPose(float x,
 void PatchPipeIpc(std::function<void(s6::ipc::ShutterSixIpcBlock&)> patchFn);
 s6::ipc::ShutterSixIpcBlock GetIpcSnapshot();
 void SetMcpBridgeActive(bool active) noexcept;
+void SetMcpClientActivity(bool activeNow) noexcept;
+void ClearMcpClientActivity() noexcept;
+bool IsMcpClientConnected() noexcept;
 std::filesystem::path GetDataDir();
 
 // Live runtime toggles (initialized from Config, editable in UI and preserved across ticks).

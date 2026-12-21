@@ -374,7 +374,7 @@ void OnDestroySwapchain(reshade::api::swapchain* /*swapchain*/, bool /*resize*/)
 
 void OnReshadeBeginEffects(reshade::api::effect_runtime* runtime,
                            reshade::api::command_list* /*cmdList*/,
-                           reshade::api::resource_view /*rtv*/,
+                           reshade::api::resource_view rtv,
                            reshade::api::resource_view /*rtvSrgb*/) {
     if (runtime != g_pipe.activeRuntime) {
         return;
@@ -451,7 +451,7 @@ void OnReshadeBeginEffects(reshade::api::effect_runtime* runtime,
         : snap.nrMode;
     const bool stForceCap = capActive && g_pipe.nr.enabledNow;
     if (!bypassForCapture) {
-        s6::pipe::dlss_nr::ExecuteStandalone(runtime, g_pipe.nr, g_pipe.uniforms, stMode, stForceCap, capActive, nrFilter);
+        s6::pipe::dlss_nr::ExecuteStandalone(runtime, rtv, g_pipe.nr, g_pipe.uniforms, stMode, stForceCap, capActive, nrFilter);
     }
 }
 

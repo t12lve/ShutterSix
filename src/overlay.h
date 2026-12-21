@@ -9,6 +9,8 @@ namespace vc {
 
 struct PillStatus {
     bool freeCam = false;
+    bool mcpBridgeActive = false;
+    bool mcpClientConnected = false;
     float speed = 1.0f;
     float fov = 65.0f;
     float roll = 0.0f;

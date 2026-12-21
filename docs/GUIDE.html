@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ShutterSix — Guide d'utilisation v0.5.0</title>
+<meta name="description" content="Guide ShutterSix pour GTA VI PC : installation, touches, FreeCam, Mode Photo, captures EXR et profondeur, LUTs, DLSS 5 et pilotage par IA avec MCP.">
+<link rel="canonical" href="https://t12lve.github.io/ShutterSix/GUIDE.html">
 <style>
   :root {
     --bg-void: #0F1012;
@@ -515,7 +517,8 @@
   }
 
   @media (max-width: 900px) {
-    .shell { grid-template-columns: 1fr; }
+    .shell { grid-template-columns: minmax(0, 1fr); }
+    code { overflow-wrap: anywhere; }
     .sidebar {
       position: static;
       height: auto;
@@ -579,7 +582,7 @@
       <a class="nav-link" href="#onglets">5. Onglets &amp; Toasts</a>
       <a class="nav-link" href="#captures">6. Captures RAW &amp; LUTs</a>
       <a class="nav-link" href="#config">7. Config &amp; Dépannage</a>
-      <a class="nav-link" href="#mcp">8. Photographe IA (MCP Bêta)</a>
+      <a class="nav-link" href="#mcp">8. ShutterSIX MCP (Bêta)</a>
     </nav>
 
     <div class="sidebar-foot">
@@ -792,7 +795,7 @@
         </div>
         <div class="card">
           <div class="card-title">Capture</div>
-          <p>Sorties multi-passes (<code>EXR FP16</code>, <code>TIFF 16-bit</code>, <code>PNG 8-bit</code>, <code>Depth 16-bit TIF</code> issu du <code>R32F</code>, masque cutout 2 frames Player/Vehicle/NPCs, Dual NR, sidecar JSON), presets Hotsampling (<code>4:5 IG</code>, <code>2:3</code>, <code>1:1</code>, <code>21:9</code>, <code>4K</code>, <code>6K</code>, <code>8K</code> + restauration native), Timestop, Slow-Mo, Frame-Skip, garde Alt-Tab et case <strong>Local MCP Bridge (AI Agents - Beta)</strong> (opt-in local uniquement).</p>
+          <p>Sorties multi-passes (<code>EXR FP16</code>, <code>TIFF 16-bit</code>, <code>PNG 8-bit</code>, <code>Depth 16-bit TIF</code> issu du <code>R32F</code>, masque cutout 2 frames Player/Vehicle/NPCs, Dual NR, sidecar JSON), presets Hotsampling (<code>4:5 IG</code>, <code>2:3</code>, <code>1:1</code>, <code>21:9</code>, <code>4K</code>, <code>6K</code>, <code>8K</code> + restauration native), Timestop, Slow-Mo, Frame-Skip, garde Alt-Tab et case <strong>Local MCP Bridge (ShutterSIX MCP - Beta)</strong> (opt-in local uniquement).</p>
         </div>
         <div class="card">
           <div class="card-title">Rig</div>
@@ -892,17 +895,53 @@
       </details>
     </section>
 
-    <!-- 8. Photographe IA (MCP Bêta) -->
+    <!-- 8. ShutterSIX MCP (Bêta) -->
     <section id="mcp">
-      <h2><span class="sec-num">08</span> Piloter ShutterSix par IA (Serveur MCP — Bêta)</h2>
-      <p>Depuis la <strong>v0.5.0</strong>, ShutterSix intègre en <strong>bêta</strong> un pont local optionnel permettant à n'importe quel agent IA MCP (<strong>Antigravity, OpenCode, Claude Desktop, Claude Code, Codex CLI, Cursor</strong> — y compris des petits modèles comme <strong>Mistral</strong> ou <strong>DeepSeek Flash</strong>) de cadrer, régler la focale, le bokeh autofocus sur la vraie depth map, la météo, les LUTs, DLSS 5 et capturer en RAW d'une simple phrase.</p>
+      <h2><span class="sec-num">08</span> ShutterSIX MCP — Piloter ShutterSix par IA (Bêta)</h2>
+      <p>Depuis la <strong>v0.5.0</strong>, ShutterSix inclut <strong>ShutterSIX MCP</strong> (en <strong>bêta</strong>), un serveur MCP local optionnel permettant à n'importe quel client IA compatible (<strong>Antigravity, OpenCode, Claude Desktop, Claude Code, Codex CLI, Cursor</strong> — y compris avec de petits modèles comme <strong>Mistral</strong> ou <strong>DeepSeek Flash</strong>) de cadrer, régler la focale, faire l'autofocus bokeh sur la vraie depth map, ajuster météo/lumières/LUTs/DLSS 5 et capturer en RAW d'une simple phrase. <a href="https://youtu.be/ETZ5jntNiRg" target="_blank" rel="noopener noreferrer" style="color:var(--accent);font-weight:600;">Voir la démo vidéo sur YouTube ↗</a></p>
+
+      <div class="note"><strong>100 % gratuit &amp; Open-Source (GPL v3) :</strong> <strong>ShutterSIX MCP</strong> est totalement gratuit. D'éventuels frais peuvent uniquement provenir du client ou fournisseur d'IA que vous choisissez d'utiliser (abonnement ou clé API payante).<br><strong>Astuce pour essayer sans frais :</strong> des clients comme <strong>OpenCode</strong> proposent des solutions gratuites (soumises à des limites d'utilisation), notamment via des modèles <strong>DeepSeek</strong>. <em>Note : ShutterSix n'est pas affilié à OpenCode et cette mention ne constitue pas un partenariat commercial.</em></div>
+
       <div class="note"><strong>Bêta · Sécurité 100 % locale :</strong> fonctionnalité expérimentale en cours d'évolution. Le pont n'ouvre <strong>aucun port réseau</strong> (TCP/UDP) : il utilise exclusivement un tube nommé Windows local (<code>\\.\pipe\ShutterSix_MCP_v1</code> avec <code>PIPE_REJECT_REMOTE_CLIENTS</code>) et reste <strong>désactivé par défaut</strong>.</div>
-      <ul>
-        <li><strong>Activer le pont en jeu :</strong> tiroir (<span class="kbd">Insert</span>) → onglet <code>Capture</code> → cochez <strong>Local MCP Bridge (AI Agents - Beta)</strong> (une pastille verte <code>MCP BETA</code> s'affiche en haut du tiroir), ou mettez <code>[mcp] enabled=1</code> dans <code>ShutterSix.ini</code>.</li>
-        <li><strong>Installer le SDK MCP (une fois) :</strong> <code>pip install -r ShutterSix_MCP\requirements.txt</code> (Python 3.10+).</li>
-        <li><strong>Connecter votre client IA :</strong> pointez votre configuration MCP vers <code>python &lt;chemin&gt;\ShutterSix_MCP\server.py</code>. Des configurations prêtes à copier (Antigravity, OpenCode, Claude, Codex, Cursor) et des exemples de prompts sont fournis dans <code>ShutterSix_Docs\MCP_GUIDE_FR.md</code> et <code>MCP_GUIDE_EN.md</code>.</li>
-        <li><strong>Macro 1 appel <code>shoot_photo</code> :</strong> conçu pour que même un petit modèle (Mistral / DeepSeek Flash) réussisse un portrait 85 mm, un plan cinéma 21:9 ou un shot 4:5 Instagram avec autofocus profondeur + bokeh 6 lames + capture RAW en une seule instruction.</li>
-      </ul>
+
+      <h3>Comment installer un MCP (pas à pas)</h3>
+      <p>Un <strong>MCP (Model Context Protocol)</strong> est un petit programme local que votre application IA lance automatiquement en arrière-plan pour lui donner des « outils » (ici : contrôler la caméra, la météo et le déclencheur de ShutterSix).</p>
+
+      <div class="note"><strong>Option express — Laisser votre IA l'installer toute seule :</strong> si vous utilisez <strong>Antigravity, OpenCode, Claude Code, Codex ou Cursor</strong>, il suffit de lui coller cette phrase dans le chat (en remplaçant le chemin par votre dossier de jeu) :<br><br>
+      <code>Installe et configure le serveur MCP local ShutterSIX MCP dans "E:\vodkaGTA\VODKA\ShutterSix_MCP" : lance pip install -r requirements.txt puis ajoute le serveur MCP shuttersix (python E:/vodkaGTA/VODKA/ShutterSix_MCP/server.py) dans ta configuration MCP.</code><br><br>
+      En ligne de commande directe :<br>
+      • <strong>Claude Code :</strong> <code>claude mcp add shuttersix -- python "E:/vodkaGTA/VODKA/ShutterSix_MCP/server.py"</code><br>
+      • <strong>Codex CLI :</strong> <code>codex mcp add shuttersix -- python "E:/vodkaGTA/VODKA/ShutterSix_MCP/server.py"</code></div>
+
+      <p>Ou manuellement en 4 étapes :</p>
+      <ol>
+        <li><strong>Installer ShutterSix v0.5.0+ :</strong> lors de l'installation Windows, laissez cochée l'option <strong>ShutterSIX MCP</strong>. Les fichiers sont placés dans <code>&lt;DossierJeu&gt;\ShutterSix_MCP\</code>.</li>
+        <li><strong>Installer Python 3.10+ et le SDK MCP (une seule fois) :</strong> ouvrez PowerShell et exécutez :<br>
+        <code>pip install -r "&lt;DossierJeu&gt;\ShutterSix_MCP\requirements.txt"</code></li>
+        <li><strong>Activer le pont local dans GTA VI :</strong> ouvrez le tiroir (<span class="kbd">Insert</span>) → onglet <code>Capture</code> → cochez <strong>Local MCP Bridge (ShutterSIX MCP - Beta)</strong> (une pastille <code>MCP BETA</code> / <code>MCP LIVE</code> apparaît en haut du tiroir, et la barre d'état en bas à gauche affiche en direct <code>MCP: OFF</code>, <code>MCP: READY</code> ou <code>MCP: CONNECTED</code>), ou ajoutez <code>[mcp]</code> puis <code>enabled=1</code> dans <code>%LOCALAPPDATA%\ShutterSix\ShutterSix.ini</code>.</li>
+        <li><strong>Déclarer ShutterSIX MCP dans votre application IA :</strong> ouvrez le fichier de configuration MCP de votre client (Antigravity, OpenCode, Claude Desktop, Claude Code, Codex CLI ou Cursor), copiez le bloc prêt à l'emploi fourni dans <code>ShutterSix_MCP\configs\</code> en remplaçant le chemin par votre vrai chemin vers <code>server.py</code> (ex. <code>E:/vodkaGTA/VODKA/ShutterSix_MCP/server.py</code>), puis redémarrez ou rechargez votre client IA.</li>
+      </ol>
+      <p>Les blocs exacts pour chaque client et des exemples de prompts sont détaillés dans <code>ShutterSix_Docs\MCP_GUIDE_FR.md</code> et <code>ShutterSix_Docs\MCP_GUIDE_EN.md</code>. Grâce à la macro 1 appel <code>shoot_photo</code>, même un modèle léger réussit un portrait 85 mm avec autofocus profondeur + bokeh 6 lames + capture RAW en une seule phrase.</p>
+
+      <h3>Captures réalisées en direct par ShutterSIX MCP</h3>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px;margin-top:12px;">
+        <figure style="margin:0;background:var(--bg-2);border:1px solid var(--border);border-radius:8px;overflow:hidden;">
+          <img src="media/mcp-onecall-portrait.jpg" alt="Portrait 85 mm Golden Hour capturé en un seul appel shoot_photo par ShutterSIX MCP" style="display:block;width:100%;height:auto;">
+          <figcaption style="padding:10px 12px;font-size:12px;color:var(--ink-2);"><strong>1 appel <code>shoot_photo</code> :</strong> Portrait 85 mm Golden Hour, règle des tiers gauche, autofocus profondeur R32F + bokeh 6 lames f/1.4, LUT <code>Warm_Golden_Hour_1</code> et DLSS 5 2 passes.</figcaption>
+        </figure>
+        <figure style="margin:0;background:var(--bg-2);border:1px solid var(--border);border-radius:8px;overflow:hidden;">
+          <img src="media/mcp-studio-lights-3x.jpg" alt="Portrait nocturne sous la pluie avec deux lumières studio et DLSS 5 3 passes piloté par ShutterSIX MCP" style="display:block;width:100%;height:auto;">
+          <figcaption style="padding:10px 12px;font-size:12px;color:var(--ink-2);"><strong>Lumières studio + DLSS 5 3 passes :</strong> Plan 35 mm de nuit sous la pluie, key light 3400K + rim light cyan attachées au sujet, LUT <code>Night_Neon_Balanced</code> et autofocus bokeh.</figcaption>
+        </figure>
+        <figure style="margin:0;background:var(--bg-2);border:1px solid var(--border);border-radius:8px;overflow:hidden;">
+          <img src="media/stdln-nr-sunset-portrait-2x.jpg" alt="Portrait Sunset Miami 50 mm capturé par ShutterSIX MCP avec DLSS 5 NR Standalone 2 passes (sans NR dans VODKA)" style="display:block;width:100%;height:auto;">
+          <figcaption style="padding:10px 12px;font-size:12px;color:var(--ink-2);"><strong>Standalone DLSS 5 NR 2 passes (sans NR VODKA) :</strong> 1 appel <code>shoot_photo</code> (<em>Sunset Miami</em>, 50 mm f/2.8, LUT <code>Vice_Sunset_Hues</code>, autofocus R32F) avec Neural Rendering autonome exécuté par ShutterSix.</figcaption>
+        </figure>
+        <figure style="margin:0;background:var(--bg-2);border:1px solid var(--border);border-radius:8px;overflow:hidden;">
+          <img src="media/stdln-nr-split-compare.jpg" alt="Comparaison côte à côte Dual NR : DLSS 5 NR OFF vs Standalone DLSS 5 NR 2 passes" style="display:block;width:100%;height:auto;">
+          <figcaption style="padding:10px 12px;font-size:12px;color:var(--ink-2);"><strong>Comparaison Dual NR autonome :</strong> capture simultanée <code>_NR_OFF</code> vs <code>_NR_ON</code> (Standalone 2 passes <em>Photoreal</em>, VODKA NR désactivé) en 4K.</figcaption>
+        </figure>
+      </div>
     </section>
 
     <footer class="footer">

@@ -12,3 +12,6 @@ ViceCamWaypoints.ini
 __pycache__/
 *.pyc
 .pytest_cache/
+.claude/
+film/
+graphify-out/

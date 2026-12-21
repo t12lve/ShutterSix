@@ -3,6 +3,7 @@
 
 #include "inspector.h"
 #include "optics/focal_math.h"
+#include "pipe/pipe_viewport.h"
 #include "ui/rangefinder_style.h"
 #include "ui/rangefinder_ui.h"
 
@@ -80,7 +81,7 @@ void RenderOverlay(const PillStatus& st, const Config& config, uint32_t backbuff
         return;
     }
 
-    const float uiScale = std::clamp((static_cast<float>(backbufferHeight) / 1080.0f) * config.menuScale, 0.75f, 1.75f);
+    const float uiScale = std::clamp(s6::pipe::UiScaleForHeight(backbufferHeight) * config.menuScale, 0.75f, 2.25f);
     if (config.hudMode == HudMode::Hidden) {
         // Keep discreet Rangefinder toasts visible even when the telemetry strip (H) is hidden.
         s6::ui::RenderToasts(Inspector::IsOpen(), false, uiScale, backbufferWidth, g_fontRegular);
@@ -90,6 +91,8 @@ void RenderOverlay(const PillStatus& st, const Config& config, uint32_t backbuff
     s6::ui::RangefinderViewModel vm;
     vm.isReshadePipe = false;
     vm.freecamActive = st.freeCam;
+    vm.mcpBridgeActive = st.mcpBridgeActive;
+    vm.mcpClientConnected = st.mcpClientConnected;
     vm.drawerOpen = Inspector::IsOpen();
     vm.telemetryVisible = true;
     vm.hudCorner = static_cast<int>(config.hudCorner);

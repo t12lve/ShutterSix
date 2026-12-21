@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Universal stdio MCP Server for ShutterSix (GTA VI PC Virtual Photography & Native Photo Mode).
+"""ShutterSIX MCP — Universal stdio MCP Server for ShutterSix (GTA VI PC Virtual Photography & Native Photo Mode).
 
 Compatible with Antigravity, OpenCode, Claude Desktop, Claude Code, Codex CLI, Cursor,
 and tuned specifically so small models (Mistral, DeepSeek Flash, Llama, Qwen) succeed
@@ -11,6 +11,8 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
+import threading
+import time
 from typing import Any, Literal
 
 from mcp.server.fastmcp import FastMCP, Image
@@ -27,6 +29,7 @@ from presets import (
     preset_cheatsheet,
     resolve_lut_name,
     sample_depth_grid,
+    sample_subject_autofocus,
 )
 from shuttersix_pipe import ShutterSixPipeClient, ShutterSixPipeError
 
@@ -45,7 +48,7 @@ WORKFLOW FOR FAST, ACCURATE PHOTOS (especially for single-sentence user requests
 4. Never guess raw `dof_focus_dist` values: leave `autofocus=True` in `shoot_photo` or call `sample_depth(..., apply_focus=True)`.
 """.strip()
 
-mcp = FastMCP("ShutterSix", instructions=SERVER_INSTRUCTIONS)
+mcp = FastMCP("ShutterSIX MCP", instructions=SERVER_INSTRUCTIONS)
 _client = ShutterSixPipeClient()
 
 
@@ -146,6 +149,9 @@ def shoot_photo(
     }
     if freeze_time:
         mode_args["timestop"] = True
+        # Use 0.0001x soft timestop instead of hard pause so GTA VI applies SET_CAM_FOV,
+        # weather/time transitions, and DRAW_LIGHT_WITH_RANGE cleanly without stalling.
+        mode_args["hard_pause"] = False
     _call("set_mode", mode_args)
     applied["freecam"] = True
     applied["timestop"] = freeze_time
@@ -265,10 +271,10 @@ def shoot_photo(
     if bokeh != "keep" and bokeh in BOKEH_PRESETS:
         bcfg = dict(BOKEH_PRESETS[bokeh])
         if bcfg.get("optical_dof_enabled") and autofocus:
-            # First sample depth cleanly without DoF obscuring anything, then lock exact focus distance
-            prev = _call("request_preview", {"settle_ms": 140, "timeout_ms": 4000})
+            # First sample depth cleanly without DoF obscuring anything, then lock onto foreground subject
+            prev = _call("request_preview", {"settle_ms": 180, "timeout_ms": 4000})
             if prev.get("depth_available") and prev.get("depth_grid_path"):
-                sampled = sample_depth_grid(prev["depth_grid_path"], comp["focus_u"], comp["focus_v"], radius=2)
+                sampled = sample_subject_autofocus(prev["depth_grid_path"], comp["focus_u"], comp["focus_v"])
                 if sampled.get("available"):
                     bcfg["dof_focus_dist"] = sampled["depth"]
                     applied["autofocus"] = {
@@ -277,7 +283,7 @@ def shoot_photo(
                         "focus_dist": sampled["depth"],
                     }
         bcfg["native_dof_disabled"] = bool(bcfg.get("optical_dof_enabled", False))
-        bcfg["wait_ms"] = 60
+        bcfg["wait_ms"] = 80
         _call("set_optics", bcfg)
         applied["bokeh"] = bcfg
 
@@ -289,14 +295,15 @@ def shoot_photo(
             "png": True,
             "depth": True,
             "json": True,
+            "dual_nr": False,
             "mask": cutout_mask != "none",
             "mask_target": cutout_mask,
-            "settle_ms": 160,
+            "settle_ms": 200,
             "timeout_ms": 15000,
         }
         result["capture"] = _call("capture_raw", cap_args)
     else:
-        result["preview"] = _call("request_preview", {"settle_ms": 140, "timeout_ms": 4000})
+        result["preview"] = _call("request_preview", {"settle_ms": 220, "timeout_ms": 4000})
         result["next_hint"] = "Call preview_frame() to inspect the image, or capture_raw() to save the full RAW shot."
     return result
 
@@ -577,7 +584,13 @@ def set_color_and_luts(
         else:
             luts = _call("list_luts").get("luts", [])
             matched = resolve_lut_name(lut_name, luts)
-            args["lut_name"] = matched if matched is not None else lut_name
+            if matched is None:
+                return {
+                    "ok": False,
+                    "error": f"No installed LUT matched '{lut_name}'. Call list_luts() to inspect available LUTs.",
+                    "available_count": len(luts),
+                }
+            args["lut_name"] = matched
     if lut_intensity is not None:
         args["lut_intensity"] = float(lut_intensity)
     if grain is not None:
@@ -892,7 +905,23 @@ def car_hero_shot(time_vibe: str = "sunset miami") -> str:
     )
 
 
+def _start_heartbeat_thread() -> None:
+    """Keeps ShutterSix's in-game Telemetry Strip ('MCP: CONNECTED') live while an AI client runs ShutterSIX MCP."""
+
+    def _worker() -> None:
+        while True:
+            try:
+                _client.call("ping", {})
+            except Exception:
+                pass
+            time.sleep(20.0)
+
+    t = threading.Thread(target=_worker, name="shuttersix-mcp-heartbeat", daemon=True)
+    t.start()
+
+
 def main() -> None:
+    _start_heartbeat_thread()
     mcp.run(transport="stdio")
 
 

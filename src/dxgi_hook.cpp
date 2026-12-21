@@ -689,6 +689,8 @@ void RenderImGuiFrame() {
         const SessionSnapshot snap = FreeCam::GetSnapshot();
         PillStatus status{};
         status.freeCam = snap.active;
+        status.mcpBridgeActive = s6::mcp::IsRunning();
+        status.mcpClientConnected = s6::mcp::IsClientConnected();
         status.speed = snap.cam.speed;
         status.fov = snap.cam.fov;
         status.roll = snap.cam.roll;

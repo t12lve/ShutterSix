@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Automated unit & Win32 Named Pipe integration tests for ShutterSix MCP server."""
+"""Automated unit & Win32 Named Pipe integration tests for ShutterSIX MCP server."""
 
 from __future__ import annotations
 
@@ -140,6 +140,11 @@ class TestShutterSixMcp(unittest.TestCase):
         self.assertTrue(corner["available"])
         self.assertAlmostEqual(corner["depth"], 0.85, places=4)
 
+        # Smart subject autofocus locks onto the foreground patch even when focus_u sits near its edge
+        af = presets.sample_subject_autofocus(self.fake.depth_path, 0.23, 0.35)
+        self.assertTrue(af["available"])
+        self.assertAlmostEqual(af["depth"], 0.012, places=4)
+
     def test_shoot_photo_one_call_studio_macro(self) -> None:
         res = server.shoot_photo(
             shot_type="portrait",
@@ -170,8 +175,10 @@ class TestShutterSixMcp(unittest.TestCase):
         self.assertIn("request_preview", cmds)
         self.assertIn("capture_raw", cmds)
 
-        # Verify autofocus ran before final capture
+        # Verify autofocus ran before final capture and soft pause was used
         self.assertLess(cmds.index("request_preview"), cmds.index("capture_raw"))
+        set_mode_args = dict(self.fake.calls[cmds.index("set_mode")][1])
+        self.assertIs(set_mode_args.get("hard_pause"), False)
 
     def test_preview_frame_and_sample_depth_apply(self) -> None:
         img = server.preview_frame(settle_ms=10)
@@ -222,6 +229,8 @@ class TestShutterSixMcp(unittest.TestCase):
         k32.ReadFile.restype = wintypes.BOOL
         k32.WriteFile.argtypes = [wintypes.HANDLE, wintypes.LPCVOID, wintypes.DWORD, ctypes.POINTER(wintypes.DWORD), wintypes.LPVOID]
         k32.WriteFile.restype = wintypes.BOOL
+        k32.FlushFileBuffers.argtypes = [wintypes.HANDLE]
+        k32.FlushFileBuffers.restype = wintypes.BOOL
         k32.DisconnectNamedPipe.argtypes = [wintypes.HANDLE]
         k32.CloseHandle.argtypes = [wintypes.HANDLE]
 
@@ -250,6 +259,7 @@ class TestShutterSixMcp(unittest.TestCase):
                 reply = (json.dumps({"id": req["id"], "ok": True, "data": {"echo_cmd": req["cmd"], "version": "0.5.0"}}) + "\n").encode("utf-8")
                 written = wintypes.DWORD(0)
                 k32.WriteFile(h, reply, len(reply), ctypes.byref(written), None)
+                k32.FlushFileBuffers(h)
                 k32.DisconnectNamedPipe(h)
             finally:
                 k32.CloseHandle(h)

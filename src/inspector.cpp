@@ -6,6 +6,7 @@
 #include "hotsample.h"
 #include "lights/light_rig.h"
 #include "mcp/mcp_bridge.h"
+#include "pipe/pipe_viewport.h"
 #include "optics/focal_math.h"
 #include "paths/spline_path.h"
 #include "ui/drawer_state.h"
@@ -88,6 +89,7 @@ void SyncVmFromRuntime(const Config& config) {
     g_vm.focusLossGuard = Input::IsFocusLossGuardEnabled();
     g_vm.mcpEnabled = config.mcpEnabled;
     g_vm.mcpBridgeActive = s6::mcp::IsRunning();
+    g_vm.mcpClientConnected = s6::mcp::IsClientConnected();
     g_vm.timePaused = ctrl.timePaused;
     g_vm.useHardPause = ctrl.hardPause;
     g_vm.timeScale = ctrl.timeScale;
@@ -502,7 +504,7 @@ void Render(bool* open, Config& config, const std::filesystem::path& moduleDir) 
 
     g_vm.viewportW = static_cast<uint32_t>(std::max(1.0f, io.DisplaySize.x));
     g_vm.viewportH = static_cast<uint32_t>(std::max(1.0f, io.DisplaySize.y));
-    g_vm.uiScale = std::clamp((io.DisplaySize.y / 1080.0f) * config.menuScale, 0.75f, 1.75f);
+    g_vm.uiScale = std::clamp(s6::pipe::UiScaleForHeight(g_vm.viewportH) * config.menuScale, 0.75f, 2.25f);
     g_vm.frametimeMs = io.DeltaTime * 1000.0f;
     SyncVmFromRuntime(config);
 

@@ -1,5 +1,5 @@
 ================================================================================
-SHUTTERSIX v0.4.0 — FORMULAIRE GTA6-MODS.FR (COPIER-COLLER CHAMP PAR CHAMP)
+SHUTTERSIX v0.5.0 — FORMULAIRE GTA6-MODS.FR (COPIER-COLLER CHAMP PAR CHAMP)
 ================================================================================
 
 --------------------------------------------------------------------------------
@@ -51,6 +51,7 @@ WHAT YOU GET IN ONE CLICK:
 • DLSS 5 Neural Rendering Filter Studio (1 / 2 / 3 Passes) — Clean _nvngx.dll bridge (no Frame Gen conflict, keeps all VODKA presets working) with 6 community-inspired presets (Standard VODKA, Natural Faithful, Cinematic Clean, Portrait / Keep Faces, Photoreal 2-Pass Mix, Heavy Editorial 3-Pass) + Custom tuning (Style, Local Structure, Local Tone, Skin Structure, Auto Mask) and Capture-Only Multi-Pass so your FPS stays high while framing.
 • 3D .cube LUT Engine + ShutterSixPLUS (Free Forever) — 5 calibrated starter LUTs + 40 curated GTA VI / Vice LUTs included free (optional at install), plus hot-reload for your own .cube LUTs, film grain, and optical vignette.
 • Otis_Inf-Style Toolkit — Catmull-Rom Camera Paths (Dolly Cam), Dynamic Hotsampling (4:5 IG, 2:3, 1:1, 21:9, 4K, 6K, 8K + Restore Native), Unlimited Studio Lights (Point/Spot, Kelvin/RGB), Dual Timestop (Hard Pause + 0.0001x), Slow-Mo, Frame-Skip, Alt-Tab Focus-Loss Guard, 5 Camera Slots, Time/Weather/Wetness/Puddles, and Actor tools.
+• ShutterSIX MCP (Beta · 100% Free, Local-Only, Opt-In) — Control ShutterSix & Native Photo Mode in one sentence from Antigravity, OpenCode, Claude Desktop, Claude Code, Codex CLI, or Cursor (even lightweight models like Mistral or DeepSeek Flash) over a local Windows Named Pipe (zero network sockets). ShutterSIX MCP is 100% free (GPL v3); any potential fees come only from the AI service you choose. Tip: OpenCode offers free (usage-limited) options via DeepSeek models (ShutterSix is not affiliated with OpenCode — not a commercial partnership).
 • Smart Rendering Handoff — Works with ReShade 6.9.1 (bundled in installer, zero double DX12 hook with DLSS/FSR Frame Gen, no need to press Home) OR completely standalone without ReShade.
 • AZERTY & QWERTY auto-detection + live Keys rebinding tab + joystick speed/curve sliders.
 
@@ -91,6 +92,7 @@ TOUT CE QUE TU DÉBLOQUES EN UN CLIC :
 • Studio de Filtres DLSS 5 Neural Rendering (1 / 2 / 3 passes) — Hook propre sur _nvngx.dll (compatible Frame Gen et tous les presets VODKA) avec 6 filtres communautaires (Standard VODKA, Natural Faithful, Cinematic Clean, Portrait / Keep Faces, Photoreal 2-Pass Mix, Heavy Editorial 3-Pass) + mode Custom, choix 1/2/3 passes et option Multi-Pass uniquement à la capture pour garder des FPS fluides.
 • Moteur LUT 3D .cube + ShutterSixPLUS (Gratuit pour toujours) — 5 LUTs Starter + 40 LUTs GTA VI incluses gratuitement (optionnelles à l'install), plus dossier custom avec Reload en direct, grain et vignettage.
 • Boîte à outils Otis_Inf — Chemins caméra Catmull-Rom (Dolly Cam), Hotsampling (4:5 IG, 2:3, 1:1, 21:9, 4K, 6K, 8K + retour natif), lumières studio illimitées (Point/Spot, Kelvin/RGB), Timestop double mode, Slow-Mo, Frame-Skip, garde Alt-Tab, 5 slots caméra, Heure/Météo/Flaques et outils Acteur.
+• ShutterSIX MCP (Bêta · 100 % gratuit, 100 % local, Opt-in) — Pilote ShutterSix et le Mode Photo natif d'une simple phrase depuis Antigravity, OpenCode, Claude Desktop, Claude Code, Codex CLI ou Cursor (même avec des modèles légers comme Mistral ou DeepSeek Flash) via un tube nommé Windows local (zéro port réseau). ShutterSIX MCP est 100 % gratuit (GPL v3) ; d'éventuels frais peuvent uniquement venir du service IA choisi. Astuce : OpenCode propose des options gratuites (limitées) via DeepSeek (ShutterSix n'est pas affilié à OpenCode et il ne s'agit pas d'un partenariat commercial).
 • Double mode ReShade / Standalone — Fonctionne avec ReShade 6.9.1 (fourni pré-configuré dans l'installeur, zéro double hook DX12, sans besoin d'appuyer sur Home) OU tout seul sans ReShade.
 • Détection auto AZERTY / QWERTY + onglet Keys pour tout remapper à chaud + réglages de vitesse des joysticks.
 
@@ -121,9 +123,9 @@ Si tu coches VISE, les joueurs VODKA risquent de croire qu'il faut installer VIS
 TWO EASY WAYS TO INSTALL:
 
 Option A — Guided Windows Installer (Recommended):
-1. Extract the archive and run ShutterSix-Setup-v0.4.0.exe (or download it from GitHub Releases).
+1. Extract the archive and run ShutterSix-Setup-v0.5.0.exe (or download it from GitHub Releases).
 2. The wizard auto-detects your VODKA (mods\) or VISE (plugins\) folder — you can also browse manually to your game folder (selecting mods\ directly is handled automatically).
-3. Choose your optional packs: ReShade 6.9.1 Add-on Support (pre-configured, optional), 5 Starter LUTs, and ShutterSixPLUS (40 free GTA VI LUTs, enabled by default).
+3. Choose your optional packs: ReShade 6.9.1 Add-on Support (pre-configured, optional), 5 Starter LUTs, ShutterSixPLUS (40 free GTA VI LUTs, enabled by default), and ShutterSIX MCP (Beta, 100% free).
 4. Launch GTA VI. Press End to enter FreeCam (even inside Native Photo Mode), Insert to open the drawer, and F12 or Gamepad A to shoot.
 
 Option B — PowerShell / Manual Install (from the ZIP):
@@ -144,9 +146,9 @@ Source code, SHA-256 checksums & installer: https://github.com/t12lve/ShutterSix
 DEUX FAÇONS SIMPLES D'INSTALLER :
 
 Option A — Installeur Windows guidé (Recommandé) :
-1. Extrais l'archive et lance ShutterSix-Setup-v0.4.0.exe (ou télécharge-le depuis les Releases GitHub).
+1. Extrais l'archive et lance ShutterSix-Setup-v0.5.0.exe (ou télécharge-le depuis les Releases GitHub).
 2. L'assistant détecte automatiquement ton dossier VODKA (mods\) ou VISE (plugins\) — tu peux aussi parcourir manuellement (même si tu choisis mods\, il normalise le chemin tout seul).
-3. Choisis tes options : ReShade 6.9.1 Add-on Support (pré-configuré), 5 LUTs Starter et ShutterSixPLUS (40 LUTs gratuites, cochées par défaut).
+3. Choisis tes options : ReShade 6.9.1 Add-on Support (pré-configuré), 5 LUTs Starter, ShutterSixPLUS (40 LUTs gratuites, cochées par défaut) et ShutterSIX MCP (Bêta, 100 % gratuit).
 4. Lance GTA VI : appuie sur End pour la FreeCam (même dans le Mode Photo natif), Insert pour le menu et F12 ou A (manette) pour capturer.
 
 Option B — Script PowerShell / Installation manuelle :
@@ -179,25 +181,25 @@ sur le site, les visuels réels sont beaucoup mieux accueillis et téléchargés
 --------------------------------------------------------------------------------
 10. YOUTUBE VIDEO (optional)
 --------------------------------------------------------------------------------
-Laisser vide pour la v0.4.0 (ou ajoute plus tard un showcase rapide de 30-45s :
-Mode Photo natif -> FreeCam End -> Zoom D-pad -> Switch LUT + DLSS 5 -> Capture A/F12 -> EXR + Depth + Mask).
+Laisser vide pour la v0.5.0 (ou ajoute plus tard un showcase rapide de 30-45s :
+Mode Photo natif -> FreeCam End -> Zoom D-pad -> Switch LUT + DLSS 5 -> Capture A/F12 -> EXR + Depth + Mask + ShutterSIX MCP).
 
 --------------------------------------------------------------------------------
 11. VERSION (optional)
 --------------------------------------------------------------------------------
-0.4.0
+0.5.0
 
 --------------------------------------------------------------------------------
 12. YOUR MOD * (ZIP, RAR, 7Z • 1 file • Maximum 500 MB)
 --------------------------------------------------------------------------------
 Attention : le site accepte uniquement ZIP / RAR / 7Z (pas un .exe brut).
 Tu as deux super options :
-- Option 1 (prête tout de suite) : uploade dist\ShutterSix-v0.4.0-Full-With-ShutterSixPLUS.zip (~25 Mo)
+- Option 1 (prête tout de suite) : uploade dist\ShutterSix-v0.5.0-Full-With-ShutterSixPLUS.zip (~25 Mo)
   -> Contient ShutterSix.asi, ShutterSix_Pipe.addon64, ShutterSix_Optics.fx, les 5 Starter LUTs,
-     les 40 LUTs ShutterSixPLUS et install_shuttersix.ps1.
+     les 40 LUTs ShutterSixPLUS, ShutterSIX MCP et install_shuttersix.ps1.
 - Option 2 (si tu veux que les joueurs aient le .exe guidé avec ReShade 6.9.1 dedans) :
-  -> Mets ShutterSix-Setup-v0.4.0.exe + docs\GUIDE.html + LICENSE dans un petit ZIP
-     (ex: ShutterSix-v0.4.0-Installer.zip, ~22 Mo) et uploade celui-là !
+  -> Mets ShutterSix-Setup-v0.5.0.exe + docs\GUIDE.html + LICENSE dans un petit ZIP
+     (ex: ShutterSix-v0.5.0-Installer.zip, ~22 Mo) et uploade celui-là !
   (Dis-moi si tu veux que je génère ce ZIP prêt à glisser dans dist\.)
 
 --------------------------------------------------------------------------------

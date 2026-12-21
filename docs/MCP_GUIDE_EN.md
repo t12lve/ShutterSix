@@ -1,9 +1,47 @@
-# ShutterSix MCP (Beta) — AI Virtual Photography Guide (English)
+# ShutterSIX MCP (Beta) — AI Virtual Photography Guide (English)
 
-> **BETA FEATURE** · **100% Local-Only · Zero Networking · Opt-In**  
-> ShutterSix MCP is currently in **Beta** — tool schemas and defaults may evolve based on community feedback. ShutterSix never opens a TCP/UDP port: its in-game bridge listens exclusively on a local Windows Named Pipe (`\\.\pipe\ShutterSix_MCP_v1`) created with `PIPE_REJECT_REMOTE_CLIENTS` and is **disabled by default** (`[mcp] enabled=0`).
+> **BETA FEATURE** · **100% Free · 100% Local-Only · Zero Networking · Opt-In**  
+> **ShutterSIX MCP** is currently in **Beta** — tool schemas and defaults may evolve based on community feedback. ShutterSix never opens a TCP/UDP port: its in-game bridge listens exclusively on a local Windows Named Pipe (`\\.\pipe\ShutterSix_MCP_v1`) created with `PIPE_REJECT_REMOTE_CLIENTS` and is **disabled by default** (`[mcp] enabled=0`).
+
+> **100% Free & Open-Source (GPL v3):** **ShutterSIX MCP** itself is completely free. Any potential fees come strictly from the third-party AI client or model provider you choose to use (paid API usage or subscriptions).  
+> **Free-to-Try Tip:** Clients such as **OpenCode** offer free (usage-limited) options — for example via **DeepSeek** models — which makes it easy to test ShutterSIX MCP at zero cost. *(ShutterSix is not affiliated with OpenCode, and this tip is not a commercial partnership or sponsorship.)*
 
 Control **ShutterSix** and **GTA VI Native Photo Mode** with plain English or French sentences from any MCP-compatible AI agent: **Antigravity, OpenCode, Claude Desktop, Claude Code, Codex CLI, Cursor**, and small/fast local or cloud models (**Mistral, DeepSeek Flash, Qwen, Llama**).
+
+<p align="center">
+  <a href="https://youtu.be/ETZ5jntNiRg">
+    <img src="https://img.youtube.com/vi/ETZ5jntNiRg/maxresdefault.jpg" alt="An AI agent takes photos in GTA VI through ShutterSIX MCP" width="720">
+  </a>
+  <br>
+  <em>▶ <a href="https://youtu.be/ETZ5jntNiRg">Watch the live demo on YouTube: an AI agent takes photos in GTA VI through ShutterSIX MCP</a></em>
+</p>
+
+| 1-Call `shoot_photo` (85mm Golden Hour, Autofocus Bokeh, DLSS 5 2-Pass) | Night Rain 35mm + Warm/Cyan Studio Lights + DLSS 5 3-Pass |
+| :---: | :---: |
+| ![ShutterSIX MCP 1-call 85mm Golden Hour portrait](media/mcp-onecall-portrait.jpg) | ![ShutterSIX MCP night studio lights and 3-pass DLSS 5](media/mcp-studio-lights-3x.jpg) |
+
+---
+
+## 0. What Is an MCP and How Do You Install It?
+
+An **MCP (Model Context Protocol)** server is a small local helper your AI app (OpenCode, Antigravity, Claude Desktop, Cursor, etc.) starts automatically in the background so the model can call real tools (framing ShutterSix's camera, setting weather/optics/bokeh/studio lights, and capturing RAW stills).
+
+You can install **ShutterSIX MCP** in two ways:
+
+### Express Option — Let Your AI Tool Install It for You (Easiest)
+If you use **Antigravity, OpenCode, Claude Code, Codex, or Cursor**, just paste this single prompt into the chat (replacing the folder with your game directory):
+> *"Install and configure the local **ShutterSIX MCP** server in `E:\vodkaGTA\VODKA\ShutterSix_MCP`: install its dependencies with `pip install -r requirements.txt`, then register the `shuttersix` MCP server (`python E:/vodkaGTA/VODKA/ShutterSix_MCP/server.py`) in your MCP config."*
+
+Or run a single CLI command in PowerShell:
+- **Claude Code:** `claude mcp add shuttersix -- python "E:/vodkaGTA/VODKA/ShutterSix_MCP/server.py"`
+- **Codex CLI:** `codex mcp add shuttersix -- python "E:/vodkaGTA/VODKA/ShutterSix_MCP/server.py"`
+
+*(Then simply tick the in-game MCP checkbox in Step 2!)*
+
+### Manual Option (3 Quick Steps)
+1. **Install Python + the MCP SDK** (Step 1, one time only).
+2. **Enable the local bridge in ShutterSix** (Step 2, a single in-game checkbox).
+3. **Paste the short config snippet into your AI app** and restart/reload it (Step 3).
 
 ---
 
@@ -23,7 +61,7 @@ Control **ShutterSix** and **GTA VI Native Photo Mode** with plain English or Fr
 
 Choose **either** method:
 
-- **In-Game (Live Toggle):** Launch GTA VI, open the ShutterSix drawer (**`Insert`**), go to the **`Capture`** tab → **`Viewport Guards`**, and tick **`Local MCP Bridge (AI Agents - Beta)`**. A green **`MCP BETA`** status chip appears in the drawer header.
+- **In-Game (Live Toggle):** Launch GTA VI, open the ShutterSix drawer (**`Insert`**), go to the **`Capture`** tab → **`Viewport Guards`**, and tick **`Local MCP Bridge (ShutterSIX MCP - Beta)`**. A green **`MCP BETA`** status chip appears in the drawer header.
 - **Via Config File:** Edit `%LOCALAPPDATA%\ShutterSix\ShutterSix.ini` and set:
   ```ini
   [mcp]
@@ -85,7 +123,11 @@ claude mcp add shuttersix -- python D:/ShutterSix/tools/shuttersix-mcp/server.py
 ```
 
 ### OpenAI Codex CLI
-Add to `%USERPROFILE%\.codex\config.toml`:
+Run one command in PowerShell:
+```powershell
+codex mcp add shuttersix -- python D:/ShutterSix/tools/shuttersix-mcp/server.py
+```
+Or manually add to `%USERPROFILE%\.codex\config.toml`:
 ```toml
 [mcp_servers.shuttersix]
 command = "python"
@@ -109,7 +151,7 @@ Add to `.cursor/mcp.json` (or global Cursor MCP settings):
 
 ## 4. One-Sentence Prompts (Works Great on Small Models!)
 
-ShutterSix MCP includes a single-call studio macro tool called **`shoot_photo`** engineered specifically for **small and fast models** (**Mistral, DeepSeek Flash, Qwen, Llama**) as well as frontier multimodal models. The server computes all 3D RAGE Z-up polar coordinates, rule-of-thirds offsets, fuzzy LUT matching, and **real R32F depth-buffer autofocus** automatically — the LLM never has to guess XYZ coordinates or raw depth numbers.
+ShutterSIX MCP includes a single-call studio macro tool called **`shoot_photo`** engineered specifically for **small and fast models** (**Mistral, DeepSeek Flash, Qwen, Llama**) as well as frontier multimodal models. The server computes all 3D RAGE Z-up polar coordinates, rule-of-thirds offsets, fuzzy LUT matching, and **real R32F depth-buffer autofocus** automatically — the LLM never has to guess XYZ coordinates or raw depth numbers.
 
 ### Copy-Paste Prompt Examples
 - **Portrait + Bokeh + Golden Hour:**  
@@ -166,8 +208,8 @@ If you use a lightweight or local model without vision:
 
 ## 7. Troubleshooting
 
-- **`ShutterSix MCP bridge is not running on \\.\pipe\ShutterSix_MCP_v1`**  
-  Make sure GTA VI is running with ShutterSix `v0.5.0+`, open the drawer (`Insert`) → `Capture` → tick **`Local MCP Bridge (AI Agents - Beta)`** (or set `[mcp] enabled=1` in `%LOCALAPPDATA%\ShutterSix\ShutterSix.ini`).
+- **`ShutterSIX MCP bridge is not running on \\.\pipe\ShutterSix_MCP_v1`**  
+  Make sure GTA VI is running with ShutterSix `v0.5.0+`, open the drawer (`Insert`) → `Capture` → tick **`Local MCP Bridge (ShutterSIX MCP - Beta)`** (or set `[mcp] enabled=1` in `%LOCALAPPDATA%\ShutterSix\ShutterSix.ini`).
 - **`preview_frame` or `capture_raw` says ReShade pipe is not active**  
   Previews, depth autofocus, LUTs, optical bokeh, DLSS 5, and RAW EXR capture require `ShutterSix_Pipe.addon64` running under ReShade 6.8/6.9 (`PIPE: RESHADE` badge in the drawer). Camera pose, Native Photo Mode, atmosphere, studio lights, and hotsampling still work even in Standalone mode.
 - **Verify the MCP server locally without launching GTA VI:**

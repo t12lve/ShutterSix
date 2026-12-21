@@ -72,6 +72,11 @@ constexpr const char* kKeyHeight         = "DLSSNR.Height";
 constexpr const char* kKeyScalingRatio   = "DLSSNR.ScalingRatio";
 constexpr const char* kKeyRenderPreset   = "DLSSNR.Hint.Render.Preset";
 constexpr const char* kKeyEnabled        = "DLSSNR.Enabled";
+constexpr const char* kKeyUiCorrection   = "DLSSNR.UICorrection";
+constexpr const char* kKeyControlMask    = "DLSSNR.ControlMask";
+constexpr const char* kKeyUi             = "DLSSNR.UI";
+constexpr const char* kKeyUiAlpha        = "DLSSNR.UIAlpha";
+constexpr const char* kKeyBackbuffer     = "DLSSNR.Backbuffer";
 
 constexpr const char* kKeyColorSubX = "DLSSNR.ColorSubrectBaseX";
 constexpr const char* kKeyColorSubY = "DLSSNR.ColorSubrectBaseY";
@@ -122,9 +127,13 @@ std::atomic<bool> g_usingDedicatedHandles{ false };
 std::atomic<bool> g_hookAttempted{ false };
 std::atomic<bool> g_hookInstalled{ false };
 std::atomic<bool> g_ngxContextSeen{ false };
+std::atomic<bool> g_ngxDeviceCaptured{ false };
 std::atomic<bool> g_standaloneFailed{ false };
 std::atomic<bool> g_standaloneLoggedStart{ false };
 std::atomic<bool> g_standaloneDllOnDisk{ false };
+
+std::mutex g_ngxDevMutex;
+ID3D12Device* g_ngxDevice = nullptr; // exact ID3D12Device* (wrapped or raw) used by _nvngx.dll
 
 // Protected by g_resMutex (only touched inside CreateFeature / ReleaseFeature / EvaluateFeature on render thread).
 struct NrCreateSnapshot {
@@ -258,6 +267,82 @@ bool SetResource(NgxParameter* p, const char* k, ID3D12Resource* r) noexcept {
         return true;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         return false;
+    }
+}
+
+ID3D12Device* SafeGetDeviceFromCmdList(ID3D12GraphicsCommandList* list) noexcept {
+    ID3D12Device* dev = nullptr;
+    __try {
+        if (FAILED(list->GetDevice(__uuidof(ID3D12Device), reinterpret_cast<void**>(&dev)))) {
+            dev = nullptr;
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        dev = nullptr;
+    }
+    return dev;
+}
+
+void CaptureNgxDeviceFromCmdList(ID3D12GraphicsCommandList* list) noexcept {
+    if (!list || g_ngxDeviceCaptured.load(std::memory_order_acquire)) {
+        return;
+    }
+    ID3D12Device* dev = SafeGetDeviceFromCmdList(list);
+    if (dev) {
+        std::lock_guard<std::mutex> lock(g_ngxDevMutex);
+        if (!g_ngxDevice) {
+            g_ngxDevice = dev; // keep 1 ref until Shutdown()
+            g_ngxDeviceCaptured.store(true, std::memory_order_release);
+        } else {
+            dev->Release();
+        }
+    }
+}
+
+ID3D12Device* BorrowNgxDeviceAddRef() noexcept {
+    std::lock_guard<std::mutex> lock(g_ngxDevMutex);
+    if (g_ngxDevice) {
+        g_ngxDevice->AddRef();
+        return g_ngxDevice;
+    }
+    return nullptr;
+}
+
+HRESULT SafeGetDeviceRemovedReason(ID3D12Device* dev) noexcept {
+    if (!dev) {
+        return E_POINTER;
+    }
+    __try {
+        return dev->GetDeviceRemovedReason();
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return E_FAIL;
+    }
+}
+
+unsigned SafeStandaloneCreateFeature(ID3D12GraphicsCommandList* list,
+                                     int featureId,
+                                     NgxParameter* params,
+                                     void** outHandle,
+                                     unsigned long& outSehCode) noexcept {
+    outSehCode = 0ul;
+    __try {
+        return g_origCreate(list, featureId, params, outHandle);
+    } __except (outSehCode = GetExceptionCode(), EXCEPTION_EXECUTE_HANDLER) {
+        if (outHandle) {
+            *outHandle = nullptr;
+        }
+        return 0xBAD000FFu;
+    }
+}
+
+unsigned SafeStandaloneEvaluateFeature(ID3D12GraphicsCommandList* list,
+                                       const void* handle,
+                                       NgxParameter* params,
+                                       unsigned long& outSehCode) noexcept {
+    outSehCode = 0ul;
+    __try {
+        return g_origEval(list, handle, params, nullptr);
+    } __except (outSehCode = GetExceptionCode(), EXCEPTION_EXECUTE_HANDLER) {
+        return 0xBAD000FFu;
     }
 }
 
@@ -540,6 +625,7 @@ unsigned HookedCreateFeature(ID3D12GraphicsCommandList* list,
                              int featureId,
                              NgxParameter* params,
                              void** outHandle) {
+    CaptureNgxDeviceFromCmdList(list);
     const unsigned res = g_origCreate(list, featureId, params, outHandle);
     if (res == kNgxSuccess) {
         g_ngxContextSeen.store(true, std::memory_order_relaxed);
@@ -599,6 +685,7 @@ unsigned HookedEvaluate(ID3D12GraphicsCommandList* list, const void* handle, Ngx
     // the call with 0xBAD00002. Non-NR NGX features (DLSS SR/RR, Reflex 2 LateWarp) do not carry
     // "DLSSNR.Intensity" and pass through untouched.
     g_ngxContextSeen.store(true, std::memory_order_relaxed);
+    CaptureNgxDeviceFromCmdList(list);
     float ownIntensity = 1.0f;
     const bool isNrCall = (params != nullptr) &&
                           GetFloat(params, kKeyIntensity, ownIntensity) &&
@@ -1012,7 +1099,8 @@ bool UploadConstantTextureLocked(ID3D12Resource* dst,
                                  UINT64 w,
                                  UINT h,
                                  const void* pixelBytes,
-                                 std::size_t pixelSize) noexcept {
+                                 std::size_t pixelSize,
+                                 D3D12_RESOURCE_STATES afterState) noexcept {
     D3D12_RESOURCE_DESC dstDesc{};
     dstDesc.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
     dstDesc.Width = w;
@@ -1095,7 +1183,7 @@ bool UploadConstantTextureLocked(ID3D12Resource* dst,
     srcLoc.PlacedFootprint = footprint;
 
     g_st.cmdList->CopyTextureRegion(&dstLoc, 0u, 0u, 0u, &srcLoc, nullptr);
-    TransitionBarrier(g_st.cmdList, dst, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+    TransitionBarrier(g_st.cmdList, dst, D3D12_RESOURCE_STATE_COPY_DEST, afterState);
     bool ok = false;
     if (SUCCEEDED(g_st.cmdList->Close())) {
         ID3D12CommandList* lists[] = { g_st.cmdList };
@@ -1142,20 +1230,30 @@ bool CreateStandaloneHandleLocked(int slotIndex) noexcept {
     (void)SetUint(p, kKeyHeight, h);
     (void)SetFloat(p, kKeyScalingRatio, 1.0f);
     (void)SetInt(p, kKeyRenderPreset, 0);
+    (void)SetFloat(p, kKeyIntensity, 1.0f);
     (void)SetInt(p, kKeyStyle, 0);
+    (void)SetFloat(p, kKeyLocalStructure, 1.0f);
+    (void)SetFloat(p, kKeyLocalTone, 1.0f);
+    (void)SetFloat(p, kKeySkinStructure, -1.0f);
     (void)SetInt(p, kKeyUseAutoMask, 1);
+    (void)SetInt(p, kKeyUiCorrection, 0);
+    (void)SetResource(p, kKeyControlMask, nullptr);
+    (void)SetResource(p, kKeyUi, nullptr);
+    (void)SetResource(p, kKeyUiAlpha, nullptr);
+    (void)SetResource(p, kKeyBackbuffer, nullptr);
     (void)SetInt(p, kKeyEnabled, 1);
 
     void* created = nullptr;
-    const unsigned res = g_origCreate(g_st.cmdList, kFeatureIdDlssNr, p, &created);
+    unsigned long sehCode = 0ul;
+    const unsigned res = SafeStandaloneCreateFeature(g_st.cmdList, kFeatureIdDlssNr, p, &created, sehCode);
     (void)g_destroyParams(p);
 
     if (res != kNgxSuccess || !created) {
         (void)g_st.cmdList->Close();
-        char msg[192]{};
+        char msg[224]{};
         std::snprintf(msg, sizeof(msg),
-                      "ShutterSix_Pipe: Standalone DLSS 5 NR CreateFeature(id=%d, pass=%d, %ux%u) failed (0x%08X)",
-                      kFeatureIdDlssNr, slotIndex + 1, w, h, res);
+                      "ShutterSix_Pipe: Standalone DLSS 5 NR CreateFeature(id=%d, pass=%d, %ux%u) failed (0x%08X, seh=0x%08lX)",
+                      kFeatureIdDlssNr, slotIndex + 1, w, h, res, sehCode);
         reshade::log::message(slotIndex == 0 ? reshade::log::level::warning : reshade::log::level::info, msg);
         return false;
     }
@@ -1178,36 +1276,44 @@ bool CreateStandaloneHandleLocked(int slotIndex) noexcept {
     return true;
 }
 
-bool EnsureStandaloneReadyLocked(ID3D12Device* dev,
-                                 ID3D12CommandQueue* queue,
+bool EnsureStandaloneReadyLocked(ID3D12Device* ngxDev,
                                  UINT64 w,
                                  UINT h,
                                  DXGI_FORMAT uavFmt,
                                  int neededPasses) noexcept {
-    if (!dev || !queue || w == 0u || h == 0u || uavFmt == DXGI_FORMAT_UNKNOWN) {
+    if (!ngxDev || w == 0u || h == 0u || uavFmt == DXGI_FORMAT_UNKNOWN) {
         return false;
     }
 
-    const bool mismatch = (g_st.device != dev) || (g_st.queue != queue) ||
+    const bool mismatch = (g_st.device != ngxDev) || (g_st.queue == nullptr) ||
                           (g_st.width != w) || (g_st.height != h) || (g_st.colorFormat != uavFmt);
     if (mismatch) {
         ReleaseStandaloneLocked();
-        dev->AddRef();
-        queue->AddRef();
-        g_st.device = dev;
-        g_st.queue = queue;
+        ngxDev->AddRef();
+        g_st.device = ngxDev;
         g_st.width = w;
         g_st.height = h;
         g_st.colorFormat = uavFmt;
 
-        if (FAILED(dev->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, __uuidof(ID3D12CommandAllocator),
-                                               reinterpret_cast<void**>(&g_st.alloc))) ||
-            FAILED(dev->CreateCommandList(0u, D3D12_COMMAND_LIST_TYPE_DIRECT, g_st.alloc, nullptr,
-                                          __uuidof(ID3D12GraphicsCommandList),
-                                          reinterpret_cast<void**>(&g_st.cmdList))) ||
+        // Create our command queue, allocator, and command list on the exact ID3D12Device* that
+        // _nvngx.dll was initialized with (including any ReShade/Streamline wrapper proxy), so
+        // nvngx_dlssnr.dll's SetDescriptorHeaps and ExecuteCommandLists unwrap matching proxies.
+        D3D12_COMMAND_QUEUE_DESC qDesc{};
+        qDesc.Type = D3D12_COMMAND_LIST_TYPE_DIRECT;
+        qDesc.Priority = D3D12_COMMAND_QUEUE_PRIORITY_NORMAL;
+        qDesc.Flags = D3D12_COMMAND_QUEUE_FLAG_NONE;
+        qDesc.NodeMask = 0u;
+        if (FAILED(ngxDev->CreateCommandQueue(&qDesc, __uuidof(ID3D12CommandQueue),
+                                              reinterpret_cast<void**>(&g_st.queue))) ||
+            !g_st.queue ||
+            FAILED(ngxDev->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, __uuidof(ID3D12CommandAllocator),
+                                                  reinterpret_cast<void**>(&g_st.alloc))) ||
+            FAILED(ngxDev->CreateCommandList(0u, D3D12_COMMAND_LIST_TYPE_DIRECT, g_st.alloc, nullptr,
+                                             __uuidof(ID3D12GraphicsCommandList),
+                                             reinterpret_cast<void**>(&g_st.cmdList))) ||
             FAILED(g_st.cmdList->Close()) ||
-            FAILED(dev->CreateFence(0u, D3D12_FENCE_FLAG_NONE, __uuidof(ID3D12Fence),
-                                    reinterpret_cast<void**>(&g_st.fence)))) {
+            FAILED(ngxDev->CreateFence(0u, D3D12_FENCE_FLAG_NONE, __uuidof(ID3D12Fence),
+                                       reinterpret_cast<void**>(&g_st.fence)))) {
             ReleaseStandaloneLocked();
             return false;
         }
@@ -1217,22 +1323,34 @@ bool EnsureStandaloneReadyLocked(ID3D12Device* dev,
             return false;
         }
 
-        if (!CreateTex2D(dev, w, h, uavFmt, D3D12_RESOURCE_FLAG_NONE,
-                         D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE, &g_st.colorIn) ||
-            !CreateTex2D(dev, w, h, uavFmt, D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS,
-                         D3D12_RESOURCE_STATE_UNORDERED_ACCESS, &g_st.output) ||
-            !CreateTex2D(dev, w, h, DXGI_FORMAT_R32_FLOAT, D3D12_RESOURCE_FLAG_NONE,
-                         D3D12_RESOURCE_STATE_COPY_DEST, &g_st.depth) ||
-            !CreateTex2D(dev, w, h, DXGI_FORMAT_R16G16_FLOAT, D3D12_RESOURCE_FLAG_NONE,
-                         D3D12_RESOURCE_STATE_COPY_DEST, &g_st.zeroMVec)) {
+        // Staging textures shared across ReShade's swapchain queue and our NGX queue rest in
+        // D3D12_RESOURCE_STATE_COMMON between frames so cross-queue handoff is strictly D3D12-legal.
+        // Give colorIn (and depth/mvec when supported) ALLOW_UNORDERED_ACCESS to match VODKA's NR setup.
+        const bool depthOk =
+            CreateTex2D(ngxDev, w, h, DXGI_FORMAT_R32_FLOAT, D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS,
+                        D3D12_RESOURCE_STATE_COPY_DEST, &g_st.depth) ||
+            CreateTex2D(ngxDev, w, h, DXGI_FORMAT_R32_FLOAT, D3D12_RESOURCE_FLAG_NONE,
+                        D3D12_RESOURCE_STATE_COPY_DEST, &g_st.depth);
+        const bool mvecOk =
+            CreateTex2D(ngxDev, w, h, DXGI_FORMAT_R16G16_FLOAT, D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS,
+                        D3D12_RESOURCE_STATE_COPY_DEST, &g_st.zeroMVec) ||
+            CreateTex2D(ngxDev, w, h, DXGI_FORMAT_R16G16_FLOAT, D3D12_RESOURCE_FLAG_NONE,
+                        D3D12_RESOURCE_STATE_COPY_DEST, &g_st.zeroMVec);
+        if (!CreateTex2D(ngxDev, w, h, uavFmt, D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS,
+                         D3D12_RESOURCE_STATE_COMMON, &g_st.colorIn) ||
+            !CreateTex2D(ngxDev, w, h, uavFmt, D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS,
+                         D3D12_RESOURCE_STATE_COMMON, &g_st.output) ||
+            !depthOk || !mvecOk) {
             ReleaseStandaloneLocked();
             return false;
         }
 
         const float defaultDepth = 0.5f;
         const uint32_t zeroMv = 0u;
-        if (!UploadConstantTextureLocked(g_st.depth, DXGI_FORMAT_R32_FLOAT, w, h, &defaultDepth, sizeof(defaultDepth)) ||
-            !UploadConstantTextureLocked(g_st.zeroMVec, DXGI_FORMAT_R16G16_FLOAT, w, h, &zeroMv, sizeof(zeroMv))) {
+        if (!UploadConstantTextureLocked(g_st.depth, DXGI_FORMAT_R32_FLOAT, w, h,
+                                         &defaultDepth, sizeof(defaultDepth), D3D12_RESOURCE_STATE_COMMON) ||
+            !UploadConstantTextureLocked(g_st.zeroMVec, DXGI_FORMAT_R16G16_FLOAT, w, h,
+                                         &zeroMv, sizeof(zeroMv), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE)) {
             ReleaseStandaloneLocked();
             return false;
         }
@@ -1247,7 +1365,7 @@ bool EnsureStandaloneReadyLocked(ID3D12Device* dev,
     const int neededPings = std::clamp(neededPasses - 1, 0, s6::optics::kMaxNrPasses - 1);
     for (int i = 0; i < neededPings; ++i) {
         if (!g_st.ping[static_cast<std::size_t>(i)]) {
-            if (!CreateTex2D(dev, w, h, uavFmt, D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS,
+            if (!CreateTex2D(ngxDev, w, h, uavFmt, D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS,
                              D3D12_RESOURCE_STATE_UNORDERED_ACCESS, &g_st.ping[static_cast<std::size_t>(i)])) {
                 g_st.multipassAllowed = false;
                 break;
@@ -1361,6 +1479,7 @@ void Refresh(reshade::api::effect_runtime* runtime,
                               g_origRelease != nullptr && g_allocParams != nullptr &&
                               g_destroyParams != nullptr;
     status.standaloneReady = coreApiReady &&
+                             g_ngxDeviceCaptured.load(std::memory_order_relaxed) &&
                              !g_standaloneFailed.load(std::memory_order_relaxed) &&
                              (status.moduleDetected || g_standaloneDllOnDisk.load(std::memory_order_relaxed));
 
@@ -1402,6 +1521,7 @@ void ApplySettings(reshade::api::effect_runtime* runtime,
 }
 
 void ExecuteStandalone(reshade::api::effect_runtime* runtime,
+                       reshade::api::resource_view rtv,
                        NrStatus& status,
                        const OpticsUniforms& uniforms,
                        int32_t nrMode,
@@ -1437,27 +1557,38 @@ void ExecuteStandalone(reshade::api::effect_runtime* runtime,
         return;
     }
 
-    const reshade::api::resource bbRes = runtime->get_current_back_buffer();
+    reshade::api::resource bbRes{ 0u };
+    if (rtv.handle != 0u) {
+        bbRes = rsDev->get_resource_from_view(rtv);
+    }
+    if (bbRes.handle == 0u) {
+        bbRes = runtime->get_current_back_buffer();
+    }
     if (bbRes.handle == 0u) {
         return;
     }
 
-    auto* nativeDev = reinterpret_cast<ID3D12Device*>(rsDev->get_native());
-    auto* nativeQueue = reinterpret_cast<ID3D12CommandQueue*>(rsQueue->get_native());
+    ID3D12Device* ngxDev = BorrowNgxDeviceAddRef();
     auto* nativeBb = reinterpret_cast<ID3D12Resource*>(bbRes.handle);
-    if (!nativeDev || !nativeQueue || !nativeBb) {
+    if (!ngxDev || !nativeBb) {
+        if (ngxDev) {
+            ngxDev->Release();
+        }
         return;
     }
 
     const D3D12_RESOURCE_DESC bbDesc = nativeBb->GetDesc();
     const DXGI_FORMAT uavFmt = StripSrgbForUav(bbDesc.Format);
     if (bbDesc.Width == 0u || bbDesc.Height == 0u || uavFmt == DXGI_FORMAT_UNKNOWN) {
+        ngxDev->Release();
         return;
     }
 
     std::lock_guard<std::mutex> lock(g_stMutex);
     const s6::optics::NrPassPlan plan = s6::optics::BuildNrPassPlan(filter, isCaptureActive, g_st.multipassAllowed);
-    if (!EnsureStandaloneReadyLocked(nativeDev, nativeQueue, bbDesc.Width, bbDesc.Height, uavFmt, plan.count)) {
+    const bool readyOk = EnsureStandaloneReadyLocked(ngxDev, bbDesc.Width, bbDesc.Height, uavFmt, plan.count);
+    ngxDev->Release();
+    if (!readyOk) {
         status.standaloneActive = false;
         return;
     }
@@ -1465,7 +1596,7 @@ void ExecuteStandalone(reshade::api::effect_runtime* runtime,
     const int effCount = g_st.multipassAllowed ? plan.count : 1;
 
     // Optional live ReShade linearized depth texture (S6_DepthTex, R32_FLOAT 0..1) from the previous frame.
-    ID3D12Resource* nativeDepthSrc = nullptr;
+    reshade::api::resource depthSrcRes{ 0u };
     if (uniforms.depthTex.handle != 0u) {
         reshade::api::resource_view dSrv{}, dSrvSrgb{};
         runtime->get_texture_binding(uniforms.depthTex, &dSrv, &dSrvSrgb);
@@ -1476,47 +1607,79 @@ void ExecuteStandalone(reshade::api::effect_runtime* runtime,
                 dDesc.texture.width == static_cast<uint32_t>(bbDesc.Width) &&
                 dDesc.texture.height == bbDesc.Height &&
                 dDesc.texture.format == reshade::api::format::r32_float) {
-                nativeDepthSrc = reinterpret_cast<ID3D12Resource*>(dRes.handle);
+                depthSrcRes = dRes;
             }
         }
     }
 
-    // Flush ReShade's immediate command list first so backbuffer (RENDER_TARGET) & S6_DepthTex (SHADER_RESOURCE)
-    // are in clean, finalized states on the GPU queue before our standalone pass runs.
-    rsQueue->flush_immediate_command_list();
+    const reshade::api::resource colorInRes{ reinterpret_cast<uint64_t>(g_st.colorIn) };
+    const reshade::api::resource outputRes{ reinterpret_cast<uint64_t>(g_st.output) };
+    const reshade::api::resource depthRes{ reinterpret_cast<uint64_t>(g_st.depth) };
 
+    // Phase 1 (ReShade present queue): copy swapchain backbuffer -> stColorIn and S6_DepthTex -> stDepth.
+    // Never touch swapchain backbuffers or ReShade effect targets from our secondary NGX queue (triggers
+    // DXGI_ERROR_ACCESS_DENIED 0x887A002B under Streamline DLSS-G proxied swapchains).
+    reshade::api::command_list* rsCmd = rsQueue->get_immediate_command_list();
+    if (!rsCmd) {
+        return;
+    }
+    rsCmd->barrier(bbRes, reshade::api::resource_usage::render_target, reshade::api::resource_usage::copy_source);
+    rsCmd->barrier(colorInRes, reshade::api::resource_usage::general, reshade::api::resource_usage::copy_dest);
+    rsCmd->copy_texture_region(bbRes, 0u, nullptr, colorInRes, 0u, nullptr);
+    rsCmd->barrier(colorInRes, reshade::api::resource_usage::copy_dest, reshade::api::resource_usage::general);
+    rsCmd->barrier(bbRes, reshade::api::resource_usage::copy_source, reshade::api::resource_usage::render_target);
+
+    if (depthSrcRes.handle != 0u) {
+        rsCmd->barrier(depthSrcRes, reshade::api::resource_usage::shader_resource, reshade::api::resource_usage::copy_source);
+        rsCmd->barrier(depthRes, reshade::api::resource_usage::general, reshade::api::resource_usage::copy_dest);
+        rsCmd->copy_texture_region(depthSrcRes, 0u, nullptr, depthRes, 0u, nullptr);
+        rsCmd->barrier(depthRes, reshade::api::resource_usage::copy_dest, reshade::api::resource_usage::general);
+        rsCmd->barrier(depthSrcRes, reshade::api::resource_usage::copy_source, reshade::api::resource_usage::shader_resource);
+    }
+    rsQueue->flush_immediate_command_list();
+    rsQueue->wait_idle();
+
+    if (const HRESULT dr1 = SafeGetDeviceRemovedReason(g_st.device); FAILED(dr1)) {
+        char msg[176]{};
+        std::snprintf(msg, sizeof(msg),
+                      "ShutterSix_Pipe: Standalone DLSS 5 NR Phase 1 (copy-in) lost GPU device (0x%08lX); disabling fallback",
+                      static_cast<unsigned long>(dr1));
+        reshade::log::message(reshade::log::level::error, msg);
+        g_standaloneFailed.store(true, std::memory_order_relaxed);
+        status.standaloneActive = false;
+        return;
+    }
+
+    // Phase 2 (isolated NGX queue): transition our private staging textures out of COMMON,
+    // evaluate 1..3 DLSS 5 NR passes, and return them to COMMON before handing back to ReShade.
     WaitStandaloneIdleLocked();
     if (FAILED(g_st.alloc->Reset()) || FAILED(g_st.cmdList->Reset(g_st.alloc, nullptr))) {
         return;
     }
 
-    // 1. Copy backbuffer -> stColorIn
-    TransitionBarrier(g_st.cmdList, nativeBb, D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_COPY_SOURCE);
-    TransitionBarrier(g_st.cmdList, g_st.colorIn, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_COPY_DEST);
-    g_st.cmdList->CopyResource(g_st.colorIn, nativeBb);
-    TransitionBarrier(g_st.cmdList, g_st.colorIn, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+    TransitionBarrier(g_st.cmdList, g_st.colorIn, D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+    TransitionBarrier(g_st.cmdList, g_st.depth, D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+    TransitionBarrier(g_st.cmdList, g_st.output, D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
 
-    // 2. Copy linearized ReShade depth -> stDepth (when dimensions & format match)
-    if (nativeDepthSrc) {
-        const D3D12_RESOURCE_STATES kShaderRes =
-            D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE | D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
-        TransitionBarrier(g_st.cmdList, nativeDepthSrc, kShaderRes, D3D12_RESOURCE_STATE_COPY_SOURCE);
-        TransitionBarrier(g_st.cmdList, g_st.depth, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_COPY_DEST);
-        g_st.cmdList->CopyResource(g_st.depth, nativeDepthSrc);
-        TransitionBarrier(g_st.cmdList, g_st.depth, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
-        TransitionBarrier(g_st.cmdList, nativeDepthSrc, D3D12_RESOURCE_STATE_COPY_SOURCE, kShaderRes);
-    }
-
-    // 3. Evaluate 1, 2, or 3 passes via _nvngx.dll!NVSDK_NGX_D3D12_EvaluateFeature
     NgxParameter* evalParams = nullptr;
     if (g_allocParams(&evalParams) != kNgxSuccess || !evalParams) {
-        TransitionBarrier(g_st.cmdList, nativeBb, D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_RENDER_TARGET);
+        TransitionBarrier(g_st.cmdList, g_st.colorIn, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_COMMON);
+        TransitionBarrier(g_st.cmdList, g_st.depth, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_COMMON);
+        TransitionBarrier(g_st.cmdList, g_st.output, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_COMMON);
         (void)g_st.cmdList->Close();
         return;
     }
 
     const auto w = static_cast<uint32_t>(bbDesc.Width);
     const auto h = static_cast<uint32_t>(bbDesc.Height);
+    (void)SetUint(evalParams, kKeyWidth, w);
+    (void)SetUint(evalParams, kKeyHeight, h);
+    (void)SetFloat(evalParams, kKeyScalingRatio, 1.0f);
+    (void)SetInt(evalParams, kKeyUiCorrection, 0);
+    (void)SetResource(evalParams, kKeyControlMask, nullptr);
+    (void)SetResource(evalParams, kKeyUi, nullptr);
+    (void)SetResource(evalParams, kKeyUiAlpha, nullptr);
+    (void)SetResource(evalParams, kKeyBackbuffer, nullptr);
     SetStandaloneSubrects(evalParams, w, h);
     (void)SetResource(evalParams, kKeyDepth, g_st.depth);
     (void)SetInt(evalParams, kKeyDepthInverted, 0);
@@ -1537,15 +1700,16 @@ void ExecuteStandalone(reshade::api::effect_runtime* runtime,
         (void)SetResource(evalParams, kKeyColor, g_st.colorIn);
         (void)SetResource(evalParams, kKeyOutput, g_st.output);
         (void)SetInt(evalParams, kKeyReset, resetPass1);
-        const unsigned r1 = g_origEval(g_st.cmdList, g_st.handles[0], evalParams, nullptr);
+        unsigned long sehCode = 0ul;
+        const unsigned r1 = SafeStandaloneEvaluateFeature(g_st.cmdList, g_st.handles[0], evalParams, sehCode);
         if (r1 == kNgxSuccess) {
             evalOk = true;
             ranPasses = 1u;
         } else {
-            char msg[176]{};
+            char msg[200]{};
             std::snprintf(msg, sizeof(msg),
-                          "ShutterSix_Pipe: Standalone DLSS 5 NR EvaluateFeature failed (0x%08X); disabling standalone fallback",
-                          r1);
+                          "ShutterSix_Pipe: Standalone DLSS 5 NR EvaluateFeature failed (0x%08X, seh=0x%08lX); disabling standalone fallback",
+                          r1, sehCode);
             reshade::log::message(reshade::log::level::warning, msg);
             g_standaloneFailed.store(true, std::memory_order_relaxed);
         }
@@ -1555,12 +1719,14 @@ void ExecuteStandalone(reshade::api::effect_runtime* runtime,
         (void)SetResource(evalParams, kKeyColor, g_st.colorIn);
         (void)SetResource(evalParams, kKeyOutput, g_st.ping[0]);
         (void)SetInt(evalParams, kKeyReset, resetPass1);
-        const unsigned r1 = g_origEval(g_st.cmdList, g_st.handles[0], evalParams, nullptr);
+        unsigned long seh1 = 0ul;
+        const unsigned r1 = SafeStandaloneEvaluateFeature(g_st.cmdList, g_st.handles[0], evalParams, seh1);
         if (r1 != kNgxSuccess) {
             g_st.multipassAllowed = false;
-            char msg[176]{};
+            char msg[200]{};
             std::snprintf(msg, sizeof(msg),
-                          "ShutterSix_Pipe: Standalone DLSS 5 NR P1 failed (0x%08X); disabling standalone fallback", r1);
+                          "ShutterSix_Pipe: Standalone DLSS 5 NR P1 failed (0x%08X, seh=0x%08lX); disabling standalone fallback",
+                          r1, seh1);
             reshade::log::message(reshade::log::level::warning, msg);
             g_standaloneFailed.store(true, std::memory_order_relaxed);
         } else {
@@ -1574,7 +1740,8 @@ void ExecuteStandalone(reshade::api::effect_runtime* runtime,
                 (void)SetResource(evalParams, kKeyColor, g_st.ping[0]);
                 (void)SetResource(evalParams, kKeyOutput, g_st.output);
                 (void)SetInt(evalParams, kKeyReset, resetP2);
-                const unsigned r2 = g_origEval(g_st.cmdList, h2, evalParams, nullptr);
+                unsigned long seh2 = 0ul;
+                const unsigned r2 = SafeStandaloneEvaluateFeature(g_st.cmdList, h2, evalParams, seh2);
                 if (r2 == kNgxSuccess) {
                     evalOk = true;
                     ranPasses = 2u;
@@ -1595,7 +1762,8 @@ void ExecuteStandalone(reshade::api::effect_runtime* runtime,
                 (void)SetResource(evalParams, kKeyColor, g_st.ping[0]);
                 (void)SetResource(evalParams, kKeyOutput, g_st.ping[1]);
                 (void)SetInt(evalParams, kKeyReset, resetP2);
-                const unsigned r2 = g_origEval(g_st.cmdList, h2, evalParams, nullptr);
+                unsigned long seh2 = 0ul;
+                const unsigned r2 = SafeStandaloneEvaluateFeature(g_st.cmdList, h2, evalParams, seh2);
                 if (r2 != kNgxSuccess) {
                     g_st.multipassAllowed = false;
                     TransitionBarrier(g_st.cmdList, g_st.ping[0], D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_COPY_SOURCE);
@@ -1616,7 +1784,8 @@ void ExecuteStandalone(reshade::api::effect_runtime* runtime,
                     (void)SetResource(evalParams, kKeyColor, g_st.ping[1]);
                     (void)SetResource(evalParams, kKeyOutput, g_st.output);
                     (void)SetInt(evalParams, kKeyReset, resetP3);
-                    const unsigned r3 = g_origEval(g_st.cmdList, h3, evalParams, nullptr);
+                    unsigned long seh3 = 0ul;
+                    const unsigned r3 = SafeStandaloneEvaluateFeature(g_st.cmdList, h3, evalParams, seh3);
                     if (r3 == kNgxSuccess) {
                         evalOk = true;
                         ranPasses = 3u;
@@ -1638,35 +1807,70 @@ void ExecuteStandalone(reshade::api::effect_runtime* runtime,
 
     (void)g_destroyParams(evalParams);
 
-    // 4. Copy stOutput -> backbuffer (or cleanly restore backbuffer state on failure)
-    if (evalOk) {
-        TransitionBarrier(g_st.cmdList, g_st.output, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_COPY_SOURCE);
-        TransitionBarrier(g_st.cmdList, nativeBb, D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_COPY_DEST);
-        g_st.cmdList->CopyResource(nativeBb, g_st.output);
-        TransitionBarrier(g_st.cmdList, nativeBb, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_RENDER_TARGET);
-        TransitionBarrier(g_st.cmdList, g_st.output, D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
-    } else {
-        TransitionBarrier(g_st.cmdList, nativeBb, D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_RENDER_TARGET);
-    }
+    // Return shared staging textures to COMMON before closing the NGX queue list.
+    TransitionBarrier(g_st.cmdList, g_st.colorIn, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_COMMON);
+    TransitionBarrier(g_st.cmdList, g_st.depth, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_COMMON);
+    TransitionBarrier(g_st.cmdList, g_st.output, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_COMMON);
 
+    bool gpuOk = false;
     if (SUCCEEDED(g_st.cmdList->Close())) {
         ID3D12CommandList* lists[] = { g_st.cmdList };
         g_st.queue->ExecuteCommandLists(1u, lists);
         const uint64_t nextVal = ++g_st.fenceValue;
-        (void)g_st.queue->Signal(g_st.fence, nextVal);
+        if (SUCCEEDED(g_st.queue->Signal(g_st.fence, nextVal))) {
+            WaitStandaloneIdleLocked();
+            const uint64_t completed = g_st.fence->GetCompletedValue();
+            const HRESULT dr2 = SafeGetDeviceRemovedReason(g_st.device);
+            if (completed == UINT64_MAX || FAILED(dr2)) {
+                char msg[200]{};
+                std::snprintf(msg, sizeof(msg),
+                              "ShutterSix_Pipe: Standalone DLSS 5 NR Phase 2 (NGX eval) lost GPU device (hr=0x%08lX, fence=%llu); disabling fallback",
+                              static_cast<unsigned long>(dr2), static_cast<unsigned long long>(completed));
+                reshade::log::message(reshade::log::level::error, msg);
+                g_standaloneFailed.store(true, std::memory_order_relaxed);
+                evalOk = false;
+            } else {
+                gpuOk = true;
+            }
+        }
     }
 
-    if (evalOk) {
+    // Phase 3 (ReShade present queue): copy stOutput -> swapchain backbuffer.
+    if (evalOk && gpuOk) {
+        if (reshade::api::command_list* outCmd = rsQueue->get_immediate_command_list()) {
+            outCmd->barrier(outputRes, reshade::api::resource_usage::general, reshade::api::resource_usage::copy_source);
+            outCmd->barrier(bbRes, reshade::api::resource_usage::render_target, reshade::api::resource_usage::copy_dest);
+            outCmd->copy_texture_region(outputRes, 0u, nullptr, bbRes, 0u, nullptr);
+            outCmd->barrier(bbRes, reshade::api::resource_usage::copy_dest, reshade::api::resource_usage::render_target);
+            outCmd->barrier(outputRes, reshade::api::resource_usage::copy_source, reshade::api::resource_usage::general);
+            rsQueue->flush_immediate_command_list();
+            rsQueue->wait_idle();
+            if (const HRESULT dr3 = SafeGetDeviceRemovedReason(g_st.device); FAILED(dr3)) {
+                char msg[176]{};
+                std::snprintf(msg, sizeof(msg),
+                              "ShutterSix_Pipe: Standalone DLSS 5 NR Phase 3 (copy-out) lost GPU device (0x%08lX); disabling fallback",
+                              static_cast<unsigned long>(dr3));
+                reshade::log::message(reshade::log::level::error, msg);
+                g_standaloneFailed.store(true, std::memory_order_relaxed);
+                evalOk = false;
+            }
+        } else {
+            evalOk = false;
+        }
+    }
+
+    if (evalOk && gpuOk) {
         g_lastStandaloneEval.store(GetTickCount64(), std::memory_order_relaxed);
         g_standaloneEvaluations.fetch_add(1u, std::memory_order_relaxed);
         g_lastActivePasses.store(ranPasses, std::memory_order_relaxed);
         status.standaloneActive = true;
         status.activePasses = ranPasses;
         if (!g_standaloneLoggedStart.exchange(true, std::memory_order_relaxed)) {
-            char msg[160]{};
+            char msg[176]{};
             std::snprintf(msg, sizeof(msg),
-                          "ShutterSix_Pipe: Standalone DLSS 5 NR running via ReShade (%ux%u, passes=%u, depth=%d)",
-                          w, h, static_cast<unsigned>(ranPasses), nativeDepthSrc ? 1 : 0);
+                          "ShutterSix_Pipe: Standalone DLSS 5 NR running via ReShade (%ux%u, fmt=%d, passes=%u, depth=%d)",
+                          w, h, static_cast<int>(bbDesc.Format), static_cast<unsigned>(ranPasses),
+                          depthSrcRes.handle != 0u ? 1 : 0);
             reshade::log::message(reshade::log::level::info, msg);
         }
     } else {
@@ -1691,6 +1895,14 @@ void Shutdown() noexcept {
         std::lock_guard<std::mutex> lock(g_resMutex);
         ReleaseExtraHandlesLocked();
         RetirePingPongTexturesLocked(true);
+    }
+    {
+        std::lock_guard<std::mutex> lock(g_ngxDevMutex);
+        if (g_ngxDevice) {
+            g_ngxDevice->Release();
+            g_ngxDevice = nullptr;
+        }
+        g_ngxDeviceCaptured.store(false, std::memory_order_release);
     }
 }
 

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Curated photography presets, fuzzy LUT resolver, and depth-grid autofocus for ShutterSix MCP.
+"""Curated photography presets, fuzzy LUT resolver, and depth-grid autofocus for ShutterSIX MCP.
 
 Designed so small and fast models (Mistral, DeepSeek Flash, Llama, Qwen) can compose
 pro-grade GTA VI shots using clear photography terms instead of raw 3D math or depth scalars.
@@ -43,7 +43,7 @@ SHOT_TYPES: dict[str, ShotTypeSpec] = {
         fisheye_mode="stereographic",
         fisheye_strength=0.68,
         fisheye_circular=False,
-        fisheye_chromatic=0.15,
+        fisheye_chromatic=0.035,
         default_elevation_deg=-22.0,
         default_azimuth_deg=25.0,
     ),
@@ -84,19 +84,19 @@ MOOD_PRESETS: dict[str, dict[str, Any]] = {
         "vignette": 0.12,
     },
     "golden_hour": {
-        "time_of_day_hours": 18.25,
+        "time_of_day_hours": 17.5,
         "weather": "sun",
-        "lut_candidates": ["Kodak_2383_Clean", "Golden", "Warm", "Sunset", "Portra_Neutral"],
+        "lut_candidates": ["Warm_Golden_Hour_1", "Kodak_2383_Clean", "Golden", "Warm", "Portra_Neutral"],
         "lut_intensity": 0.85,
         "grain": 0.025,
         "vignette": 0.20,
     },
     "sunset_miami": {
-        "time_of_day_hours": 19.0,
+        "time_of_day_hours": 17.75,
         "weather": "sun",
         "wetness": 0.25,
         "puddles": 0.20,
-        "lut_candidates": ["Miami", "Vice", "Sunset", "Kodak_2383_Clean"],
+        "lut_candidates": ["Vice_Sunset_Hues", "Miami", "Vice_Sunkissed", "Sunset", "Kodak_2383_Clean"],
         "lut_intensity": 0.90,
         "grain": 0.025,
         "vignette": 0.22,
@@ -106,7 +106,7 @@ MOOD_PRESETS: dict[str, dict[str, Any]] = {
         "weather": "sun",
         "wetness": 0.35,
         "puddles": 0.30,
-        "lut_candidates": ["Night_Neon_Balanced", "Blue", "Teal", "Kodak_2383_Clean"],
+        "lut_candidates": ["Vice_Caribbean_Nights", "Night_Neon_Balanced", "Blue", "Teal", "Kodak_2383_Clean"],
         "lut_intensity": 0.85,
         "grain": 0.03,
         "vignette": 0.26,
@@ -116,7 +116,7 @@ MOOD_PRESETS: dict[str, dict[str, Any]] = {
         "weather": "sun",
         "wetness": 0.65,
         "puddles": 0.55,
-        "lut_candidates": ["Night_Neon_Balanced", "Neon", "Cyber", "Night"],
+        "lut_candidates": ["Neon_Vibrant_Pop", "Night_Neon_Balanced", "Neon", "Night"],
         "lut_intensity": 0.90,
         "grain": 0.03,
         "vignette": 0.28,
@@ -126,7 +126,7 @@ MOOD_PRESETS: dict[str, dict[str, Any]] = {
         "weather": "rain",
         "wetness": 0.95,
         "puddles": 0.85,
-        "lut_candidates": ["Night_Neon_Balanced", "Cyber", "Neon", "Teal"],
+        "lut_candidates": ["Neon_Teal_And_Orange", "Night_Neon_Balanced", "Neon", "Teal"],
         "lut_intensity": 0.92,
         "grain": 0.035,
         "vignette": 0.30,
@@ -136,10 +136,10 @@ MOOD_PRESETS: dict[str, dict[str, Any]] = {
         "weather": "fog",
         "wetness": 0.55,
         "puddles": 0.45,
-        "lut_candidates": ["Noir_HighContrast", "Noir", "Mono", "BW"],
+        "lut_candidates": ["Noir_HighContrast", "Noir_Smart_Contrast", "Noir", "Mono"],
         "lut_intensity": 1.0,
-        "grain": 0.06,
-        "vignette": 0.40,
+        "grain": 0.055,
+        "vignette": 0.38,
     },
     "kodak_cinema": {
         "lut_candidates": ["Kodak_2383_Clean", "Kodak", "Cinema", "Film"],
@@ -148,13 +148,13 @@ MOOD_PRESETS: dict[str, dict[str, Any]] = {
         "vignette": 0.22,
     },
     "vintage_film": {
-        "lut_candidates": ["Portra_Neutral", "Vintage", "Retro", "Film", "Kodak_2383_Clean"],
+        "lut_candidates": ["Gritty_Brownie_Retro", "Portra_Neutral", "Retro", "Film", "Kodak_2383_Clean"],
         "lut_intensity": 0.85,
-        "grain": 0.055,
-        "vignette": 0.32,
+        "grain": 0.05,
+        "vignette": 0.30,
     },
     "luxury_editorial": {
-        "lut_candidates": ["Luxury", "Classy", "Editorial", "Fashion", "Portra_Neutral"],
+        "lut_candidates": ["Luxury_Californian_Gold", "Luxury_Warm_Smooth", "Editorial_Vanilla_Pastel", "Luxury", "Portra_Neutral"],
         "lut_intensity": 0.82,
         "grain": 0.02,
         "vignette": 0.18,
@@ -269,6 +269,20 @@ def sample_depth_grid(depth_grid_path: str | Path, u: float, v: float, radius: i
         "center": data.get("center"),
         "zones_3x3": data.get("zones_3x3", {}),
     }
+
+
+def sample_subject_autofocus(depth_grid_path: str | Path, focus_u: float, focus_v: float) -> dict[str, Any]:
+    """Probes a tight subject window around (focus_u, focus_v..focus_v+0.12) and locks onto
+    the closest real foreground surface so autofocus never slips onto the background sky."""
+    candidates: list[dict[str, Any]] = []
+    for du in (-0.04, 0.0, 0.04):
+        for dv in (0.0, 0.06, 0.12):
+            s = sample_depth_grid(depth_grid_path, focus_u + du, focus_v + dv, radius=1)
+            if s.get("available") and float(s["depth"]) > 0.002:
+                candidates.append(s)
+    if not candidates:
+        return sample_depth_grid(depth_grid_path, focus_u, focus_v, radius=2)
+    return min(candidates, key=lambda item: float(item["depth"]))
 
 
 def preset_cheatsheet() -> dict[str, Any]:

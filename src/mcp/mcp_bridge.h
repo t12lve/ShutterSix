@@ -14,6 +14,9 @@ void SetEnabled(bool enabled);
 // True while the local Named Pipe server thread is active and listening.
 bool IsRunning() noexcept;
 
+// True while a local MCP client is connected or has communicated recently.
+bool IsClientConnected() noexcept;
+
 // Loader-lock safe teardown for DLL_PROCESS_DETACH (signals stop event only, never joins).
 void ShutdownForProcessExit() noexcept;
 

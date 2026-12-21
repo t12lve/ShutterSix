@@ -1088,7 +1088,7 @@ json HandleCaptureRaw(const json& args) {
 
     const std::filesystem::path manifestPath = vicesuite::DataDir(L"ShutterSix") / L"mcp_last_capture.json";
     FILETIME beforeFt{};
-    const bool hadBefore = ReadFileWriteTime(manifestPath, beforeFt);
+    bool hadBefore = ReadFileWriteTime(manifestPath, beforeFt);
 
     const auto startSnap = vc::FreeCam::GetIpcSnapshot();
     const uint32_t targetSeq = std::max(startSnap.captureReqSeq, startSnap.captureAckSeq) + 1u;
@@ -1138,27 +1138,60 @@ json HandleCaptureRaw(const json& args) {
         WaitMsSafe(30u);
     }
 
-    // Wait briefly for the background async EXR/TIFF/PNG writer to finish writing mcp_last_capture.json.
+    const bool wantDualNr = args.contains("dual_nr") && args["dual_nr"].is_boolean()
+                                ? args["dual_nr"].get<bool>()
+                                : ((startSnap.captureFlags & s6::ipc::CaptureFlags::kDualNr) != 0u);
+    const bool expectDualPair = wantDualNr && (startSnap.nrDetected != 0u);
+
+    // Wait for the background async EXR/TIFF/PNG writer to finish writing mcp_last_capture.json.
+    // For Dual NR, two bundles are written sequentially (_NR_OFF then _NR_ON); wait until _NR_ON finishes
+    // and merge both file lists so subsequent MCP calls never read a stale _NR_ON manifest.
     bool manifestUpdated = false;
-    const ULONGLONG writeDeadline = std::min(deadline, GetTickCount64() + 8000u);
+    json lastManifest{};
+    json offFiles = json::array();
+    const ULONGLONG writeDeadline = std::min(deadline, GetTickCount64() + (expectDualPair ? 14000u : 8000u));
     while (acked && !g_shuttingDown.load(std::memory_order_acquire) && GetTickCount64() < writeDeadline) {
         FILETIME curFt{};
         if (ReadFileWriteTime(manifestPath, curFt) &&
             (!hadBefore || CompareFileTime(&curFt, &beforeFt) != 0)) {
-            manifestUpdated = true;
-            break;
+            std::ifstream ifs(manifestPath, std::ios::binary);
+            if (ifs.is_open()) {
+                try {
+                    json parsed = json::parse(ifs);
+                    const std::string baseName = parsed.value("base_name", std::string{});
+                    if (expectDualPair && baseName.size() >= 7u &&
+                        baseName.compare(baseName.size() - 7u, 7u, "_NR_OFF") == 0) {
+                        if (parsed.contains("files_written") && parsed["files_written"].is_array()) {
+                            offFiles = parsed["files_written"];
+                        }
+                        beforeFt = curFt;
+                        hadBefore = true;
+                        lastManifest = std::move(parsed);
+                    } else {
+                        if (expectDualPair && !offFiles.empty() &&
+                            parsed.contains("files_written") && parsed["files_written"].is_array()) {
+                            json combined = offFiles;
+                            for (const auto& f : parsed["files_written"]) {
+                                combined.push_back(f);
+                            }
+                            parsed["files_written"] = std::move(combined);
+                        }
+                        lastManifest = std::move(parsed);
+                        manifestUpdated = true;
+                        break;
+                    }
+                } catch (...) {
+                }
+            }
         }
         WaitMsSafe(40u);
     }
 
-    if (manifestUpdated) {
-        std::ifstream ifs(manifestPath, std::ios::binary);
-        if (ifs.is_open()) {
-            try {
-                return json::parse(ifs);
-            } catch (...) {
-            }
-        }
+    if (manifestUpdated && !lastManifest.is_null()) {
+        return lastManifest;
+    }
+    if (!lastManifest.is_null()) {
+        return lastManifest;
     }
 
     return json{
@@ -1339,6 +1372,7 @@ void ServeClient(HANDLE pipe, HANDLE ioEvent) {
             if (line.empty()) {
                 continue;
             }
+            vc::FreeCam::SetMcpClientActivity(true);
             const std::string reply = DispatchRequestLine(line);
             if (!WriteAllOverlapped(pipe, reply, ioEvent)) {
                 return;
@@ -1358,19 +1392,24 @@ DWORD WINAPI PipeServerThreadProc(LPVOID) {
     vc::FreeCam::LogEvent("MCP Bridge started on \\\\.\\pipe\\ShutterSix_MCP_v1 (local-only)");
     vc::FreeCam::SetMcpBridgeActive(true);
 
+    // Keep a single Named Pipe instance open across client sessions (DisconnectNamedPipe ->
+    // ConnectNamedPipe) so back-to-back MCP tool calls never hit a transient ERROR_FILE_NOT_FOUND gap.
+    HANDLE pipe = INVALID_HANDLE_VALUE;
     while (!g_shuttingDown.load(std::memory_order_acquire)) {
-        HANDLE pipe = CreateNamedPipeW(
-            kPipeName,
-            PIPE_ACCESS_DUPLEX | FILE_FLAG_OVERLAPPED,
-            PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS,
-            4u,
-            65536u,
-            65536u,
-            0u,
-            nullptr);
         if (pipe == INVALID_HANDLE_VALUE) {
-            WaitMsSafe(500u);
-            continue;
+            pipe = CreateNamedPipeW(
+                kPipeName,
+                PIPE_ACCESS_DUPLEX | FILE_FLAG_OVERLAPPED,
+                PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS,
+                4u,
+                65536u,
+                65536u,
+                0u,
+                nullptr);
+            if (pipe == INVALID_HANDLE_VALUE) {
+                WaitMsSafe(500u);
+                continue;
+            }
         }
 
         OVERLAPPED ov{};
@@ -1392,14 +1431,25 @@ DWORD WINAPI PipeServerThreadProc(LPVOID) {
                 } else {
                     CancelIoEx(pipe, &ov);
                 }
+            } else {
+                CloseHandle(pipe);
+                pipe = INVALID_HANDLE_VALUE;
+                WaitMsSafe(100u);
+                continue;
             }
         }
 
         if (connected && !g_shuttingDown.load(std::memory_order_acquire)) {
+            vc::FreeCam::SetMcpClientActivity(true);
             ServeClient(pipe, ioEvent);
+            vc::FreeCam::SetMcpClientActivity(false);
             FlushFileBuffers(pipe);
             DisconnectNamedPipe(pipe);
         }
+    }
+
+    if (pipe != INVALID_HANDLE_VALUE) {
+        DisconnectNamedPipe(pipe);
         CloseHandle(pipe);
     }
 
@@ -1455,6 +1505,10 @@ void SetEnabled(bool enabled) {
 
 bool IsRunning() noexcept {
     return g_running.load(std::memory_order_acquire);
+}
+
+bool IsClientConnected() noexcept {
+    return vc::FreeCam::IsMcpClientConnected();
 }
 
 void ShutdownForProcessExit() noexcept {

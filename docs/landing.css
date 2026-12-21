@@ -81,6 +81,7 @@
   color: var(--color-ink-2);
   font-size: var(--text-sm);
   white-space: nowrap;
+  text-decoration: none;
   cursor: pointer;
   transition: background-color var(--dur-micro) var(--ease-out), color var(--dur-micro) var(--ease-out), border-color var(--dur-micro) var(--ease-out);
 }
@@ -180,8 +181,62 @@
   min-width: 0;
 }
 
+/* Animated ShutterSix lockup. The iris follows the aperture buttons, the red dot follows the focal rail. */
+.hero-lockup {
+  display: flex;
+  align-items: center;
+  gap: 0.18em;
+  font-size: clamp(3rem, 7.2vw, 7rem);
+  line-height: 1;
+}
+
+.hero-iris {
+  width: 1.3em;
+  height: 1.3em;
+  flex-shrink: 0;
+  overflow: visible;
+  fill: var(--color-ink);
+}
+
+.hero-iris-ring {
+  fill: none;
+  stroke: var(--color-muted);
+  stroke-opacity: 0.55;
+  stroke-width: 5;
+  stroke-dasharray: 1;
+  animation: iris-ring 1200ms var(--ease-in-out) both;
+}
+
+.hero-iris-dot {
+  fill: var(--color-accent);
+}
+
+.hero-name {
+  display: flex;
+  overflow: clip;
+  font-family: var(--font-brand);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--color-ink);
+}
+
+.hero-name span {
+  animation: name-rise 700ms var(--ease-out) both;
+  animation-delay: calc(250ms + var(--i) * 45ms);
+}
+
+@keyframes iris-ring {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}
+
+@keyframes name-rise {
+  from { transform: translateY(105%); }
+  to { transform: none; }
+}
+
 .hero-title {
-  font-size: var(--text-display);
+  font-size: var(--text-display-s);
   font-weight: 700;
   line-height: 1.04;
   letter-spacing: var(--tracking-display);
@@ -370,6 +425,29 @@
   border-radius: var(--radius-card);
   background: var(--color-paper-2);
   color: var(--color-ink);
+}
+
+.hero-stage .frame-trigger {
+  position: relative;
+}
+
+.hero-optics {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: var(--rule-hair) solid var(--color-rule);
+  border-radius: var(--radius-card);
+  opacity: 0;
+  transition: opacity var(--dur-long) var(--ease-out), border-color var(--dur-micro) var(--ease-out);
+}
+
+.frame-trigger:hover .hero-optics {
+  border-color: var(--color-muted);
+}
+
+.hero-optics.is-live {
+  opacity: 1;
 }
 
 .frame-caption {
@@ -690,6 +768,214 @@
   color: var(--color-ink);
 }
 
+/* ShutterSIX MCP */
+.mcp-head {
+  margin-bottom: var(--space-xl);
+}
+
+.mcp-video {
+  margin: 0 0 var(--space-2xl);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+
+.video-stage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border: var(--rule-hair) solid var(--color-rule);
+  border-radius: var(--radius-card);
+  background: var(--color-paper);
+}
+
+.video-stage iframe {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
+.video-trigger {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: var(--color-paper);
+  color: var(--color-ink);
+  cursor: pointer;
+}
+
+.video-trigger img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: brightness(0.86);
+  transition: filter var(--dur-micro) var(--ease-out), transform 240ms var(--ease-out);
+}
+
+.video-trigger:hover img,
+.video-trigger:focus-visible img {
+  filter: brightness(0.98);
+  transform: scale(1.015);
+}
+
+.video-scrim {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at center, rgba(16, 18, 22, 0.14) 0%, rgba(16, 18, 22, 0.62) 100%);
+  pointer-events: none;
+}
+
+.video-play {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-sm);
+  min-height: 54px;
+  padding: 0 var(--space-lg);
+  border-radius: 999px;
+  border: var(--rule-hair) solid var(--color-accent);
+  background: var(--color-accent);
+  color: var(--color-accent-ink);
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: var(--text-md);
+  letter-spacing: 0.01em;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  transition: background-color var(--dur-micro) var(--ease-out), transform var(--dur-micro) var(--ease-out);
+}
+
+.video-trigger:hover .video-play,
+.video-trigger:focus-visible .video-play {
+  background: var(--color-accent-hover);
+  transform: translate(-50%, -50%) scale(1.04);
+}
+
+.video-trigger:active .video-play {
+  background: var(--color-accent-active);
+  transform: translate(-50%, -50%) scale(0.99);
+}
+
+.video-play svg {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+
+.video-badge {
+  position: absolute;
+  top: var(--space-md);
+  left: var(--space-md);
+  padding: var(--space-3xs) var(--space-sm);
+  border: var(--rule-hair) solid var(--color-rule);
+  border-radius: var(--radius-control);
+  background: rgba(16, 18, 22, 0.82);
+  color: var(--color-ink);
+  font-family: var(--font-outlier);
+  font-size: var(--text-xs);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  pointer-events: none;
+}
+
+.video-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-sm);
+}
+
+.video-ext {
+  font-family: var(--font-outlier);
+  font-size: var(--text-xs);
+  color: var(--color-ink-2);
+  text-decoration: none;
+  white-space: nowrap;
+  transition: color var(--dur-micro) var(--ease-out);
+}
+
+.video-ext:hover {
+  color: var(--color-ink);
+}
+
+.mcp-head .section-note,
+.mcp-details .section-note {
+  max-width: 65ch;
+}
+
+.mcp-ask {
+  margin: 0;
+  font-size: var(--text-lead);
+  line-height: 1.4;
+  color: var(--color-ink);
+}
+
+.mcp-code {
+  margin: 0;
+  padding: var(--space-sm) var(--space-md);
+  overflow-x: auto;
+  border: var(--rule-hair) solid var(--color-rule);
+  border-radius: var(--radius-card);
+  background: var(--color-paper);
+  color: var(--color-ink-2);
+  font-family: var(--font-outlier);
+  font-size: var(--text-sm);
+}
+
+.mcp-code code {
+  font: inherit;
+}
+
+.shot-figure .mcp-code {
+  flex-grow: 1;
+}
+
+.mcp-details {
+  margin-top: var(--space-2xl);
+}
+
+.mcp-details > div {
+  min-width: 0;
+}
+
+.mcp-subtitle {
+  font-size: var(--text-title);
+  letter-spacing: var(--tracking-display);
+}
+
+.mcp-details .lut-count {
+  font-size: var(--text-sm);
+}
+
+.mcp-after {
+  margin-top: var(--space-md);
+}
+
+.mcp-steps {
+  margin: var(--space-lg) 0;
+  padding-left: var(--space-lg);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-md);
+}
+
+.mcp-steps .mcp-code {
+  margin-top: var(--space-xs);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 /* LUTs & Controls */
 .controls-grid {
   display: grid;
@@ -950,8 +1236,29 @@
 }
 
 @media (max-width: 40rem) {
+  .nav-inner {
+    gap: var(--space-xs);
+  }
+
+  .nav-controls .ghost-btn {
+    padding-inline: var(--space-xs);
+    font-size: var(--text-xs);
+  }
+
   .preset-list {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Too narrow for the name and both buttons: keep the iris, the name is in the hero. */
+@media (max-width: 24rem) {
+  .wordmark span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 }
 
@@ -965,7 +1272,10 @@
   .focal-btn,
   .aperture-btn,
   .preset-btn,
-  .nav-links a {
+  .nav-links a,
+  .video-trigger img,
+  .video-play,
+  .video-ext {
     transition: none;
   }
 }

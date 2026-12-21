@@ -81,6 +81,9 @@ std::mutex g_ipcPatchMutex;
 std::vector<std::function<void(s6::ipc::ShutterSixIpcBlock&)>> g_pendingIpcPatches;
 s6::ipc::ShutterSixIpcBlock g_cachedIpcSnapshot{};
 std::atomic<bool> g_mcpBridgeActive{ false };
+std::atomic<bool> g_mcpClientActiveNow{ false };
+std::atomic<uint64_t> g_mcpLastClientTickMs{ 0u };
+constexpr uint64_t kMcpClientHoldMs = 45000u;
 uint64_t g_asiHeartbeat = 0;
 uint64_t g_lastSeenPipeHeartbeat = 0;
 ULONGLONG g_lastPipeBeatTick = 0;
@@ -528,7 +531,12 @@ void SyncIpc(const Config& cfg, HWND gameHwnd, bool drawerOpen) {
     if (ctrls.removeLetterbox) uiFlags |= s6::ipc::UiFlags::kLetterboxRemoved;
     if (cfg.focusLossGuard) uiFlags |= s6::ipc::UiFlags::kFocusLossGuard;
     if (ctrls.timePaused) uiFlags |= s6::ipc::UiFlags::kTimePaused;
-    if (g_mcpBridgeActive.load(std::memory_order_relaxed)) uiFlags |= s6::ipc::UiFlags::kMcpBridgeActive;
+    if (g_mcpBridgeActive.load(std::memory_order_relaxed)) {
+        uiFlags |= s6::ipc::UiFlags::kMcpBridgeActive;
+        if (IsMcpClientConnected()) {
+            uiFlags |= s6::ipc::UiFlags::kMcpClientConnected;
+        }
+    }
     g_localIpc.uiFlags = uiFlags;
 
     g_localIpc.pos[0] = snap.cam.pos[0];
@@ -764,6 +772,34 @@ s6::ipc::ShutterSixIpcBlock GetIpcSnapshot() {
 
 void SetMcpBridgeActive(bool active) noexcept {
     g_mcpBridgeActive.store(active, std::memory_order_release);
+    if (!active) {
+        ClearMcpClientActivity();
+    }
+}
+
+void SetMcpClientActivity(bool activeNow) noexcept {
+    g_mcpClientActiveNow.store(activeNow, std::memory_order_release);
+    g_mcpLastClientTickMs.store(GetTickCount64(), std::memory_order_release);
+}
+
+void ClearMcpClientActivity() noexcept {
+    g_mcpClientActiveNow.store(false, std::memory_order_release);
+    g_mcpLastClientTickMs.store(0u, std::memory_order_release);
+}
+
+bool IsMcpClientConnected() noexcept {
+    if (!g_mcpBridgeActive.load(std::memory_order_acquire)) {
+        return false;
+    }
+    if (g_mcpClientActiveNow.load(std::memory_order_acquire)) {
+        return true;
+    }
+    const uint64_t lastMs = g_mcpLastClientTickMs.load(std::memory_order_acquire);
+    if (lastMs == 0u) {
+        return false;
+    }
+    const uint64_t nowMs = GetTickCount64();
+    return nowMs >= lastMs && (nowMs - lastMs) <= kMcpClientHoldMs;
 }
 
 std::filesystem::path GetDataDir() {

@@ -16,8 +16,11 @@ constexpr int ClientToBackBuffer(int client, int clientSize, uint32_t backBuffer
 }
 
 // Same rule as the standalone overlay (overlay.cpp) at menuScale = 1.
+// Gives 4K+ (2160p) a subtle +8% legibility boost so drawer text, telemetry, and toasts read comfortably.
 constexpr float UiScaleForHeight(uint32_t backBufferHeight) noexcept {
-    return std::clamp(static_cast<float>(backBufferHeight) / 1080.0f, 0.75f, 1.75f);
+    const float base = static_cast<float>(backBufferHeight) / 1080.0f;
+    const float boosted = (backBufferHeight >= 2160u) ? (base * 1.08f) : base;
+    return std::clamp(boosted, 0.75f, 2.25f);
 }
 
 } // namespace s6::pipe

@@ -1193,7 +1193,7 @@ void TestMcpFramingAndPreviewIpc(const std::filesystem::path& tempDir) {
     // IPC 512-byte preview handshake + MCP active flag round-trip.
     alignas(64) s6::ipc::ShutterSixIpcBlock shared{};
     s6::ipc::ShutterSixIpcBlock tx{};
-    tx.uiFlags = s6::ipc::UiFlags::kMcpBridgeActive;
+    tx.uiFlags = s6::ipc::UiFlags::kMcpBridgeActive | s6::ipc::UiFlags::kMcpClientConnected;
     tx.pipeFlags = s6::ipc::PipeFlags::kPreviewBusy;
     tx.previewReqSeq = 7u;
     tx.previewAckSeq = 7u;
@@ -1201,6 +1201,7 @@ void TestMcpFramingAndPreviewIpc(const std::filesystem::path& tempDir) {
     s6::ipc::ShutterSixIpcBlock rx{};
     Expect(s6::ipc::SeqlockRead(&shared, rx) &&
                (rx.uiFlags & s6::ipc::UiFlags::kMcpBridgeActive) != 0u &&
+               (rx.uiFlags & s6::ipc::UiFlags::kMcpClientConnected) != 0u &&
                (rx.pipeFlags & s6::ipc::PipeFlags::kPreviewBusy) != 0u &&
                rx.previewReqSeq == 7u && rx.previewAckSeq == 7u,
            "mcp.ipc_preview_handshake");

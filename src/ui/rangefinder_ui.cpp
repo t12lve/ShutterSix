@@ -929,9 +929,9 @@ void RenderCaptureTab(RangefinderViewModel& vm,
         MarkDirty(cb);
     }
     if (ImGui::Checkbox("Telemetry Strip", &vm.telemetryVisible) && cb.onToggleTelemetry) { cb.onToggleTelemetry(); }
-    if (ImGui::Checkbox("Local MCP Bridge (AI Agents - Beta)", &vm.mcpEnabled)) { MarkDirty(cb); }
+    if (ImGui::Checkbox("Local MCP Bridge (ShutterSIX MCP - Beta)", &vm.mcpEnabled)) { MarkDirty(cb); }
     if (ImGui::IsItemHovered()) {
-        ImGui::SetTooltip("Opt-in BETA local-only Windows Named Pipe (\\\\.\\pipe\\ShutterSix_MCP_v1).\nZero network sockets. Lets Antigravity, OpenCode, Claude, Codex, Cursor frame and capture shots.");
+        ImGui::SetTooltip("Opt-in BETA local-only Windows Named Pipe (\\\\.\\pipe\\ShutterSix_MCP_v1) for ShutterSIX MCP.\n100% free & zero network sockets. Lets Antigravity, OpenCode, Claude, Codex, Cursor frame and capture shots.");
     }
 }
 
@@ -1191,6 +1191,7 @@ void RangefinderViewModel::SyncFromIpc(const s6::ipc::ShutterSixIpcBlock& ipc) n
     letterboxRemoved = (ipc.uiFlags & s6::ipc::UiFlags::kLetterboxRemoved) != 0u;
     focusLossGuard = (ipc.uiFlags & s6::ipc::UiFlags::kFocusLossGuard) != 0u;
     mcpBridgeActive = (ipc.uiFlags & s6::ipc::UiFlags::kMcpBridgeActive) != 0u;
+    mcpClientConnected = (ipc.uiFlags & s6::ipc::UiFlags::kMcpClientConnected) != 0u;
     timePaused = (ipc.uiFlags & s6::ipc::UiFlags::kTimePaused) != 0u;
     pathPlayerRelative = (ipc.uiFlags & s6::ipc::UiFlags::kPlayerRelativePath) != 0u;
     bypassAllShaders = (ipc.uiFlags & s6::ipc::UiFlags::kBypassAllShaders) != 0u;
@@ -1260,6 +1261,7 @@ void RangefinderViewModel::WriteToIpc(s6::ipc::ShutterSixIpcBlock& ipc) const no
     if (letterboxRemoved) ui |= s6::ipc::UiFlags::kLetterboxRemoved;
     if (focusLossGuard) ui |= s6::ipc::UiFlags::kFocusLossGuard;
     if (mcpBridgeActive) ui |= s6::ipc::UiFlags::kMcpBridgeActive;
+    if (mcpClientConnected) ui |= s6::ipc::UiFlags::kMcpClientConnected;
     if (timePaused) ui |= s6::ipc::UiFlags::kTimePaused;
     if (pathPlayerRelative) ui |= s6::ipc::UiFlags::kPlayerRelativePath;
     if (bypassAllShaders) ui |= s6::ipc::UiFlags::kBypassAllShaders;
@@ -1399,17 +1401,17 @@ void RenderToasts(bool drawerOpen,
         snapshot = g_toasts;
     }
 
-    const float scale = std::clamp(uiScale, 0.75f, 1.75f);
+    const float scale = std::clamp(uiScale, 0.75f, 2.25f);
     const float vpW = viewportW > 0u ? static_cast<float>(viewportW) : std::max(1.0f, ImGui::GetIO().DisplaySize.x);
     const float drawerOffset = drawerOpen ? std::min(vpW - 16.0f, std::round(320.0f * scale)) : 0.0f;
     const float margin = std::round(14.0f * scale);
-    const float barW = std::max(2.0f, std::round(2.0f * scale));
-    const float padLeft = std::round(9.0f * scale);
-    const float padRight = std::round(10.0f * scale);
-    const float padY = std::round(6.0f * scale);
+    const float barW = std::max(2.0f, std::round(2.5f * scale));
+    const float padLeft = std::round(10.0f * scale);
+    const float padRight = std::round(11.0f * scale);
+    const float padY = std::round(6.5f * scale);
     const float midGap = std::round(10.0f * scale);
-    const float toastGap = std::round(6.0f * scale);
-    const float fontSize = std::round(11.5f * scale);
+    const float toastGap = std::round(7.0f * scale);
+    const float fontSize = std::round(12.5f * scale);
     const float rounding = std::round(2.0f * scale);
 
     ImFont* font = monoFont ? monoFont : ImGui::GetFont();
@@ -1475,7 +1477,7 @@ void RenderRangefinderDrawer(RangefinderViewModel& vm,
         return;
     }
 
-    const float scale = std::clamp(vm.uiScale, 0.75f, 1.75f);
+    const float scale = std::clamp(vm.uiScale, 0.75f, 2.25f);
     const float drawerW = std::min(static_cast<float>(vm.viewportW) - 16.0f, std::round(320.0f * scale));
     const float drawerH = static_cast<float>(vm.viewportH);
     const float footerH = std::round(44.0f * scale);
@@ -1517,7 +1519,11 @@ void RenderRangefinderDrawer(RangefinderViewModel& vm,
         RenderNrBadge(vm, scale);
         if (vm.mcpBridgeActive) {
             ImGui::SameLine(0.0f, std::round(6.0f * scale));
-            DrawStatusChip("MCP BETA", Palette::kU32InkPrimary, true, Palette::kU32StateLive, scale);
+            DrawStatusChip(vm.mcpClientConnected ? "MCP LIVE" : "MCP BETA",
+                           Palette::kU32InkPrimary,
+                           true,
+                           vm.mcpClientConnected ? Palette::kU32StateLive : Palette::kU32StateWarn,
+                           scale);
         }
         ImGui::Dummy(ImVec2(0.0f, std::round(4.0f * scale)));
 
@@ -1584,10 +1590,10 @@ void RenderTelemetryStrip(const RangefinderViewModel& vm, ImFont* monoFont) {
         return;
     }
 
-    const float scale = std::clamp(vm.uiScale, 0.75f, 1.75f);
+    const float scale = std::clamp(vm.uiScale, 0.75f, 2.25f);
     ImFont* font = monoFont ? monoFont : ImGui::GetFont();
-    const float fontSize = std::round(12.0f * scale);
-    const float stripH = std::round(28.0f * scale);
+    const float fontSize = std::round(12.5f * scale);
+    const float stripH = std::round(30.0f * scale);
     const float padX = std::round(10.0f * scale);
     const float gap = std::round(9.0f * scale);
     const float margin = std::round(14.0f * scale);
@@ -1620,6 +1626,12 @@ void RenderTelemetryStrip(const RangefinderViewModel& vm, ImFont* monoFont) {
     const ImU32 nrDotCol = vm.nrMode == 1 ? Palette::kU32StateLive
                            : (vm.nrMode == 2 ? Palette::kU32StateWarn : Palette::kU32InkMuted);
 
+    const char* mcpStr = !vm.mcpBridgeActive
+                             ? "MCP: OFF"
+                             : (vm.mcpClientConnected ? "MCP: CONNECTED" : "MCP: READY");
+    const bool mcpDot = vm.mcpBridgeActive;
+    const ImU32 mcpDotCol = vm.mcpClientConnected ? Palette::kU32StateLive : Palette::kU32StateWarn;
+
     const char* sep = "|";
     const float sepW = font->CalcTextSizeA(fontSize, FLT_MAX, 0.0f, sep).x;
     const float dotR = std::max(2.0f, 2.5f * scale);
@@ -1631,16 +1643,17 @@ void RenderTelemetryStrip(const RangefinderViewModel& vm, ImFont* monoFont) {
         rollStr,
         resStr,
         pipeStr,
-        nrStr
+        nrStr,
+        mcpStr
     };
-    const int itemCount = 7;
+    const int itemCount = 8;
 
     float totalW = padX * 2.0f;
     for (int i = 0; i < itemCount; ++i) {
         if (i > 0) {
             totalW += gap * 2.0f + sepW;
         }
-        if (i == 6 && nrDot) {
+        if ((i == 6 && nrDot) || (i == 7 && mcpDot)) {
             totalW += dotR * 2.0f + 5.0f * scale;
         }
         totalW += font->CalcTextSizeA(fontSize, FLT_MAX, 0.0f, items[i]).x;
@@ -1680,6 +1693,12 @@ void RenderTelemetryStrip(const RangefinderViewModel& vm, ImFont* monoFont) {
             col = vm.nrDetected ? Palette::kU32InkPrimary : Palette::kU32InkMuted;
             if (nrDot) {
                 dl->AddCircleFilled(ImVec2(cx + dotR, midY), dotR, nrDotCol, 12);
+                cx += dotR * 2.0f + 5.0f * scale;
+            }
+        } else if (i == 7) {
+            col = vm.mcpBridgeActive ? Palette::kU32InkPrimary : Palette::kU32InkMuted;
+            if (mcpDot) {
+                dl->AddCircleFilled(ImVec2(cx + dotR, midY), dotR, mcpDotCol, 12);
                 cx += dotR * 2.0f + 5.0f * scale;
             }
         }

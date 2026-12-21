@@ -101,7 +101,7 @@ function Copy-StageTree {
         }
     }
 
-    # Offline guides & Universal MCP Server
+    # Offline guides & ShutterSIX MCP server
     $docsDir = Join-Path $root "docs"
     $stageDocsDir = Join-Path $StageDir "ShutterSix_Docs"
     New-Item -ItemType Directory -Path $stageDocsDir -Force | Out-Null
@@ -109,6 +109,14 @@ function Copy-StageTree {
         $docSrc = Join-Path $docsDir $docName
         if (Test-Path -LiteralPath $docSrc -PathType Leaf) {
             Copy-Item -LiteralPath $docSrc -Destination (Join-Path $stageDocsDir $docName) -Force
+        }
+    }
+    $stageDocsMediaDir = Join-Path $stageDocsDir "media"
+    New-Item -ItemType Directory -Path $stageDocsMediaDir -Force | Out-Null
+    foreach ($imgName in @("mcp-onecall-portrait.jpg", "mcp-studio-lights-3x.jpg", "stdln-nr-sunset-portrait-2x.jpg", "stdln-nr-split-compare.jpg")) {
+        $imgSrc = Join-Path $docsDir ("media\" + $imgName)
+        if (Test-Path -LiteralPath $imgSrc -PathType Leaf) {
+            Copy-Item -LiteralPath $imgSrc -Destination (Join-Path $stageDocsMediaDir $imgName) -Force
         }
     }
 

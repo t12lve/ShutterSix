@@ -3,11 +3,72 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>ShutterSix: Full-Frame Virtual Photography Suite for GTA VI PC</title>
-  <meta name="description" content="16-bit RAW EXR captures, 35mm optics, 45 free 3D LUTs, 1-3 pass DLSS 5 filters, and native Photo Mode takeover for offline GTA VI PC.">
+  <title>ShutterSix: GTA VI Photo Mode Mod with AI Camera (MCP)</title>
+  <meta name="description" content="Free GTA VI PC photo mod. Describe a shot and your AI agent frames, focuses and saves it over local MCP. FreeCam, 16-bit EXR, depth maps, 45 LUTs.">
+  <meta name="robots" content="index, follow, max-image-preview:large">
+  <link rel="canonical" href="https://t12lve.github.io/ShutterSix/">
+  <link rel="alternate" hreflang="en" href="https://t12lve.github.io/ShutterSix/">
+  <link rel="alternate" hreflang="fr" href="https://t12lve.github.io/ShutterSix/fr/">
+  <link rel="alternate" hreflang="x-default" href="https://t12lve.github.io/ShutterSix/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="ShutterSix">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:locale:alternate" content="fr_FR">
+  <meta property="og:title" content="ShutterSix: GTA VI Photo Mode Mod with AI Camera (MCP)">
+  <meta property="og:description" content="Free GTA VI PC photo mod. Describe a shot and your AI agent frames, focuses and saves it over local MCP. FreeCam, 16-bit EXR, depth maps, 45 LUTs.">
+  <meta property="og:url" content="https://t12lve.github.io/ShutterSix/">
+  <meta property="og:image" content="https://t12lve.github.io/ShutterSix/media/og-shuttersix.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Golden hour portrait of Jason between palm trunks in GTA VI, captured with ShutterSix">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="./media/favicon.svg" type="image/svg+xml">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebSite",
+        "@id": "https://t12lve.github.io/ShutterSix/#website",
+        "url": "https://t12lve.github.io/ShutterSix/",
+        "name": "ShutterSix",
+        "inLanguage": ["en", "fr"]
+      },
+      {
+        "@type": "SoftwareApplication",
+        "@id": "https://t12lve.github.io/ShutterSix/#app",
+        "name": "ShutterSix",
+        "url": "https://t12lve.github.io/ShutterSix/",
+        "description": "Free GTA VI PC photo mod. Describe a shot and your AI agent frames, focuses and saves it over local MCP. FreeCam, 16-bit EXR, depth maps, 45 LUTs.",
+        "applicationCategory": "MultimediaApplication",
+        "operatingSystem": "Windows",
+        "softwareVersion": "0.5.0",
+        "isAccessibleForFree": true,
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+        "license": "https://www.gnu.org/licenses/gpl-3.0.html",
+        "downloadUrl": "https://github.com/t12lve/ShutterSix/releases",
+        "image": "https://t12lve.github.io/ShutterSix/media/og-shuttersix.jpg",
+        "screenshot": "https://t12lve.github.io/ShutterSix/media/ui-dlss5-2x.jpg",
+        "author": { "@type": "Person", "name": "t12lve", "url": "https://github.com/t12lve" }
+      },
+      {
+        "@type": "SoftwareSourceCode",
+        "@id": "https://t12lve.github.io/ShutterSix/#mcp",
+        "name": "ShutterSIX MCP",
+        "description": "Local MCP server that lets an AI agent control the ShutterSix camera in GTA VI on PC. 17 tools, beta.",
+        "codeRepository": "https://github.com/t12lve/ShutterSix",
+        "programmingLanguage": "Python",
+        "license": "https://www.gnu.org/licenses/gpl-3.0.html",
+        "targetProduct": { "@id": "https://t12lve.github.io/ShutterSix/#app" }
+      }
+    ]
+  }
+  </script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&family=Rethink+Sans:wght@600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&family=Rethink+Sans:wght@600;700&family=Bebas+Neue&display=swap" rel="stylesheet">
+  <link rel="preload" href="./tokens.css" as="style">
+  <link rel="preload" href="./base.css" as="style">
   <link rel="stylesheet" href="./landing.css">
 </head>
 <body>
@@ -30,6 +91,7 @@
 
       <nav aria-label="Primary">
         <ul class="nav-links">
+          <li><a href="#mcp" data-i18n="nav_mcp">AI photographer</a></li>
           <li><a href="#capture" data-i18n="nav_capture">RAW and depth</a></li>
           <li><a href="#dlss5" data-i18n="nav_dlss5">Live UI and DLSS 5</a></li>
           <li><a href="#gallery" data-i18n="nav_gallery">Shots</a></li>
@@ -39,7 +101,7 @@
 
       <div class="nav-controls">
         <button type="button" class="ghost-btn" id="motion-toggle" aria-pressed="false" data-i18n="btn_pause">Pause backdrop</button>
-        <button type="button" class="ghost-btn" id="lang-toggle" aria-pressed="false">Français</button>
+        <a class="ghost-btn" id="lang-link" href="./fr/" hreflang="fr" lang="fr">Français</a>
       </div>
     </div>
   </header>
@@ -51,11 +113,26 @@
 
       <div class="container hero-grid">
         <div class="hero-copy">
+          <div class="hero-lockup" role="img" aria-label="ShutterSix">
+            <svg class="hero-iris" viewBox="-210 -210 420 420" aria-hidden="true">
+              <circle class="hero-iris-ring" r="191" pathLength="1" transform="rotate(-45)" />
+              <g id="iris-blades">
+                <path id="iris-blade" d="M-53 19.05L-53 -130.66A141 141 0 0 0 -137.79 -29.9Z" />
+                  <use href="#iris-blade" transform="rotate(60)" />
+                  <use href="#iris-blade" transform="rotate(120)" />
+                  <use href="#iris-blade" transform="rotate(180)" />
+                  <use href="#iris-blade" transform="rotate(240)" />
+                  <use href="#iris-blade" transform="rotate(300)" />
+              </g>
+              <g id="iris-dot" transform="rotate(-45)"><circle class="hero-iris-dot" cx="191" r="16" /></g>
+            </svg>
+            <span class="hero-name" aria-hidden="true"><span style="--i:0">S</span><span style="--i:1">h</span><span style="--i:2">u</span><span style="--i:3">t</span><span style="--i:4">t</span><span style="--i:5">e</span><span style="--i:6">r</span><span style="--i:7">S</span><span style="--i:8">i</span><span style="--i:9">x</span></span>
+          </div>
           <h1 class="hero-title" data-i18n="hero_title">Turn GTA VI into a full-frame camera.</h1>
-          <p class="hero-lede" data-i18n="hero_lede">16-bit EXR captures, 45 LUTs, multi-pass DLSS 5, and Photo Mode FreeCam.</p>
+          <p class="hero-lede" data-i18n="hero_lede">Describe a photo in one sentence and your AI agent frames, focuses and shoots it. Or take the FreeCam yourself, with 16-bit EXR, 45 LUTs and DLSS 5 filters.</p>
           <div class="hero-actions">
             <a class="btn-primary" href="#install" data-i18n="hero_cta">Download v0.5.0</a>
-            <a class="btn-secondary" href="./GUIDE.html" data-i18n="hero_guide">Offline guide</a>
+            <a class="btn-secondary" href="#mcp" data-i18n="hero_mcp">See the AI photographer</a>
           </div>
 
           <div class="focal-dock" aria-label="Interactive 35mm optical preview">
@@ -84,10 +161,99 @@
 
         <figure class="hero-stage">
           <button type="button" class="frame-trigger" data-lightbox="hero-lucia" aria-label="View Lucia dusk capture fullscreen">
-            <img src="./media/hero-lucia.jpg" width="1280" height="1280" fetchpriority="high" decoding="async" alt="Lucia leaning from a pickup truck at dusk in GTA VI, captured in-game with ShutterSix">
+            <img id="hero-photo" src="./media/hero-lucia.jpg" width="1280" height="1280" fetchpriority="high" decoding="async" alt="Lucia leaning from a pickup truck at dusk in GTA VI, captured in-game with ShutterSix">
+            <canvas class="hero-optics" id="hero-optics" aria-hidden="true"></canvas>
           </button>
-          <figcaption class="frame-caption" data-i18n="hero_cap">Captured live in GTA VI with ShutterSix optics and shallow iris bokeh.</figcaption>
+          <figcaption class="frame-caption" data-i18n="hero_sim">Captured live in GTA VI. Pick a focal length or an aperture to simulate it on this photo.</figcaption>
         </figure>
+      </div>
+    </section>
+
+    <section class="band band-elevated" id="mcp">
+      <div class="container">
+        <div class="section-head mcp-head">
+          <h2 class="section-title" data-i18n="mcp_title">Say the shot. Your AI agent takes it.</h2>
+          <p class="section-note" data-i18n="mcp_note">ShutterSIX MCP connects Claude Code, Claude Desktop, Codex CLI, Cursor, OpenCode or Antigravity to the live game camera. It is free, open source and in beta.</p>
+        </div>
+
+        <figure class="mcp-video">
+          <div class="video-stage" id="mcp-video-stage">
+            <button type="button" class="video-trigger" data-youtube="ETZ5jntNiRg" aria-label="Play YouTube demo: an AI agent takes photos in GTA VI through ShutterSIX MCP">
+              <img src="https://i.ytimg.com/vi/ETZ5jntNiRg/maxresdefault.jpg" width="1280" height="720" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='https://i.ytimg.com/vi/ETZ5jntNiRg/hqdefault.jpg';" alt="Video preview: an AI agent takes photos in GTA VI through ShutterSIX MCP">
+              <span class="video-scrim" aria-hidden="true"></span>
+              <span class="video-badge">LIVE DEMO · YOUTUBE</span>
+              <span class="video-play">
+                <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6,4 20,12 6,20" /></svg>
+                <span data-i18n="mcp_video_btn">Watch live demo</span>
+              </span>
+            </button>
+          </div>
+          <figcaption class="video-bar">
+            <span class="frame-caption" data-i18n="mcp_video_cap">Live demo: an AI agent takes photos in GTA VI through ShutterSIX MCP.</span>
+            <a class="video-ext" href="https://youtu.be/ETZ5jntNiRg" target="_blank" rel="noopener noreferrer" data-i18n="mcp_video_link">Watch on YouTube ↗</a>
+          </figcaption>
+        </figure>
+
+        <div class="gallery-stack">
+          <figure class="shot-figure">
+            <blockquote class="mcp-ask" data-i18n="mcp_q1">“Take an 85 mm golden hour portrait of my character with soft bokeh, and save it in RAW.”</blockquote>
+            <pre class="mcp-code" tabindex="0"><code>shoot_photo(
+  shot_type="portrait", mood="golden_hour",
+  bokeh="portrait", dlss5="photoreal_2x"
+)</code></pre>
+            <button type="button" class="frame-trigger" data-lightbox="mcp-portrait" aria-label="View AI golden hour portrait fullscreen">
+              <img src="./media/mcp-onecall-portrait.jpg" width="1600" height="900" loading="lazy" decoding="async" alt="Side profile portrait of Jason at golden hour with blurred palms in GTA VI, framed by an AI agent through ShutterSIX MCP">
+            </button>
+            <figcaption class="frame-caption" data-i18n="mcp_c1">Shot through ShutterSIX MCP: 85 mm, golden hour, depth autofocus, 2-pass DLSS 5.</figcaption>
+          </figure>
+
+          <figure class="shot-figure">
+            <blockquote class="mcp-ask" data-i18n="mcp_q2">“Rainy night, 35 mm. Add a studio light on my character, then shoot with the 3-pass DLSS 5 filter.”</blockquote>
+            <pre class="mcp-code" tabindex="0"><code>shoot_photo(shot_type="street", mood="rainy_cyber",
+            dlss5="editorial_3x", capture=False)
+manage_studio_lights(action="add", kelvin=5600)
+capture_raw()</code></pre>
+            <button type="button" class="frame-trigger" data-lightbox="mcp-night" aria-label="View AI night shot fullscreen">
+              <img src="./media/mcp-studio-lights-3x.jpg" width="1600" height="900" loading="lazy" decoding="async" alt="Jason lit by studio lights beside a carved tiki statue at night in GTA VI, shot by an AI agent through ShutterSIX MCP">
+            </button>
+            <figcaption class="frame-caption" data-i18n="mcp_c2">Shot through ShutterSIX MCP: 35 mm, rainy night, studio lights, 3-pass DLSS 5.</figcaption>
+          </figure>
+        </div>
+
+        <div class="controls-grid mcp-details">
+          <div>
+            <h3 class="mcp-subtitle" data-i18n="mcp_tools">17 tools behind one sentence.</h3>
+            <ul class="lut-list">
+              <li><span data-i18n="mcp_t1">Frame the player by angle, distance and rule of thirds</span><code class="lut-count">frame_subject</code></li>
+              <li><span data-i18n="mcp_t2">Focus from the game's real depth buffer</span><code class="lut-count">sample_depth</code></li>
+              <li><span data-i18n="mcp_t3">Look at a clean preview, then adjust the shot</span><code class="lut-count">preview_frame</code></li>
+              <li><span data-i18n="mcp_t4">Set the hour, weather, wet ground and puddles</span><code class="lut-count">set_atmosphere</code></li>
+              <li><span data-i18n="mcp_t5">Place Point and Spot studio lights</span><code class="lut-count">manage_studio_lights</code></li>
+              <li><span data-i18n="mcp_t6">Find a LUT by name and set its strength</span><code class="lut-count">set_color_and_luts</code></li>
+              <li><span data-i18n="mcp_t7">Save the RAW set and return every file path</span><code class="lut-count">capture_raw</code></li>
+            </ul>
+            <p class="section-note mcp-after" data-i18n="mcp_small">One call to shoot_photo does the whole sequence, so small models such as Mistral or DeepSeek Flash can use it too.</p>
+          </div>
+
+          <div>
+            <h3 class="mcp-subtitle" data-i18n="mcp_setup">Connect it in three steps.</h3>
+            <ol class="mcp-steps">
+              <li>
+                <p data-i18n="mcp_s1">Run the ShutterSix installer with ShutterSIX MCP ticked. With Python 3.10 or later, install the requirements:</p>
+                <pre class="mcp-code" tabindex="0"><code>pip install -r "C:\YourGame\ShutterSix_MCP\requirements.txt"</code></pre>
+              </li>
+              <li>
+                <p data-i18n="mcp_s2">In game, press Insert, open Capture and tick Local MCP Bridge. It is off by default.</p>
+              </li>
+              <li>
+                <p data-i18n="mcp_s3">Add the server to your AI client. For Claude Code:</p>
+                <pre class="mcp-code" tabindex="0"><code>claude mcp add shuttersix -- python "C:/YourGame/ShutterSix_MCP/server.py"</code></pre>
+              </li>
+            </ol>
+            <a class="btn-secondary" href="https://github.com/t12lve/ShutterSix/blob/main/docs/MCP_GUIDE_EN.md" data-i18n="mcp_guide">Setup for every client</a>
+            <p class="frame-caption mcp-after" data-i18n="mcp_priv">The bridge is a local Windows pipe and opens no network port. Your AI client may still send your prompts and previews to its model provider, and that provider may charge you.</p>
+          </div>
+        </div>
       </div>
     </section>
 
@@ -303,7 +469,7 @@
           <ul class="install-points">
             <li data-i18n="inst_p1">Auto-detects VODKA mods\ and VISE plugins\.</li>
             <li data-i18n="inst_p2">Smart Handoff avoids double DX12 hooks under Frame Gen.</li>
-            <li data-i18n="inst_p3">Ships with offline HTML guide and Windows uninstaller.</li>
+            <li data-i18n="inst_p3">Ships with offline HTML guide, 100% free local ShutterSIX MCP (beta), and uninstaller.</li>
           </ul>
         </div>
 
@@ -322,10 +488,10 @@
       <p class="footer-credits" data-i18n="foot_credits">ShutterSix v0.5.0 (GPL v3), forked from PEVsufferer/ViceCam. Credits: letilav0/VISE, CaullenOmdahl/vi-spectator-cam, ReShade 6.9.1, Dear ImGui, MinHook, tinyexr, stb_image_write, nlohmann/json, GITC-Uplift, OptiScaler-DLSSNR, OpenNR-ReShade, VODKA.</p>
       <div class="footer-links">
         <a href="https://github.com/t12lve/ShutterSix">GitHub</a>
-        <a href="../README.md">English readme</a>
-        <a href="../README.fr.md">French readme</a>
-        <a href="./MCP_GUIDE_EN.md">MCP Guide (Beta)</a>
-        <a href="../THIRD_PARTY_NOTICES.md">Notices</a>
+        <a href="https://github.com/t12lve/ShutterSix/blob/main/README.md">English readme</a>
+        <a href="https://github.com/t12lve/ShutterSix/blob/main/README.fr.md">French readme</a>
+        <a href="https://github.com/t12lve/ShutterSix/blob/main/docs/MCP_GUIDE_EN.md">ShutterSIX MCP (Beta)</a>
+        <a href="https://github.com/t12lve/ShutterSix/blob/main/THIRD_PARTY_NOTICES.md">Notices</a>
         <a href="https://streamlabs.com/t12lve/tip" target="_blank" rel="noopener noreferrer" data-i18n="foot_tip">Donate</a>
       </div>
     </div>
@@ -333,7 +499,7 @@
 
   <dialog class="lightbox" id="lightbox" aria-label="Fullscreen image viewer">
     <div class="lightbox-bar">
-      <span class="lightbox-counter" id="lb-counter">1 / 9</span>
+      <span class="lightbox-counter" id="lb-counter">1 / 11</span>
       <p class="lightbox-caption" id="lb-caption"></p>
       <div class="lightbox-actions">
         <button type="button" class="ghost-btn" id="lb-prev" aria-label="Previous image" data-i18n="lb_prev">Prev</button>
@@ -347,10 +513,37 @@
     </div>
   </dialog>
 
+  <script src="./hero-optics.js"></script>
   <script>
     (function () {
       const i18n = {
         en: {
+          nav_mcp: "AI photographer",
+          hero_mcp: "See the AI photographer",
+          mcp_title: "Say the shot. Your AI agent takes it.",
+          mcp_note: "ShutterSIX MCP connects Claude Code, Claude Desktop, Codex CLI, Cursor, OpenCode or Antigravity to the live game camera. It is free, open source and in beta.",
+          mcp_video_btn: "Watch live demo",
+          mcp_video_cap: "Live demo: an AI agent takes photos in GTA VI through ShutterSIX MCP.",
+          mcp_video_link: "Watch on YouTube ↗",
+          mcp_q1: "“Take an 85 mm golden hour portrait of my character with soft bokeh, and save it in RAW.”",
+          mcp_c1: "Shot through ShutterSIX MCP: 85 mm, golden hour, depth autofocus, 2-pass DLSS 5.",
+          mcp_q2: "“Rainy night, 35 mm. Add a studio light on my character, then shoot with the 3-pass DLSS 5 filter.”",
+          mcp_c2: "Shot through ShutterSIX MCP: 35 mm, rainy night, studio lights, 3-pass DLSS 5.",
+          mcp_tools: "17 tools behind one sentence.",
+          mcp_t1: "Frame the player by angle, distance and rule of thirds",
+          mcp_t2: "Focus from the game's real depth buffer",
+          mcp_t3: "Look at a clean preview, then adjust the shot",
+          mcp_t4: "Set the hour, weather, wet ground and puddles",
+          mcp_t5: "Place Point and Spot studio lights",
+          mcp_t6: "Find a LUT by name and set its strength",
+          mcp_t7: "Save the RAW set and return every file path",
+          mcp_small: "One call to shoot_photo does the whole sequence, so small models such as Mistral or DeepSeek Flash can use it too.",
+          mcp_setup: "Connect it in three steps.",
+          mcp_s1: "Run the ShutterSix installer with ShutterSIX MCP ticked. With Python 3.10 or later, install the requirements:",
+          mcp_s2: "In game, press Insert, open Capture and tick Local MCP Bridge. It is off by default.",
+          mcp_s3: "Add the server to your AI client. For Claude Code:",
+          mcp_guide: "Setup for every client",
+          mcp_priv: "The bridge is a local Windows pipe and opens no network port. Your AI client may still send your prompts and previews to its model provider, and that provider may charge you.",
           nav_capture: "RAW and depth",
           nav_dlss5: "Live UI and DLSS 5",
           nav_gallery: "Shots",
@@ -358,9 +551,9 @@
           btn_pause: "Pause backdrop",
           btn_play: "Resume backdrop",
           hero_title: "Turn GTA VI into a full-frame camera.",
-          hero_lede: "16-bit EXR captures, 45 LUTs, multi-pass DLSS 5, and Photo Mode FreeCam.",
+          hero_lede: "Describe a photo in one sentence and your AI agent frames, focuses and shoots it. Or take the FreeCam yourself, with 16-bit EXR, 45 LUTs and DLSS 5 filters.",
           hero_cta: "Download v0.5.0",
-          hero_guide: "Offline guide",
+          hero_sim: "Captured live in GTA VI. Pick a focal length or an aperture to simulate it on this photo.",
           hero_cap: "Captured live in GTA VI with ShutterSix optics and shallow iris bokeh.",
           cap_title: "One shutter press, six files.",
           cap_note: "Hit F12, Numpad 1, or A on gamepad. UI auto-hides and files write off-thread.",
@@ -417,7 +610,7 @@
           inst_note: "Includes ReShade 6.9.1 Add-on Support pre-wired, or runs standalone without ReShade. Offline only, zero telemetry, GPL v3.",
           inst_p1: "Auto-detects VODKA mods\\ and VISE plugins\\.",
           inst_p2: "Smart Handoff avoids double DX12 hooks under Frame Gen.",
-          inst_p3: "Ships with offline HTML guide, local AI MCP server (beta), and uninstaller.",
+          inst_p3: "Ships with offline HTML guide, 100% free local ShutterSIX MCP (beta), and uninstaller.",
           inst_btn: "Download v0.5.0",
           inst_guide: "Open HTML guide",
           inst_tip: "Tip any amount",
@@ -425,6 +618,32 @@
           foot_credits: "ShutterSix v0.5.0 (GPL v3), forked from PEVsufferer/ViceCam. Credits: letilav0/VISE, CaullenOmdahl/vi-spectator-cam, ReShade 6.9.1, Dear ImGui, MinHook, tinyexr, stb_image_write, nlohmann/json, GITC-Uplift, OptiScaler-DLSSNR, OpenNR-ReShade, VODKA."
         },
         fr: {
+          nav_mcp: "Photographe IA",
+          hero_mcp: "Voir le photographe IA",
+          mcp_title: "Décris la photo. Ton agent IA la prend.",
+          mcp_note: "ShutterSIX MCP relie Claude Code, Claude Desktop, Codex CLI, Cursor, OpenCode ou Antigravity à la caméra du jeu en direct. Gratuit, open source, en bêta.",
+          mcp_video_btn: "Regarder la démo",
+          mcp_video_cap: "Démo live : un agent IA prend des photos dans GTA VI avec ShutterSIX MCP.",
+          mcp_video_link: "Voir sur YouTube ↗",
+          mcp_q1: "« Prends un portrait 85 mm golden hour de mon personnage avec un bokeh doux, et enregistre en RAW. »",
+          mcp_c1: "Pris avec ShutterSIX MCP : 85 mm, golden hour, autofocus sur la profondeur, DLSS 5 en 2 passes.",
+          mcp_q2: "« Nuit pluvieuse, 35 mm. Ajoute une lumière studio sur mon personnage, puis déclenche avec le filtre DLSS 5 en 3 passes. »",
+          mcp_c2: "Pris avec ShutterSIX MCP : 35 mm, nuit pluvieuse, lumières studio, DLSS 5 en 3 passes.",
+          mcp_tools: "17 outils derrière une phrase.",
+          mcp_t1: "Cadrer le joueur par angle, distance et règle des tiers",
+          mcp_t2: "Faire le point sur la vraie profondeur du jeu",
+          mcp_t3: "Regarder un aperçu propre, puis ajuster la photo",
+          mcp_t4: "Régler l'heure, la météo, le sol mouillé et les flaques",
+          mcp_t5: "Placer des lumières studio Point et Spot",
+          mcp_t6: "Trouver une LUT par son nom et régler sa force",
+          mcp_t7: "Enregistrer le lot RAW et donner le chemin des fichiers",
+          mcp_small: "Un seul appel à shoot_photo fait toute la séquence. Les petits modèles comme Mistral ou DeepSeek Flash peuvent donc l'utiliser aussi.",
+          mcp_setup: "Trois étapes pour le connecter.",
+          mcp_s1: "Lance l'installeur ShutterSix avec ShutterSIX MCP coché. Avec Python 3.10 ou plus récent, installe les dépendances :",
+          mcp_s2: "En jeu, appuie sur Insert, ouvre Capture et coche Local MCP Bridge. L'option est désactivée par défaut.",
+          mcp_s3: "Ajoute le serveur à ton client IA. Pour Claude Code :",
+          mcp_guide: "Réglages pour chaque client",
+          mcp_priv: "Le pont est un tube Windows local et n'ouvre aucun port réseau. Ton client IA peut quand même envoyer tes demandes et tes aperçus à son fournisseur de modèle, qui peut te les facturer.",
           nav_capture: "RAW et depth",
           nav_dlss5: "UI live et DLSS 5",
           nav_gallery: "Captures",
@@ -432,9 +651,9 @@
           btn_pause: "Pause fond",
           btn_play: "Reprendre fond",
           hero_title: "Transforme GTA VI en boîtier plein format.",
-          hero_lede: "EXR 16-bit, 45 LUTs gratuites, DLSS 5 multi-passes et FreeCam en Mode Photo.",
+          hero_lede: "Décris une photo en une phrase : ton agent IA cadre, fait le point et déclenche. Ou prends la FreeCam toi-même, avec EXR 16-bit, 45 LUTs et filtres DLSS 5.",
           hero_cta: "Télécharger v0.5.0",
-          hero_guide: "Guide hors-ligne",
+          hero_sim: "Capturé en jeu dans GTA VI. Choisis une focale ou une ouverture pour la simuler sur cette photo.",
           hero_cap: "Capturé en jeu dans GTA VI avec les optiques et le bokeh ShutterSix.",
           cap_title: "Un clic, six fichiers prêts.",
           cap_note: "Appuie sur F12, Numpad 1 ou A à la manette. L'UI disparaît seule, écriture sans saccade.",
@@ -491,7 +710,7 @@
           inst_note: "Inclut ReShade 6.9.1 pré-réglé, ou tourne seul en DX12 sans ReShade. Hors-ligne, zéro télémétrie, GPL v3.",
           inst_p1: "Détecte VODKA mods\\ et VISE plugins\\ automatiquement.",
           inst_p2: "Smart Handoff sans double hook DX12 avec la Frame Gen.",
-          inst_p3: "Guide HTML hors-ligne, serveur MCP IA local (bêta) et désinstalleur inclus.",
+          inst_p3: "Guide HTML hors-ligne, ShutterSIX MCP local 100 % gratuit (bêta) et désinstalleur inclus.",
           inst_btn: "Télécharger v0.5.0",
           inst_guide: "Ouvrir le guide HTML",
           inst_tip: "Don libre (soutenir)",
@@ -518,6 +737,8 @@
 
       const galleryItems = [
         { id: "hero-lucia", src: "./media/hero-lucia.jpg", capKey: "hero_cap", alt: "Lucia leaning from a pickup truck at dusk in GTA VI, captured in-game with ShutterSix" },
+        { id: "mcp-portrait", src: "./media/mcp-onecall-portrait.jpg", capKey: "mcp_c1", alt: "Side profile portrait of Jason at golden hour with blurred palms in GTA VI, framed by an AI agent through ShutterSIX MCP" },
+        { id: "mcp-night", src: "./media/mcp-studio-lights-3x.jpg", capKey: "mcp_c2", alt: "Jason lit by studio lights beside a carved tiki statue at night in GTA VI, shot by an AI agent through ShutterSIX MCP" },
         { id: "shot-portrait", src: "./media/shot-portrait.jpg", capKey: "lb_portrait", alt: "GTA VI portrait captured with ShutterSix showing shallow palm bokeh" },
         { id: "shot-depth", src: "./media/shot-depth.jpg", capKey: "lb_depth", alt: "Matching 16-bit linear depth buffer exported by ShutterSix" },
         { id: "ui-2x", src: "./media/ui-dlss5-2x.jpg", capKey: "ui_c1", alt: uiShots["2x"].alt },
@@ -528,7 +749,7 @@
         { id: "shot-jason", src: "./media/shot-jason.jpg", capKey: "gal_c2", alt: "Golden hour widescreen portrait of Jason between twin palm trunks in GTA VI" }
       ];
 
-      let lang = "en";
+      const lang = document.documentElement.lang;
       let focalMm = 50;
       let targetMm = 50;
       let fstop = 2.8;
@@ -539,7 +760,6 @@
       let lbIndex = 0;
       let paused = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-      const langBtn = document.getElementById("lang-toggle");
       const motionBtn = document.getElementById("motion-toggle");
       const focalReadout = document.getElementById("vf-focal-readout");
       const fovReadout = document.getElementById("vf-fov-readout");
@@ -631,20 +851,6 @@
         });
       }
 
-      function applyLang(next) {
-        lang = next;
-        document.documentElement.lang = lang;
-        const dict = i18n[lang];
-        document.querySelectorAll("[data-i18n]").forEach((el) => {
-          const key = el.getAttribute("data-i18n");
-          if (dict[key]) el.textContent = dict[key];
-        });
-        langBtn.textContent = lang === "en" ? "Français" : "English";
-        langBtn.setAttribute("aria-pressed", lang === "fr" ? "true" : "false");
-        motionBtn.textContent = paused ? dict.btn_play : dict.btn_pause;
-        if (lightbox.open) renderLightbox();
-      }
-
       function renderDlss() {
         const p = presets[activePreset];
         document.querySelectorAll(".preset-btn").forEach((b) => {
@@ -681,6 +887,20 @@
 
       document.querySelectorAll("[data-ui]").forEach((btn) => {
         btn.addEventListener("click", () => setUiShot(btn.dataset.ui));
+      });
+
+      document.querySelectorAll("[data-youtube]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const id = btn.dataset.youtube;
+          if (!id) return;
+          const iframe = document.createElement("iframe");
+          iframe.src = "https://www.youtube-nocookie.com/embed/" + encodeURIComponent(id) + "?autoplay=1&rel=0";
+          iframe.title = btn.getAttribute("aria-label");
+          iframe.allow = "accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share";
+          iframe.referrerPolicy = "strict-origin-when-cross-origin";
+          iframe.allowFullscreen = true;
+          btn.replaceWith(iframe);
+        });
       });
 
       document.querySelectorAll("[data-lightbox]").forEach((btn) => {
@@ -729,8 +949,6 @@
           else setUiShot("presets");
         });
       });
-
-      langBtn.addEventListener("click", () => applyLang(lang === "en" ? "fr" : "en"));
 
       motionBtn.addEventListener("click", () => {
         paused = !paused;
@@ -812,6 +1030,8 @@
         } else {
           focalMm = targetMm;
         }
+
+        if (window.HeroOptics) HeroOptics.step(now, targetMm, fstop, paused);
 
         ctx.fillStyle = colPaper;
         ctx.fillRect(0, 0, width, height);

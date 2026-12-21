@@ -24,7 +24,9 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <cmath>
 #include <cstdio>
+#include <filesystem>
 
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam);
 
@@ -73,6 +75,7 @@ struct OverlayState {
     std::array<uint64_t, kMaxBackBuffers> bufferFenceValues{};
 
     std::atomic<bool> drawerInteractive{ false };
+    float appliedUiScale = 0.0f;
 };
 
 OverlayState g_ui;
@@ -350,7 +353,29 @@ bool EnsureInitialized(reshade::api::effect_runtime* runtime) {
     io.IniFilename = nullptr;
     io.LogFilename = nullptr;
     io.ConfigFlags |= ImGuiConfigFlags_NoMouseCursorChange;
+    // Load a crisp vector TrueType font so dynamic DPI scaling at 1440p/4K stays razor-sharp.
+    {
+        std::error_code ec;
+        ImFont* loaded = nullptr;
+        constexpr const char* kCandidates[] = {
+            "C:\\Windows\\Fonts\\segoeui.ttf",
+            "C:\\Windows\\Fonts\\consola.ttf",
+        };
+        for (const char* path : kCandidates) {
+            if (std::filesystem::exists(path, ec)) {
+                loaded = io.Fonts->AddFontFromFileTTF(path, 14.5f);
+                if (loaded) {
+                    break;
+                }
+            }
+        }
+        if (!loaded) {
+            loaded = io.Fonts->AddFontDefault();
+        }
+        io.FontDefault = loaded;
+    }
     s6::ui::ApplyRangefinderStyle(ImGui::GetStyle());
+    g_ui.appliedUiScale = 0.0f;
 
     ImGui_ImplWin32_Init(hwnd);
 
@@ -434,6 +459,15 @@ void RenderFrame(reshade::api::effect_runtime* runtime,
     // Lay out and clip in back-buffer pixels, not in the DPI-virtualized client rect set by the Win32 backend.
     io.DisplaySize = ImVec2(static_cast<float>(g_ui.width), static_cast<float>(g_ui.height));
     io.DisplayFramebufferScale = ImVec2(1.0f, 1.0f);
+    const float uiScale = UiScaleForHeight(g_ui.height);
+    if (std::fabs(uiScale - g_ui.appliedUiScale) > 0.005f) {
+        ImGuiStyle& style = ImGui::GetStyle();
+        style = ImGuiStyle{};
+        s6::ui::ApplyRangefinderStyle(style);
+        style.ScaleAllSizes(uiScale);
+        style.FontScaleDpi = uiScale;
+        g_ui.appliedUiScale = uiScale;
+    }
     POINT cursor{};
     RECT client{};
     if (drawerInteractive && GetCursorPos(&cursor) && ScreenToClient(g_ui.hwnd, &cursor) &&

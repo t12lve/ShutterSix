@@ -52,7 +52,7 @@ Name: "ReShadeRuntime"; Description: "ReShade 6.9.1 Add-on Support (pre-configur
 Name: "ReShade"; Description: "ReShade 6.8+ Pipe & Optics Shader (ShutterSix_Pipe.addon64 + ShutterSix_Optics.fx)"; Types: full compact
 Name: "StarterLUTs"; Description: "Starter .cube LUTs (5 calibrated 33-cube LUTs)"; Types: full compact
 Name: "ShutterSixPLUS"; Description: "ShutterSixPLUS — 40 Curated GTA VI LUTs (Free Forever)"; Types: full
-Name: "McpServer"; Description: "Universal AI Photographer MCP Server — Beta (Antigravity, OpenCode, Claude, Codex, Cursor)"; Types: full compact
+Name: "McpServer"; Description: "ShutterSIX MCP — Local AI Photographer Server (Beta, 100% Free)"; Types: full compact
 
 [Files]
 ; Core ASI (installed into mods\ for VODKA or plugins\ for VISE)
@@ -82,8 +82,12 @@ Source: "..\assets\app.ico"; DestDir: "{app}\ShutterSix_Docs"; Components: Core;
 Source: "..\docs\GUIDE.html"; DestDir: "{app}\ShutterSix_Docs"; Components: Core; Flags: ignoreversion
 Source: "..\docs\MCP_GUIDE_EN.md"; DestDir: "{app}\ShutterSix_Docs"; Components: Core; Flags: ignoreversion
 Source: "..\docs\MCP_GUIDE_FR.md"; DestDir: "{app}\ShutterSix_Docs"; Components: Core; Flags: ignoreversion
+Source: "..\docs\media\mcp-onecall-portrait.jpg"; DestDir: "{app}\ShutterSix_Docs\media"; Components: Core; Flags: ignoreversion
+Source: "..\docs\media\mcp-studio-lights-3x.jpg"; DestDir: "{app}\ShutterSix_Docs\media"; Components: Core; Flags: ignoreversion
+Source: "..\docs\media\stdln-nr-sunset-portrait-2x.jpg"; DestDir: "{app}\ShutterSix_Docs\media"; Components: Core; Flags: ignoreversion
+Source: "..\docs\media\stdln-nr-split-compare.jpg"; DestDir: "{app}\ShutterSix_Docs\media"; Components: Core; Flags: ignoreversion
 
-; Optional Universal MCP Server (local-only stdio Python bridge for AI agents)
+; Optional ShutterSIX MCP server (local-only stdio Python bridge for AI agents)
 Source: "..\tools\shuttersix-mcp\*.py"; DestDir: "{app}\ShutterSix_MCP"; Components: McpServer; Flags: ignoreversion
 Source: "..\tools\shuttersix-mcp\requirements.txt"; DestDir: "{app}\ShutterSix_MCP"; Components: McpServer; Flags: ignoreversion
 Source: "..\tools\shuttersix-mcp\pyproject.toml"; DestDir: "{app}\ShutterSix_MCP"; Components: McpServer; Flags: ignoreversion

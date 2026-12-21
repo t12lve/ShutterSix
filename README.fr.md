@@ -5,9 +5,9 @@
 **Transforme GTA VI en vrai boîtier plein format.**  
 Captures RAW EXR 16-bit, optiques 35 mm, 45 LUTs `.cube` 3D, filtres DLSS 5 multi-passes, éclairages studio et rails Dolly Cam — pensé pour la photo virtuelle solo sur PC.
 
-[English](README.md) · **Français** · [Guide HTML interactif](docs/GUIDE.html) · [Guide MCP IA — Bêta (FR)](docs/MCP_GUIDE_FR.md) · [MCP Guide — Beta (EN)](docs/MCP_GUIDE_EN.md) · [Changelog](CHANGELOG.md)
+[English](README.md) · **Français** · [Guide HTML interactif](docs/GUIDE.html) · [Guide ShutterSIX MCP — Bêta (FR)](docs/MCP_GUIDE_FR.md) · [ShutterSIX MCP Guide — Beta (EN)](docs/MCP_GUIDE_EN.md) · [Démo vidéo (YouTube)](https://youtu.be/ETZ5jntNiRg) · [Changelog](CHANGELOG.md)
 
-`v0.5.0` · `GPL-3.0` · `VODKA & VISE` · `ReShade 6.9.1 inclus` · `Serveur MCP (Bêta)` · `Zéro télémétrie`
+`v0.5.0` · `GPL-3.0` · `VODKA & VISE` · `ReShade 6.9.1 inclus` · `ShutterSIX MCP (Bêta)` · `Zéro télémétrie`
 
 </div>
 
@@ -73,11 +73,34 @@ Hook propre sur `_nvngx.dll` au-dessus de `nvngx_dlssnr.dll` (préserve la valid
 - **Éclairages studio illimités :** lumières Point et Spot avec température Kelvin (`1800K–12000K`) ou RGB, attache `World` / `Camera` / `Subject`, atténuation de l'ambiance et sauvegarde JSON (`ShutterSixRigs.json`).
 - **Timestop, Slow-Mo & Frame-Skip :** pause dure ou ralenti `0.0001x` (évite les bugs de cheveux/tissus), vitesse `0.01x–4.0x`, avance image par image (`+1..+10`), garde Alt-Tab, 5 Slots caméra, Heure / Météo / Flaques / Humidité, masquage HUD et contrôles Acteur / PNJ.
 
-### Serveur MCP Universel — Photographe IA (Bêta · Opt-in, 100 % local)
+### ShutterSIX MCP (Bêta · 100 % gratuit, Opt-in, 100 % local)
 Demande en une phrase à **Antigravity, OpenCode, Claude Desktop, Claude Code, Codex CLI ou Cursor** — même avec de petits modèles comme **Mistral** ou **DeepSeek Flash** — de prendre la photo que tu veux :
-- **Macro studio en 1 appel (`shoot_photo`) :** active la FreeCam (y compris dans le Mode Photo natif), fige le temps, masque le HUD, cadre ton sujet en coordonnées polaires Z-up + règle des tiers, choisit une de tes 45 LUTs, mesure la vraie profondeur `R32F` pour un autofocus bokeh 6 lames net sur le visage, applique DLSS 5 + Hotsampling et lance la capture RAW complète.
+- **Macro studio en 1 appel (`shoot_photo`) :** active la FreeCam (y compris dans le Mode Photo natif), fige le temps (ralenti `0.0001x`), masque le HUD, cadre ton sujet en coordonnées polaires Z-up + règle des tiers, choisit une de tes 45 LUTs, mesure la vraie profondeur `R32F` pour un autofocus bokeh 6 lames net sur le sujet, applique DLSS 5 + Hotsampling et lance la capture RAW complète.
 - **Boucle visuelle + 17 outils complets :** `preview_frame` renvoie un aperçu JPEG propre post-FX directement en image MCP, `sample_depth` fait la mise au point sur n'importe quelle zone, plus accès total aux Studio Lights, Dolly Paths, Slots 1–5, météo et acteur.
-- **Zéro port réseau :** opt-in (`Capture > Local MCP Bridge (AI Agents - Beta)` ou `[mcp] enabled=1`) sur tube nommé Windows local uniquement (`\\.\pipe\ShutterSix_MCP_v1`, `PIPE_REJECT_REMOTE_CLIENTS`). Voir le **[Guide MCP — Bêta (FR)](docs/MCP_GUIDE_FR.md)** et le **[MCP Guide — Beta (EN)](docs/MCP_GUIDE_EN.md)**.
+- **Zéro port réseau :** opt-in (`Capture > Local MCP Bridge (ShutterSIX MCP - Beta)` ou `[mcp] enabled=1`) sur tube nommé Windows local uniquement (`\\.\pipe\ShutterSix_MCP_v1`, `PIPE_REJECT_REMOTE_CLIENTS`).
+- **100 % gratuit & open-source (GPL v3) :** **ShutterSIX MCP** est entièrement gratuit. D'éventuels frais peuvent uniquement venir du service ou fournisseur d'IA que tu choisis (abonnement ou clé API payante).  
+  *Astuce :* certains clients comme **OpenCode** proposent des options gratuites (avec limites d'utilisation), par exemple via des modèles **DeepSeek**, pour tester ShutterSIX MCP sans frais. *(ShutterSix n'est pas affilié à OpenCode et il ne s'agit pas d'un partenariat commercial.)*
+
+<p align="center">
+  <a href="https://youtu.be/ETZ5jntNiRg">
+    <img src="https://img.youtube.com/vi/ETZ5jntNiRg/maxresdefault.jpg" alt="Un agent IA prend des photos dans GTA VI avec ShutterSIX MCP" width="760">
+  </a>
+  <br>
+  <em>▶ <a href="https://youtu.be/ETZ5jntNiRg">Voir la démo live sur YouTube : un agent IA prend des photos dans GTA VI avec ShutterSIX MCP</a></em>
+</p>
+
+| 1 appel `shoot_photo` (85 mm Golden Hour, Autofocus Bokeh, DLSS 5 2 passes) | Nuit sous la pluie 35 mm + Lumières Studio + DLSS 5 3 passes |
+| :---: | :---: |
+| ![Portrait 85 mm Golden Hour par ShutterSIX MCP](docs/media/mcp-onecall-portrait.jpg) | ![Lumières studio nuit et DLSS 5 3 passes par ShutterSIX MCP](docs/media/mcp-studio-lights-3x.jpg) |
+| **Standalone DLSS 5 NR 2 passes (sans NR VODKA) · 1 appel `shoot_photo` Sunset Miami** | **Comparaison Dual NR autonome (`NR OFF` vs `Standalone NR 2 passes`, 4K)** |
+| ![Sunset Miami 50 mm en DLSS 5 NR Standalone 2 passes](docs/media/stdln-nr-sunset-portrait-2x.jpg) | ![Comparaison Dual NR Standalone OFF vs 2 passes](docs/media/stdln-nr-split-compare.jpg) |
+
+#### Comment installer ShutterSIX MCP (en 1 phrase via ton IA, ou manuellement)
+Un serveur **MCP (Model Context Protocol)** est un petit module local lancé automatiquement par ton application IA pour lui donner des outils (caméra, lumières, optiques, capture) :
+- **Installation auto par ton IA (Antigravity, OpenCode, Claude Code, Codex, Cursor) :** colle simplement cette phrase dans le chat *(remplace par ton dossier de jeu)* :
+  > *« Installe et configure le serveur MCP local ShutterSIX MCP dans `E:\vodkaGTA\VODKA\ShutterSix_MCP` : lance `pip install -r requirements.txt`, puis ajoute le serveur MCP `shuttersix` (`python E:/vodkaGTA/VODKA/ShutterSix_MCP/server.py`) dans ta configuration MCP. »*
+- **Ou en 1 commande CLI :** `claude mcp add shuttersix -- python "<DossierJeu>/ShutterSix_MCP/server.py"` · `codex mcp add shuttersix -- python "<DossierJeu>/ShutterSix_MCP/server.py"`
+- **Puis active le pont dans GTA VI :** tiroir (`Insert`) → `Capture` → coche **`Local MCP Bridge (ShutterSIX MCP - Beta)`** (statut live `MCP: READY` / `MCP: CONNECTED` en bas à gauche). Pour la config manuelle fichier par fichier, voir **[Guide ShutterSIX MCP (FR)](docs/MCP_GUIDE_FR.md)** / **[ShutterSIX MCP Guide (EN)](docs/MCP_GUIDE_EN.md)**.
 
 ### Smart Rendering Handoff (compatible DLSS / FSR Frame Gen)
 Fonctionne aussi bien sous **VODKA** (`mods\`) que sous **VISE** (`plugins\`) :
@@ -118,7 +141,7 @@ La disposition clavier est détectée automatiquement au premier lancement et **
 Lance **`ShutterSix-Setup-v0.5.0.exe`** (Inno Setup 6, sans droits admin, désinstalleur Windows propre) :
 1. Détecte automatiquement ton dossier **VODKA** (`mods\`) ou **VISE** (`plugins\`) — et remonte d'un niveau si tu pointes directement `mods\`.
 2. Inclut **ReShade 6.9.1 Add-on Support** + preset `ShutterSix_Default.ini` + shader `ShutterSix_Optics.fx` (avec alerte si un autre `dxgi.dll` est déjà présent).
-3. Te laisse cocher ou non **ShutterSixPLUS (40 LUTs gratuites)** et le **Serveur MCP universel (Bêta)** (`ShutterSix_MCP\`) et installe les guides hors-ligne dans `ShutterSix_Docs\`.
+3. Te laisse cocher ou non **ShutterSixPLUS (40 LUTs gratuites)** et le module optionnel **ShutterSIX MCP (Bêta)** (`ShutterSix_MCP\`) et installe les guides hors-ligne dans `ShutterSix_Docs\`.
 
 ### Option 2 — Archive ZIP / PowerShell
 Décompresse `ShutterSix-v0.5.0-Full-With-ShutterSixPLUS.zip` (ou `Core.zip`) et exécute :

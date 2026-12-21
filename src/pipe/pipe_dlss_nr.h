@@ -36,6 +36,7 @@ void ApplySettings(reshade::api::effect_runtime* runtime,
 // Executes DLSS 5 Neural Rendering directly from ReShade (pre-ShutterSix_Optics) when VODKA is NOT
 // running NR and standalone fallback is allowed + active for the current frame.
 void ExecuteStandalone(reshade::api::effect_runtime* runtime,
+                       reshade::api::resource_view rtv,
                        NrStatus& status,
                        const OpticsUniforms& uniforms,
                        int32_t nrMode,

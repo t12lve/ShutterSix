@@ -228,14 +228,8 @@ void InvokeDrawLightWithRange(const vise_host_api_v1* host,
     (void)host->invoke_native(host->ctx, vise::natives::GRAPHICS::DRAW_LIGHT_WITH_RANGE, &nc.ctx);
 }
 
-void InvokeSetLightShadows(const vise_host_api_v1* host, bool enabled) noexcept {
-    if (!host || !host->invoke_native) {
-        return;
-    }
-    vise::NativeCall nc{};
-    nc.push_bool(enabled);
-    (void)host->invoke_native(host->ctx, vise::natives::GRAPHICS::_SET_LIGHT_SHADOWS_ENABLED, &nc.ctx);
-}
+// Note: GRAPHICS::_SET_LIGHT_SHADOWS_ENABLED (0xFD87F42BFDE69021) targets managed script light pool indices
+// (int32_t lightIndex, bool enabled) and does not apply to immediate-mode DRAW_LIGHT_WITH_RANGE calls.
 
 void InvokeSetMinimapOverride(const vise_host_api_v1* host, bool show) noexcept {
     if (!host || !host->invoke_native) {
@@ -275,22 +269,30 @@ void InvokeSetPuddleOverride(const vise_host_api_v1* host, float level) noexcept
     (void)host->invoke_native(host->ctx, vise::natives::MISC::_SET_PUDDLE_LEVEL_OVERRIDE, &nc.ctx);
 }
 
+// Binary-verified RAGE9 ABI for PED::GET_CLOSEST_PED (0x58807E9B3CC54789, 10 cells):
+//   [0..1] Vec3 pos, [2] float radius, [3] bool includeNonMission, [4] bool includeMission,
+//   [5] vise::NativeHandle* outPed (16-byte writable out-pointer; MUST NOT be null because
+//   the native holds the engine's global entity mutex while writing *outPed),
+//   [6] bool p7, [7] bool p8, [8] bool p9, [9] bool p10 -> returns bool (found).
 vise::NativeHandle TryGetClosestPed(const vise_host_api_v1* host, const float pos[3], float radius) noexcept {
     if (!host || !host->invoke_native) {
         return {};
     }
+    alignas(16) vise::NativeHandle outPed{};
     vise::NativeCall nc{};
     nc.push_vec3({ pos[0], pos[1], pos[2] });
     nc.push_f32(radius);
     nc.push_bool(true);
     nc.push_bool(true);
+    nc.push_u64(static_cast<uint64_t>(reinterpret_cast<uintptr_t>(&outPed)));
     nc.push_bool(false);
     nc.push_bool(false);
-    nc.push_i32(-1);
+    nc.push_bool(true);
+    nc.push_bool(true);
     if (host->invoke_native(host->ctx, vise::natives::PED::GET_CLOSEST_PED, &nc.ctx) != VISE_OK) {
         return {};
     }
-    return nc.return_handle();
+    return nc.return_bool() ? outPed : vise::NativeHandle{};
 }
 
 // The game gives one closest ped per point, so probe a grid of points around the player.
@@ -605,7 +607,10 @@ void RageCamSession::Deactivate(const vise_host_api_v1* host, const Config& cfg)
     }
     for (const auto& npc : frozenNpcs_) {
         if (host && npc.valid()) {
-            (void)vise::game::Entity(host, npc).freeze_entity_position(false);
+            const vise::game::Entity ent(host, npc);
+            if (ent.exists()) {
+                (void)ent.freeze_entity_position(false);
+            }
         }
     }
     frozenNpcs_.clear();
@@ -1044,7 +1049,7 @@ void RageCamSession::StepTimeAndPause(const vise_host_api_v1* host, const Sessio
     const float desiredScale = std::clamp(controls.timeScale, 0.01f, 4.0f);
     if (std::fabs(desiredScale - appliedTimeScale_) > 1e-4f) {
         const bool force = desiredScale > 1.0f;
-        if (force) {
+        if (force || appliedTimeScale_ < 0.01f) {
             InvokeUnlockTimeScale(host);
         }
         vise::game::World(host).set_time_scale(desiredScale, force);
@@ -1121,15 +1126,21 @@ void RageCamSession::StepActors(const vise_host_api_v1* host, const SessionContr
         npcProbe_ = (npcProbe_ + 1) % kNpcProbes; // one probe per tick: the whole area takes under half a second
         const vise::NativeHandle nearPed = ProbeNpc(host, playerPos_, npcProbe_);
         if (nearPed.valid() && (!ped.valid() || !SameHandle(nearPed, ped.handle()))) {
-            if (!HandleInList(frozenNpcs_, nearPed) && frozenNpcs_.size() < 64) {
-                frozenNpcs_.push_back(nearPed);
+            const vise::game::Entity ent(host, nearPed);
+            if (ent.exists()) {
+                if (!HandleInList(frozenNpcs_, nearPed) && frozenNpcs_.size() < 64) {
+                    frozenNpcs_.push_back(nearPed);
+                }
+                (void)ent.freeze_entity_position(true);
             }
-            (void)vise::game::Entity(host, nearPed).freeze_entity_position(true);
         }
     } else if (appliedFreezeNpcs_) {
         for (const auto& npc : frozenNpcs_) {
             if (npc.valid()) {
-                (void)vise::game::Entity(host, npc).freeze_entity_position(false);
+                const vise::game::Entity ent(host, npc);
+                if (ent.exists()) {
+                    (void)ent.freeze_entity_position(false);
+                }
             }
         }
         frozenNpcs_.clear();
@@ -1148,9 +1159,6 @@ void RageCamSession::RenderStudioLights(const vise_host_api_v1* host, const Sess
     for (const auto& light : controls.activeRig.lights) {
         if (!light.enabled || light.intensity <= 0.0f || light.range <= 0.0f) {
             continue;
-        }
-        if (light.castShadows) {
-            InvokeSetLightShadows(host, true);
         }
         const auto xform = s6::lights::ResolveLightTransform(
             light, cam_.pos, camRotDeg, playerPos_, playerHeadingRad_);

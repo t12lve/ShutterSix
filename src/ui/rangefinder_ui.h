@@ -71,6 +71,7 @@ struct RangefinderViewModel {
     bool focusLossGuard = false;
     bool mcpEnabled = false;
     bool mcpBridgeActive = false;
+    bool mcpClientConnected = false;
     bool timePaused = false;
     bool useHardPause = true;
     float timeScale = 1.0f;

@@ -31,7 +31,7 @@ class ShutterSixPipeError(RuntimeError):
 
 def _get_kernel32() -> ctypes.WinDLL:
     if sys.platform != "win32":
-        raise ShutterSixPipeError("ShutterSix MCP pipe client requires Windows.")
+        raise ShutterSixPipeError("ShutterSIX MCP pipe client requires Windows.")
     k32 = ctypes.WinDLL("kernel32", use_last_error=True)
 
     k32.CreateFileW.argtypes = [
@@ -89,6 +89,7 @@ class ShutterSixPipeClient:
     def _open_pipe(self) -> int:
         k32 = self._kernel32()
         deadline = time.monotonic() + (self.connect_timeout_ms / 1000.0)
+        not_found_deadline = time.monotonic() + min(0.25, self.connect_timeout_ms / 1000.0)
         last_err = 0
 
         while True:
@@ -109,17 +110,21 @@ class ShutterSixPipeClient:
                 remaining_ms = int(max(50.0, (deadline - time.monotonic()) * 1000.0))
                 if time.monotonic() < deadline and k32.WaitNamedPipeW(self.pipe_name, remaining_ms):
                     continue
+            elif last_err == ERROR_FILE_NOT_FOUND and time.monotonic() < not_found_deadline:
+                # Brief retry handles single-instance pipe server turnaround between rapid back-to-back calls.
+                time.sleep(0.015)
+                continue
             break
 
         if last_err == ERROR_FILE_NOT_FOUND:
             raise ShutterSixPipeError(
-                f"ShutterSix MCP bridge is not running on {self.pipe_name}. "
+                f"ShutterSIX MCP bridge is not running on {self.pipe_name}. "
                 "Start GTA VI, open the ShutterSix drawer (Insert), go to the Capture tab, "
-                "and tick 'Local MCP Bridge (AI Agents - Beta)' — or set [mcp] enabled=1 in "
+                "and tick 'Local MCP Bridge (ShutterSIX MCP - Beta)' — or set [mcp] enabled=1 in "
                 "%LOCALAPPDATA%\\ShutterSix\\ShutterSix.ini."
             )
         raise ShutterSixPipeError(
-            f"Failed to connect to ShutterSix MCP bridge ({self.pipe_name}), Win32 error {last_err}."
+            f"Failed to connect to ShutterSIX MCP bridge ({self.pipe_name}), Win32 error {last_err}."
         )
 
     def call(self, cmd: str, args: dict[str, Any] | None = None) -> dict[str, Any]:
