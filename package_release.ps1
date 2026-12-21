@@ -114,11 +114,45 @@ try {
     }
 }
 
+# Optional Inno Setup 6 classic Windows wizard (.exe)
+$isccCandidates = @(
+    "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
+    "$env:ProgramFiles\Inno Setup 6\ISCC.exe",
+    "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe"
+)
+$isccPath = $isccCandidates | Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Leaf) } | Select-Object -First 1
+if (-not $isccPath) {
+    $cmd = Get-Command ISCC.exe -ErrorAction SilentlyContinue
+    if ($cmd) { $isccPath = $cmd.Source }
+}
+
+$setupExe = $null
+$issScript = Join-Path $root "installer\ShutterSix.iss"
+if ($isccPath -and (Test-Path -LiteralPath $issScript -PathType Leaf)) {
+    $plainVer = $Version.TrimStart("v")
+    Write-Host "Building classic installer via $isccPath (v$plainVer)..."
+    & $isccPath "/DAppVersion=$plainVer" $issScript
+    if ($LASTEXITCODE -ne 0) {
+        throw "ISCC.exe failed with exit code $LASTEXITCODE"
+    }
+    $candidateExe = Join-Path $dist "ShutterSix-Setup-v$plainVer.exe"
+    if (Test-Path -LiteralPath $candidateExe -PathType Leaf) {
+        $setupExe = $candidateExe
+    }
+} else {
+    Write-Host "Note: Inno Setup 6 (ISCC.exe) not found; skipped .exe installer build."
+}
+
+$sumsTargets = @($fullZip, $coreZip)
+if ($setupExe) { $sumsTargets += $setupExe }
+$sumsTargets += $licenseFile
+
 $sumsPath = Join-Path $dist "SHA256SUMS.txt"
-@($fullZip, $coreZip, $licenseFile) | ForEach-Object {
+$sumsTargets | ForEach-Object {
     "{0}  {1}" -f (Get-FileHash -LiteralPath $_ -Algorithm SHA256).Hash.ToLower(), (Split-Path $_ -Leaf)
 } | Set-Content -Encoding ascii -LiteralPath $sumsPath
 
 Write-Host "Created $fullZip"
 Write-Host "Created $coreZip"
+if ($setupExe) { Write-Host "Created $setupExe" }
 Get-Content -LiteralPath $sumsPath | ForEach-Object { Write-Host $_ }

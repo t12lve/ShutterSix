@@ -81,7 +81,17 @@ Settings live in `%LOCALAPPDATA%\ShutterSix\ShutterSix.ini` with live hot-reload
 
 ## Installation
 
-Use `install_shuttersix.ps1` (PowerShell 5.1+, offline, zero telemetry) from either a release archive or the repository root:
+### Classic Windows Installer (Recommended)
+
+Run `ShutterSix-Setup-v0.1.0.exe` (built with Inno Setup 6, zero telemetry, no admin rights required). The wizard:
+- Auto-detects common GTA VI folders (with a Browse button for custom paths).
+- Lets you choose **Auto-detect**, **VODKA (`mods\`)**, or **VISE (`plugins\`)**.
+- Provides component checkboxes: **Core** (required), **ReShade 6.8+ Pipe & Optics Shader** (on by default), **Starter LUTs (5)** (on by default), and **ShutterSixPLUS — 40 Curated GTA VI LUTs (Free Forever)** (on by default).
+- Registers a clean Windows uninstaller (`unins000.exe`) under **Settings -> Apps**.
+
+### PowerShell Installer (Optional)
+
+You can also use `install_shuttersix.ps1` (PowerShell 5.1+, offline, zero telemetry) from either a release archive or the repository root:
 
 ```powershell
 # Interactive (prompts for game folder; ShutterSixPLUS defaults to [Y/n])
