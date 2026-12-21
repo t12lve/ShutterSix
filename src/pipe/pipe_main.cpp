@@ -10,11 +10,15 @@
 #include "pipe_state.h"
 #include "pipe_viewport.h"
 
+#include "../config.h"
+#include "../optics/dlss_nr_presets.h"
+#include "../ui/drawer_state.h"
 #include "../ui/rangefinder_ui.h"
 #include "../vicesuite.h"
 
 #include <Windows.h>
 
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
@@ -29,6 +33,7 @@ s6::ui::RangefinderViewModel g_uiVm{};
 std::vector<s6::pipe::lut_upload::DiscoveredLut> g_cachedLuts;
 bool g_lutsScanned = false;
 bool g_loggedFirstBeginEffects = false;
+bool g_loggedDepthFound = false;
 bool g_announcedPipeReady = false;
 bool g_hasPrevToastSnap = false;
 s6::ipc::ShutterSixIpcBlock g_prevToastSnap{};
@@ -36,6 +41,149 @@ uint32_t g_lastToastSeq = 0u;
 uint32_t g_telemetryToggleSeq = 0u;
 uint32_t g_timeToggleSeq = 0u;
 uint32_t g_hudToggleSeq = 0u;
+
+// Exports of ShutterSix.asi (same process). All null when the ASI is absent or from another build.
+s6::drawer::PullFn g_asiPull = nullptr;
+s6::drawer::EditFn g_asiEdit = nullptr;
+s6::drawer::CommandFn g_asiCommand = nullptr;
+s6::drawer::State g_asiState{};
+bool g_asiStateOk = false;
+
+void PullAsiState() {
+    if (!g_asiPull) {
+        const HMODULE asi = GetModuleHandleW(L"ShutterSix.asi");
+        if (!asi) {
+            return;
+        }
+        g_asiPull = reinterpret_cast<s6::drawer::PullFn>(GetProcAddress(asi, "ShutterSix_DrawerPull"));
+        g_asiEdit = reinterpret_cast<s6::drawer::EditFn>(GetProcAddress(asi, "ShutterSix_DrawerEdit"));
+        g_asiCommand = reinterpret_cast<s6::drawer::CommandFn>(GetProcAddress(asi, "ShutterSix_DrawerCommand"));
+        s6::pipe::dx12_ui::SetMessageSource(
+            reinterpret_cast<s6::drawer::DrainMessagesFn>(GetProcAddress(asi, "ShutterSix_DrainUiMessages")));
+        if (!g_asiPull || !g_asiEdit || !g_asiCommand) {
+            g_asiPull = nullptr;
+            return;
+        }
+    }
+    g_asiState.size = sizeof(s6::drawer::State);
+    const bool ok = g_asiPull(&g_asiState) != 0;
+    if (ok && !g_asiStateOk) {
+        reshade::log::message(reshade::log::level::info, "ShutterSix_Pipe: drawer connected to ShutterSix.asi");
+    }
+    g_asiStateOk = ok;
+    if (ok) {
+        static constexpr const char* kWeather[] = { "game", "sun", "rain", "thunder", "fog", "hail", "snow", "wind" };
+        g_pipe.asiAck = true;
+        g_pipe.maskAck = g_asiState.maskAck;
+        g_pipe.weather = kWeather[std::clamp(g_asiState.weatherIndex + 1, 0, 7)];
+        g_pipe.wetness = g_asiState.wetness;
+        g_pipe.puddles = g_asiState.puddles;
+    }
+}
+
+void SendCommand(s6::drawer::Cmd cmd, int32_t i = 0, int32_t j = 0) {
+    if (g_asiCommand) {
+        s6::drawer::Request r{};
+        r.cmd = cmd;
+        r.i = i;
+        r.j = j;
+        g_asiCommand(&r);
+    }
+}
+
+// Every button of the drawer that acts on the game.
+void WireAsiCallbacks(s6::ui::RangefinderCallbacks& cb) {
+    using s6::drawer::Cmd;
+    cb.onToggleFreecam = [] { SendCommand(Cmd::ToggleFreecam); };
+    cb.onResetCamera = [] { SendCommand(Cmd::ResetCamera); };
+    cb.onTeleportPlayer = [] { SendCommand(Cmd::TeleportPlayer); };
+    cb.onSaveSlot = [](int i) { SendCommand(Cmd::SaveSlot, i); };
+    cb.onRecallSlot = [](int i) { SendCommand(Cmd::RecallSlot, i); };
+    cb.onOpenCaptureFolder = [] { SendCommand(Cmd::OpenFolder); };
+    cb.onApplyHotsample = [](uint32_t w, uint32_t h) {
+        SendCommand(Cmd::Hotsample, static_cast<int32_t>(w), static_cast<int32_t>(h));
+    };
+    cb.onRestoreNativeRes = [] { SendCommand(Cmd::RestoreNative); };
+    cb.onFrameSkip = [](int n) { SendCommand(Cmd::FrameSkip, n); };
+    cb.onReleaseWorld = [] { SendCommand(Cmd::ReleaseWorld); };
+    cb.onPathCreate = [](const std::string& name) {
+        s6::drawer::Request r{};
+        r.cmd = Cmd::PathCreate;
+        s6::ipc::SetFixedString(r.text, sizeof(r.text), name.c_str());
+        if (g_asiCommand) g_asiCommand(&r);
+    };
+    cb.onPathDelete = [](int i) { SendCommand(Cmd::PathDelete, i); };
+    cb.onPathAppendNode = [] { SendCommand(Cmd::PathAppend); };
+    cb.onPathInsertNode = [] { SendCommand(Cmd::PathInsert); };
+    cb.onPathReplaceNode = [] { SendCommand(Cmd::PathReplace); };
+    cb.onPathDeleteNode = [] { SendCommand(Cmd::PathDeleteNode); };
+    cb.onPathTogglePlay = [] { SendCommand(Cmd::PathTogglePlay); };
+    cb.onPathScrub = [](float t) {
+        s6::drawer::Request r{};
+        r.cmd = Cmd::PathScrub;
+        r.f[0] = t;
+        if (g_asiCommand) g_asiCommand(&r);
+    };
+    cb.onPathSaveJson = [] { SendCommand(Cmd::PathSave); };
+    cb.onPathLoadJson = [] { SendCommand(Cmd::PathLoad); };
+    cb.onLightAdd = [](int type) { SendCommand(Cmd::LightAdd, type); };
+    cb.onLightDelete = [](int i) { SendCommand(Cmd::LightDelete, i); };
+    cb.onLightSaveRig = [] { SendCommand(Cmd::LightSave); };
+    cb.onLightLoadRig = [] { SendCommand(Cmd::LightLoad); };
+    cb.onActorNudge = [](float dx, float dy, float dz, float dHeadingDeg) {
+        s6::drawer::Request r{};
+        r.cmd = Cmd::ActorNudge;
+        r.f[0] = dx;
+        r.f[1] = dy;
+        r.f[2] = dz;
+        r.f[3] = dHeadingDeg;
+        if (g_asiCommand) g_asiCommand(&r);
+    };
+}
+
+s6::optics::NrFilterSettings ExtractNrFilter(const s6::ipc::ShutterSixIpcBlock& snap) noexcept {
+    s6::optics::NrFilterSettings s{};
+    s.preset = snap.nrFilterPreset;
+    s.passes = snap.nrPasses;
+    s.style = snap.nrStyle;
+    s.intensity = snap.nrIntensity;
+    s.localStructure = snap.nrLocalStructure;
+    s.localTone = snap.nrLocalTone;
+    s.skinStructure = snap.nrSkinStructure;
+    s6::optics::UnpackNrFilterFlags(snap.nrFilterFlags, s);
+    return s6::optics::SanitizeNrFilterSettings(s);
+}
+
+void WriteNrFilterToIpc(const s6::optics::NrFilterSettings& raw, s6::ipc::ShutterSixIpcBlock& snap) noexcept {
+    const auto s = s6::optics::SanitizeNrFilterSettings(raw);
+    snap.nrFilterPreset = s.preset;
+    snap.nrPasses = s.passes;
+    snap.nrStyle = s.style;
+    snap.nrIntensity = s.intensity;
+    snap.nrLocalStructure = s.localStructure;
+    snap.nrLocalTone = s.localTone;
+    snap.nrSkinStructure = s.skinStructure;
+    snap.nrFilterFlags = s6::optics::PackNrFilterFlags(s);
+}
+
+// The shared block starts at zero, so the drawer would show every output unticked and DLSS 5 off.
+void ApplyFirstRunDefaults(s6::ipc::ShutterSixIpcBlock& snap) {
+    static bool done = false;
+    if (done) {
+        return;
+    }
+    done = true;
+    if (snap.captureFlags == 0u) {
+        snap.captureFlags = s6::ipc::CaptureFlags::kExr | s6::ipc::CaptureFlags::kPng |
+                            s6::ipc::CaptureFlags::kDepth | s6::ipc::CaptureFlags::kMetadataJson;
+    }
+    snap.nrMode = static_cast<int32_t>(s6::ipc::NrMode::Live);
+    if (snap.nrWarmupFrames == 0u) {
+        snap.nrWarmupFrames = 8u;
+    }
+    const auto savedFilter = vc::LoadDlssNrFilter(vicesuite::DataDir(L"ShutterSix"));
+    WriteNrFilterToIpc(savedFilter, snap);
+}
 
 std::filesystem::path GetHostProcessDir() {
     wchar_t pathBuf[MAX_PATH]{};
@@ -72,6 +220,8 @@ void RefreshPipeFlags(s6::ipc::ShutterSixIpcBlock& snap) {
     snap.timeToggleSeq = g_timeToggleSeq;
     snap.hudToggleSeq = g_hudToggleSeq;
     snap.nrDetected = g_pipe.nr.detected ? 1u : 0u;
+    snap.nrActivePasses = g_pipe.nr.activePasses;
+    snap.nrHookState = g_pipe.nr.hookState;
     if (g_pipe.activeRuntime) {
         snap.gameHwnd = static_cast<uint64_t>(
             reinterpret_cast<uintptr_t>(g_pipe.activeRuntime->get_hwnd()));
@@ -131,6 +281,30 @@ void UpdateIpcAutoToasts(const s6::ipc::ShutterSixIpcBlock& cur) {
     g_prevToastSnap = cur;
 }
 
+// Effects compile after init_effect_runtime, and every reload invalidates the handles.
+void OnReloadedEffects(reshade::api::effect_runtime* runtime) {
+    if (runtime != g_pipe.activeRuntime) {
+        return;
+    }
+    s6::pipe::lut_upload::CacheOpticsUniforms(runtime, g_pipe.uniforms);
+    g_pipe.shaderActive = g_pipe.uniforms.valid;
+    if (g_pipe.uniforms.opticsTechnique.handle != 0u) {
+        runtime->set_technique_state(g_pipe.uniforms.opticsTechnique, true);
+    }
+    s6::pipe::dlss_nr::Refresh(
+        runtime, g_pipe.nr, true, g_pipe.gameDir, ExtractNrFilter(g_pipe.lastSnapshot).allowStandalone);
+    // The new LUT texture is empty: forget the uploaded name so the next frame uploads it again.
+    g_pipe.lastLutName.clear();
+    g_pipe.lutLoaded = false;
+    g_loggedDepthFound = false;
+    char msg[128]{};
+    std::snprintf(msg, sizeof(msg), "ShutterSix_Pipe: effects reloaded | Optics=%d | LutTex=%d | DepthTex=%d",
+                  g_pipe.shaderActive ? 1 : 0,
+                  g_pipe.uniforms.lutTex.handle != 0u ? 1 : 0,
+                  g_pipe.uniforms.depthTex.handle != 0u ? 1 : 0);
+    reshade::log::message(reshade::log::level::info, msg);
+}
+
 void OnInitEffectRuntime(reshade::api::effect_runtime* runtime) {
     g_pipe.activeRuntime = runtime;
     g_pipe.gameDir = GetHostProcessDir();
@@ -138,10 +312,12 @@ void OnInitEffectRuntime(reshade::api::effect_runtime* runtime) {
 
     s6::pipe::lut_upload::CacheOpticsUniforms(runtime, g_pipe.uniforms);
     g_pipe.shaderActive = g_pipe.uniforms.valid;
-    g_pipe.nr = s6::pipe::dlss_nr::DetectRuntime(runtime);
-    g_pipe.depthAvailable = s6::pipe::capture::IsDepthAvailable(runtime);
+    s6::pipe::dlss_nr::Refresh(
+        runtime, g_pipe.nr, true, g_pipe.gameDir, ExtractNrFilter(g_pipe.lastSnapshot).allowStandalone);
+    g_pipe.depthAvailable = false; // read every frame once the effect is compiled
     g_lutsScanned = false;
     g_loggedFirstBeginEffects = false;
+    g_loggedDepthFound = false;
 
     if (ipcOk) {
         s6::ipc::ShutterSixIpcBlock snap{};
@@ -150,6 +326,7 @@ void OnInitEffectRuntime(reshade::api::effect_runtime* runtime) {
             g_pipe.hasSnapshot = true;
             g_lastToastSeq = snap.toastSeq;
         }
+        ApplyFirstRunDefaults(g_pipe.lastSnapshot);
         RefreshPipeFlags(g_pipe.lastSnapshot);
         g_pipe.ipc.Write(g_pipe.lastSnapshot);
     }
@@ -172,21 +349,25 @@ void OnInitEffectRuntime(reshade::api::effect_runtime* runtime) {
 
 void OnDestroyEffectRuntime(reshade::api::effect_runtime* runtime) {
     if (g_pipe.activeRuntime == runtime) {
+        s6::pipe::dlss_nr::Shutdown();
         s6::pipe::dx12_ui::OnSwapchainReset();
         g_pipe.activeRuntime = nullptr;
         g_pipe.uniforms = {};
         g_pipe.shaderActive = false;
+        g_loggedDepthFound = false;
         reshade::log::message(reshade::log::level::info, "ShutterSix_Pipe: destroy_effect_runtime");
     }
 }
 
 void OnInitSwapchain(reshade::api::swapchain* /*swapchain*/, bool resize) {
     if (resize) {
+        s6::pipe::dlss_nr::OnSwapchainReset();
         s6::pipe::dx12_ui::OnSwapchainReset();
     }
 }
 
 void OnDestroySwapchain(reshade::api::swapchain* /*swapchain*/, bool /*resize*/) {
+    s6::pipe::dlss_nr::OnSwapchainReset();
     s6::pipe::dx12_ui::OnSwapchainReset();
 }
 
@@ -219,22 +400,57 @@ void OnReshadeBeginEffects(reshade::api::effect_runtime* runtime,
         g_pipe.lastLutReloadSeq = snap.lutReloadSeq;
         g_pipe.lastLutName = requestedLut;
         if (!requestedLut.empty()) {
+            std::string error;
             g_pipe.lutLoaded = s6::pipe::lut_upload::LoadAndUploadLut(
-                runtime, g_pipe.uniforms, g_pipe.gameDir, requestedLut, g_pipe.activeLutSize);
+                runtime, g_pipe.uniforms, g_pipe.gameDir, requestedLut, g_pipe.activeLutSize, &error);
             if (g_pipe.lutLoaded) {
                 s6::ui::PushToast("LUT", requestedLut.c_str(), s6::ui::ToastTone::Active, "ipc_lut");
+            } else {
+                s6::ui::PushToast("LUT", "FAILED", s6::ui::ToastTone::Neutral, "ipc_lut");
+                reshade::log::message(reshade::log::level::error, ("ShutterSix_Pipe: LUT: " + error).c_str());
             }
         } else {
             g_pipe.lutLoaded = false;
         }
     }
 
+    const bool depthNow = s6::pipe::capture::IsDepthAvailable(runtime, g_pipe.uniforms);
+    if (depthNow != g_pipe.depthAvailable) {
+        g_pipe.depthAvailable = depthNow;
+    }
+    if (depthNow && !g_loggedDepthFound) {
+        g_loggedDepthFound = true;
+        reshade::log::message(reshade::log::level::info, "ShutterSix_Pipe: depth buffer found");
+    }
+
     const bool bypassForCapture = (g_pipe.capturePhase == s6::pipe::CapturePhase::CaptureFrameB);
     s6::pipe::lut_upload::PushOpticsUniforms(
         runtime, g_pipe.uniforms, snap, g_pipe.activeLutSize, g_pipe.lutLoaded, bypassForCapture);
 
+    const auto nrFilter = ExtractNrFilter(snap);
     if (g_pipe.capturePhase == s6::pipe::CapturePhase::Idle) {
-        s6::pipe::dlss_nr::ApplyMode(runtime, g_pipe.nr, snap.nrMode, false, snap.nrIntensity);
+        if (!g_pipe.standaloneModeAdjusted) {
+            if (g_pipe.nr.evaluating || g_pipe.nr.techniqueDetected) {
+                g_pipe.standaloneModeAdjusted = true;
+            } else if (g_pipe.nr.standaloneReady && nrFilter.allowStandalone &&
+                       snap.nrMode == static_cast<int32_t>(s6::ipc::NrMode::Live)) {
+                // Default to Capture Only when starting in Standalone NR (VODKA NR off) so live framing stays fast.
+                snap.nrMode = static_cast<int32_t>(s6::ipc::NrMode::CaptureOnly);
+                g_pipe.lastSnapshot.nrMode = snap.nrMode;
+                g_pipe.ipc.Write(g_pipe.lastSnapshot);
+                g_pipe.standaloneModeAdjusted = true;
+            }
+        }
+        s6::pipe::dlss_nr::ApplySettings(runtime, g_pipe.nr, snap.nrMode, false, false, nrFilter);
+    }
+
+    const bool capActive = (g_pipe.capturePhase != s6::pipe::CapturePhase::Idle);
+    const int32_t stMode = capActive
+        ? static_cast<int32_t>(g_pipe.nr.enabledNow ? s6::ipc::NrMode::Live : s6::ipc::NrMode::Off)
+        : snap.nrMode;
+    const bool stForceCap = capActive && g_pipe.nr.enabledNow;
+    if (!bypassForCapture) {
+        s6::pipe::dlss_nr::ExecuteStandalone(runtime, g_pipe.nr, g_pipe.uniforms, stMode, stForceCap, capActive, nrFilter);
     }
 }
 
@@ -270,6 +486,13 @@ void DrawOverlayCallback(uint32_t vpW, uint32_t vpH, void* /*userData*/) {
     g_uiVm.viewportH = vpH;
     g_uiVm.uiScale = s6::pipe::UiScaleForHeight(vpH);
     g_uiVm.nrDetected = g_pipe.nr.detected;
+    g_uiVm.nrModuleLoaded = g_pipe.nr.moduleDetected;
+    g_uiVm.nrStandaloneMode = g_pipe.nr.standaloneReady && !g_pipe.nr.evaluating && !g_pipe.nr.techniqueDetected;
+    g_uiVm.nrActivePasses = static_cast<int>(g_pipe.nr.activePasses);
+    g_uiVm.nrHookState = g_pipe.nr.hookState;
+    if (g_asiStateOk) {
+        s6::drawer::ToViewModel(g_asiState, g_uiVm);
+    }
     g_uiVm.lutLoaded = g_pipe.lutLoaded;
     g_uiVm.captureBusy = (g_pipe.capturePhase != s6::pipe::CapturePhase::Idle);
 
@@ -278,15 +501,33 @@ void DrawOverlayCallback(uint32_t vpW, uint32_t vpH, void* /*userData*/) {
         return;
     }
 
-    // Toasts ALWAYS render (even when Telemetry Strip H and Right Drawer Tab are closed).
+    // Toasts ALWAYS render (even when the telemetry strip and the drawer are closed).
     s6::ui::RenderToasts(g_uiVm.drawerOpen, g_uiVm.captureBusy, g_uiVm.uiScale, g_uiVm.viewportW, nullptr);
 
     bool dirty = false;
     s6::ui::RangefinderCallbacks cb{};
+    WireAsiCallbacks(cb);
     cb.onReloadLuts = [&]() {
         RefreshLutCatalog();
         ++snap.lutReloadSeq;
         s6::ui::PushToast("LUTS", "RELOADED", s6::ui::ToastTone::Success, "ipc_lut_reload");
+        dirty = true;
+    };
+    cb.onNrFilterChanged = [&]() {
+        s6::optics::NrFilterSettings f{};
+        f.preset = static_cast<uint8_t>(std::clamp(g_uiVm.nrFilterPreset, 0, static_cast<int>(s6::optics::NrFilterPreset::Count) - 1));
+        f.passes = static_cast<uint8_t>(std::clamp(g_uiVm.nrPasses, 1, s6::optics::kMaxNrPasses));
+        f.style = static_cast<uint8_t>(std::clamp(g_uiVm.nrStyle, 0, static_cast<int>(s6::optics::NrStyle::Count) - 1));
+        f.intensity = g_uiVm.nrIntensity;
+        f.localStructure = g_uiVm.nrLocalStructure;
+        f.localTone = g_uiVm.nrLocalTone;
+        f.skinStructure = g_uiVm.nrSkinStructure;
+        f.useAutoMask = g_uiVm.nrUseAutoMask;
+        f.multipassCaptureOnly = g_uiVm.nrMultipassCaptureOnly;
+        f.overrideTuning = g_uiVm.nrOverrideTuning;
+        f.allowStandalone = g_uiVm.nrAllowStandalone;
+        static const std::filesystem::path kNrDataDir = vicesuite::DataDir(L"ShutterSix");
+        vc::SaveDlssNrFilter(kNrDataDir, f);
         dirty = true;
     };
     cb.onCaptureShutter = [&]() {
@@ -322,6 +563,12 @@ void DrawOverlayCallback(uint32_t vpW, uint32_t vpH, void* /*userData*/) {
         static const std::filesystem::path kDataDir = vicesuite::DataDir(L"ShutterSix");
         g_uiVm.dataDir = kDataDir;
         s6::ui::RenderRangefinderDrawer(g_uiVm, cb, g_uiState);
+        if (g_asiStateOk) {
+            const s6::drawer::State edited = s6::drawer::FromViewModel(g_uiVm);
+            if (s6::drawer::HasEdits(g_asiState, edited)) {
+                g_asiEdit(&g_asiState, &edited);
+            }
+        }
     } else {
         g_uiState.keyListening = -1;
         g_uiState.keyHold = false;
@@ -357,6 +604,10 @@ void OnReshadePresent(reshade::api::effect_runtime* runtime) {
         UpdateIpcAutoToasts(snap);
     }
 
+    PullAsiState();
+    s6::pipe::dlss_nr::Refresh(
+        runtime, g_pipe.nr, false, g_pipe.gameDir, ExtractNrFilter(g_pipe.lastSnapshot).allowStandalone);
+
     // Bump heartbeat & publish swapchain HWND every Present even if effects haven't run yet.
     g_pipe.lastSnapshot.pipeHeartbeat = ++g_pipe.frameCounter;
     RefreshPipeFlags(g_pipe.lastSnapshot);
@@ -384,6 +635,7 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD reason, LPVOID /*reserved*/) {
             reshade::log::message(reshade::log::level::info, "ShutterSix_Pipe: registered addon (API 20, DX12 reshade_present overlay)");
             reshade::register_event<reshade::addon_event::init_effect_runtime>(&OnInitEffectRuntime);
             reshade::register_event<reshade::addon_event::destroy_effect_runtime>(&OnDestroyEffectRuntime);
+            reshade::register_event<reshade::addon_event::reshade_reloaded_effects>(&OnReloadedEffects);
             reshade::register_event<reshade::addon_event::init_swapchain>(&OnInitSwapchain);
             reshade::register_event<reshade::addon_event::destroy_swapchain>(&OnDestroySwapchain);
             reshade::register_event<reshade::addon_event::reshade_begin_effects>(&OnReshadeBeginEffects);
@@ -397,6 +649,7 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD reason, LPVOID /*reserved*/) {
             reshade::unregister_event<reshade::addon_event::reshade_begin_effects>(&OnReshadeBeginEffects);
             reshade::unregister_event<reshade::addon_event::destroy_swapchain>(&OnDestroySwapchain);
             reshade::unregister_event<reshade::addon_event::init_swapchain>(&OnInitSwapchain);
+            reshade::unregister_event<reshade::addon_event::reshade_reloaded_effects>(&OnReloadedEffects);
             reshade::unregister_event<reshade::addon_event::destroy_effect_runtime>(&OnDestroyEffectRuntime);
             reshade::unregister_event<reshade::addon_event::init_effect_runtime>(&OnInitEffectRuntime);
             s6::pipe::dx12_ui::Shutdown();

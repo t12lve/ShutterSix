@@ -111,17 +111,43 @@ float ApplyTonemapCurve(float x, TonemapMode mode) {
     return std::clamp(x, 0.0f, 1.0f);
 }
 
-} // namespace
-
-uint8_t LinearToSrgbU8(float linearVal) {
+float LinearToSrgb(float linearVal) {
     if (!std::isfinite(linearVal) || linearVal <= 0.0f) {
-        return 0;
+        return 0.0f;
     }
     const float c = std::clamp(linearVal, 0.0f, 1.0f);
     const float srgb = (c <= 0.0031308f)
         ? (c * 12.92f)
         : (1.055f * std::pow(c, 1.0f / 2.4f) - 0.055f);
-    return static_cast<uint8_t>(std::lround(std::clamp(srgb, 0.0f, 1.0f) * 255.0f));
+    return std::clamp(srgb, 0.0f, 1.0f);
+}
+
+} // namespace
+
+uint8_t LinearToSrgbU8(float linearVal) {
+    return static_cast<uint8_t>(std::lround(LinearToSrgb(linearVal) * 255.0f));
+}
+
+bool TonemapFloatToSrgbU16Rgb(const float* rgba,
+                              uint32_t width,
+                              uint32_t height,
+                              TonemapMode mode,
+                              std::vector<uint16_t>& outRgb,
+                              float exposure,
+                              std::string* error) {
+    if (rgba == nullptr || width == 0 || height == 0) {
+        SetError(error, "Invalid buffer for 16-bit RGB TIFF quantization.");
+        return false;
+    }
+    const size_t count = static_cast<size_t>(width) * static_cast<size_t>(height);
+    outRgb.resize(count * 3);
+    for (size_t i = 0; i < count; ++i) {
+        for (size_t c = 0; c < 3; ++c) {
+            const float v = LinearToSrgb(ApplyTonemapCurve(rgba[i * 4 + c] * exposure, mode));
+            outRgb[i * 3 + c] = static_cast<uint16_t>(std::lround(v * 65535.0f));
+        }
+    }
+    return true;
 }
 
 bool TonemapFloatToSdrU8(const float* rgba,

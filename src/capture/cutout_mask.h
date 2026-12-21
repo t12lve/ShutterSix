@@ -8,7 +8,8 @@
 namespace shuttersix::capture {
 
 struct DifferentialMaskParams {
-    float epsilon = 0.002f;   // Depth delta threshold for foreground detection
+    float epsilon = 0.002f;   // Smallest depth step that counts as foreground
+    float relative = 0.0f;    // Same, as a share of the background depth (depth is noisier far away)
     int specklePasses = 1;    // 3x3 majority/median filter passes to remove 1px jitter
     int featherRadius = 1;    // Optional separable box feather radius (0 = hard binary)
     bool invert = false;      // Invert final mask polarity
@@ -23,7 +24,8 @@ struct CutoutMaskResult {
 };
 
 // Computes a differential 2-frame cutout mask from depthA (entity visible)
-// and depthB (entity hidden).
+// and depthB (entity hidden). Hiding an entity only reveals something farther, so a pixel is foreground
+// only when depthB is farther than depthA.
 bool ComputeDifferentialMask(const float* depthA,
                              const float* depthB,
                              uint32_t width,

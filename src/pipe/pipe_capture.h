@@ -6,7 +6,7 @@
 namespace s6::pipe::capture {
 
 // Checks whether the ReShade depth semantic binding exists and is non-null.
-bool IsDepthAvailable(reshade::api::effect_runtime* runtime);
+bool IsDepthAvailable(reshade::api::effect_runtime* runtime, const OpticsUniforms& uniforms);
 
 // Steps the capture & 2-frame differential cutout mask state machine once per frame.
 // Writes maskPhase, captureAckSeq, captureErrorCode into ioSnapshot (caller commits via IPC).

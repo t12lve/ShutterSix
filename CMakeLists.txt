@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
 
-project(ShutterSix VERSION 0.3.0 LANGUAGES C CXX)
+project(ShutterSix VERSION 0.4.0 LANGUAGES C CXX)
 
 # One version source: project(VERSION) (+ prerelease suffix) -> build/gen/version.h, used by code, version.rc and packaging.
 set(VICECAM_VERSION_SUFFIX "")
@@ -91,6 +91,7 @@ add_library(ShutterSix SHARED
     src/ipc/ipc_channel.h
     src/ipc/ipc_channel.cpp
     src/optics/focal_math.h
+    src/optics/dlss_nr_presets.h
     src/paths/spline_path.h
     src/paths/spline_path.cpp
     src/lights/light_rig.h
@@ -101,6 +102,7 @@ add_library(ShutterSix SHARED
     src/ui/rangefinder_style.cpp
     src/ui/rangefinder_ui.h
     src/ui/rangefinder_ui.cpp
+    src/ui/drawer_state.h
     src/rage/vise_sdk.h
     src/rage/fault_guard.h
     src/rage/fault_guard.cpp
@@ -177,6 +179,7 @@ add_library(ShutterSix_Pipe SHARED
     src/ipc/ipc_channel.h
     src/ipc/ipc_channel.cpp
     src/optics/focal_math.h
+    src/optics/dlss_nr_presets.h
     src/lut/cube_lut.h
     src/lut/cube_lut.cpp
     src/capture/tiff_writer.h
@@ -193,6 +196,7 @@ add_library(ShutterSix_Pipe SHARED
     src/ui/rangefinder_style.cpp
     src/ui/rangefinder_ui.h
     src/ui/rangefinder_ui.cpp
+    src/ui/drawer_state.h
 )
 
 set_target_properties(ShutterSix_Pipe PROPERTIES
@@ -214,6 +218,7 @@ endif()
 # Owns an isolated ImGuiContext* inside reshade_present (zero conflict with ReShade's internal ImGui).
 target_link_libraries(ShutterSix_Pipe PRIVATE
     s6_miniz
+    minhook
     imgui_dx12
     d3d12.lib
     dxgi.lib

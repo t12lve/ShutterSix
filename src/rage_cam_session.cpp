@@ -26,7 +26,7 @@ constexpr std::array<uint32_t, 7> kWeatherHashes = {
     0x35369828u, // WIND
 };
 
-constexpr int kMaxMaskHiddenTicks = 10; // Safety auto-restore so entities never stay invisible.
+constexpr int kMaxMaskHiddenTicks = 60; // Safety auto-restore so entities never stay invisible.
 
 inline vise::Vec3 ToVise(const float v[3]) noexcept {
     return { v[0], v[1], v[2] };
@@ -291,6 +291,19 @@ vise::NativeHandle TryGetClosestPed(const vise_host_api_v1* host, const float po
         return {};
     }
     return nc.return_handle();
+}
+
+// The game gives one closest ped per point, so probe a grid of points around the player.
+constexpr int kNpcProbes = 25;
+vise::NativeHandle ProbeNpc(const vise_host_api_v1* host, const float center[3], int probe) noexcept {
+    if (probe == 0) {
+        return TryGetClosestPed(host, center, 35.0f);
+    }
+    constexpr float kRings[] = { 5.0f, 12.0f, 25.0f };
+    const float ring = kRings[(probe - 1) / 8];
+    const float angle = static_cast<float>((probe - 1) % 8) * 0.785398f;
+    const float pos[3] = { center[0] + ring * std::cos(angle), center[1] + ring * std::sin(angle), center[2] };
+    return TryGetClosestPed(host, pos, ring * 0.6f);
 }
 
 } // namespace
@@ -1058,7 +1071,8 @@ void RageCamSession::StepActors(const vise_host_api_v1* host, const SessionContr
 
     if (controls.freezeNpcs) {
         appliedFreezeNpcs_ = true;
-        const vise::NativeHandle nearPed = TryGetClosestPed(host, playerPos_, 35.0f);
+        npcProbe_ = (npcProbe_ + 1) % kNpcProbes; // one probe per tick: the whole area takes under half a second
+        const vise::NativeHandle nearPed = ProbeNpc(host, playerPos_, npcProbe_);
         if (nearPed.valid() && (!ped.valid() || !SameHandle(nearPed, ped.handle()))) {
             if (!HandleInList(frozenNpcs_, nearPed) && frozenNpcs_.size() < 64) {
                 frozenNpcs_.push_back(nearPed);
@@ -1141,9 +1155,12 @@ void RageCamSession::StepMaskResponder(const vise_host_api_v1* host, const Sessi
                 }
             } else if (target == MaskTarget::Npcs) {
                 const auto ped = player.ped();
-                const vise::NativeHandle nearPed = TryGetClosestPed(host, playerPos_, 35.0f);
-                if (nearPed.valid() && (!ped.valid() || !SameHandle(nearPed, ped.handle()))) {
-                    hiddenMaskEntities_.push_back(nearPed);
+                for (int probe = 0; probe < kNpcProbes; ++probe) {
+                    const vise::NativeHandle nearPed = ProbeNpc(host, playerPos_, probe);
+                    if (nearPed.valid() && (!ped.valid() || !SameHandle(nearPed, ped.handle())) &&
+                        !HandleInList(hiddenMaskEntities_, nearPed)) {
+                        hiddenMaskEntities_.push_back(nearPed);
+                    }
                 }
                 for (const auto& npc : frozenNpcs_) {
                     if (npc.valid() && !HandleInList(hiddenMaskEntities_, npc)) {

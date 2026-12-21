@@ -18,6 +18,7 @@
 #include "rage/vise_sdk.h"
 #include "rage_cam_session.h"
 #include "shuttersix_unit_tests.h"
+#include "ui/drawer_state.h"
 #include "waypoints.h"
 
 #include <bit>
@@ -1027,11 +1028,14 @@ void TestKeybinds() {
     const size_t shutter = KeyRowIndex(rows, "Shutter");
     const size_t up = KeyRowIndex(rows, "Up");
     CHECK(zoomIn < rows.size() && fast < rows.size() && shutter < rows.size() && up < rows.size());
-    // Space is both the default shutter and the default "up": the tab must flag it.
-    CHECK(rows[shutter].conflict && rows[up].conflict && !rows[fast].conflict);
+    for (const s6::keys::Row& row : rows) {
+        CHECK(!row.conflict); // no default shares a key
+    }
     CHECK(rows[KeyRowIndex(rows, "FreeCam on / off (alt)")].prefix == "Ctrl+Shift+");
-    // Ctrl+F4 (strip corner) is also the fixed "save camera slot 4" chord.
-    CHECK(rows[KeyRowIndex(rows, "Strip corner")].conflict);
+    // A key that is already the shutter must be flagged on both rows.
+    CHECK(s6::keys::SetBinding(dir, up, VK_F12));
+    rows = s6::keys::LoadRows(dir);
+    CHECK(rows[shutter].conflict && rows[up].conflict && !rows[fast].conflict);
 
     CHECK(s6::keys::SetBinding(dir, zoomIn, 'W'));
     CHECK(s6::keys::SetBinding(dir, fast, 0xA1u)); // right Shift, written as hex
@@ -1049,7 +1053,221 @@ void TestKeybinds() {
 
     s6::keys::ResetAll(dir);
     cfg = vc::LoadOrCreateConfig(dir);
-    CHECK(cfg.keys.fovIn == 'Z' && cfg.controls.keySpeedFast == VK_LSHIFT && cfg.controls.keyMoveUp == VK_SPACE);
+    CHECK(cfg.keys.fovIn == '3' && cfg.controls.keySpeedFast == VK_LSHIFT && cfg.controls.keyMoveUp == '6');
+}
+
+void TestGameKeyMigration() {
+    const auto writeIni = [](const std::filesystem::path& dir, const wchar_t* section, const wchar_t* key,
+                             const wchar_t* value) {
+        WritePrivateProfileStringW(section, key, value, vc::GetIniPath(dir).wstring().c_str());
+    };
+
+    // v0.3.0 defaults, including AZERTY aliases: migrated only when unchanged.
+    {
+        const std::filesystem::path dir = TempDir(L"vicecam_migration_qwerty_tests");
+        (void)vc::LoadOrCreateConfig(dir);
+        const std::wstring ini = vc::GetIniPath(dir).wstring();
+        WritePrivateProfileStringW(L"meta", L"keys_version", nullptr, ini.c_str());
+        writeIni(dir, L"layout", L"keyboard", L"QWERTY");
+        writeIni(dir, L"hotkeys", L"toggle_hud", L"H");
+        writeIni(dir, L"hotkeys", L"corner", L"F4");
+        writeIni(dir, L"keys", L"up", L"Space");
+        writeIni(dir, L"keys", L"down", L"C");
+        writeIni(dir, L"keys", L"roll_left", L"A");
+        writeIni(dir, L"keys", L"roll_right", L"E");
+        writeIni(dir, L"keys", L"fov_in", L"Z");
+        writeIni(dir, L"keys", L"fov_out", L"X");
+        writeIni(dir, L"keys", L"reset", L"R");
+        writeIni(dir, L"controls", L"key_toggle_menu", L"Tab");
+        writeIni(dir, L"controls", L"key_shutter", L"M"); // chosen by the user
+        writeIni(dir, L"controls", L"key_shutter_alt", L"F11");
+        writeIni(dir, L"controls", L"key_move_up", L"Space");
+        writeIni(dir, L"controls", L"key_move_down", L"C");
+        writeIni(dir, L"controls", L"key_teleport", L"G"); // chosen by the user
+        writeIni(dir, L"hud", L"corner", L"top_right");
+
+        vc::Config c = vc::LoadOrCreateConfig(dir);
+        CHECK(c.keyboardLayout == "QWERTY");
+        CHECK(c.toggleHudVk == VK_PRIOR && c.cornerVk == VK_PRIOR);
+        CHECK(c.keys.up == '6' && c.keys.down == '5' && c.keys.rollLeft == '1' && c.keys.rollRight == '2' &&
+              c.keys.fovIn == '3' && c.keys.fovOut == '4' && c.keys.reset == 'B');
+        CHECK(c.controls.keyToggleMenu == VK_INSERT && c.controls.keyShutter == 'M' &&
+              c.controls.keyShutterAlt == VK_NUMPAD1 && c.controls.keyMoveUp == '6' &&
+              c.controls.keyMoveDown == '5' && c.controls.keyTeleport == 'G');
+        CHECK(c.hudCorner == vc::HudCorner::BottomLeft);
+        CHECK(vc::ReadIniString(ini, L"meta", L"keys_version") == L"2");
+
+        // It runs once: a later choice of Tab (or R) stays.
+        writeIni(dir, L"controls", L"key_toggle_menu", L"Tab");
+        writeIni(dir, L"keys", L"reset", L"R");
+        c = vc::LoadOrCreateConfig(dir);
+        CHECK(c.controls.keyToggleMenu == VK_TAB && c.keys.reset == 'R');
+        std::filesystem::remove_all(dir);
+    }
+
+    // AZERTY old defaults migrate too; layout keys that only happen to match old aliases stay intact.
+    {
+        const std::filesystem::path dir = TempDir(L"vicecam_migration_azerty_tests");
+        (void)vc::LoadOrCreateConfig(dir);
+        const std::wstring ini = vc::GetIniPath(dir).wstring();
+        WritePrivateProfileStringW(L"meta", L"keys_version", nullptr, ini.c_str());
+        writeIni(dir, L"layout", L"keyboard", L"AZERTY");
+        writeIni(dir, L"keys", L"forward", L"Z");
+        writeIni(dir, L"keys", L"left", L"Q");
+        writeIni(dir, L"keys", L"roll_left", L"Q");
+        writeIni(dir, L"keys", L"roll_right", L"E");
+        writeIni(dir, L"keys", L"fov_in", L"Z");
+        writeIni(dir, L"keys", L"fov_out", L"X");
+        writeIni(dir, L"controls", L"key_move_forward", L"Z");
+        writeIni(dir, L"controls", L"key_move_left", L"Q");
+        writeIni(dir, L"controls", L"key_shutter", L"Space");
+        writeIni(dir, L"controls", L"key_shutter_alt", L"F11");
+        writeIni(dir, L"hud", L"corner", L"top_right");
+
+        const vc::Config c = vc::LoadOrCreateConfig(dir);
+        CHECK(c.keyboardLayout == "AZERTY");
+        CHECK(c.keys.forward == 'Z' && c.keys.left == 'Q' && c.keys.rollLeft == '1' &&
+              c.keys.rollRight == '2' && c.keys.fovIn == '3' && c.keys.fovOut == '4');
+        CHECK(c.controls.keyMoveForward == 'Z' && c.controls.keyMoveLeft == 'Q' &&
+              c.controls.keyShutter == VK_F12 && c.controls.keyShutterAlt == VK_NUMPAD1);
+        CHECK(c.hudCorner == vc::HudCorner::BottomLeft);
+        CHECK(vc::ReadIniString(ini, L"meta", L"keys_version") == L"2");
+        std::filesystem::remove_all(dir);
+    }
+}
+
+void TestDrawerState() {
+    s6::drawer::State empty{};
+    CHECK(empty.size == sizeof(s6::drawer::State));
+
+    s6::ui::RangefinderViewModel vm{};
+    vm.vFovDeg = 42.5f;
+    vm.rot[2] = -12.0f;
+    vm.speed = 2.25f;
+    vm.damping = 9.5f;
+    vm.nearClip = 0.12f;
+    vm.foliageLodPersist = true;
+    vm.nativeDofDisabled = true;
+    vm.focusLossGuard = true;
+    vm.useHardPause = false;
+    vm.timeScale = 0.35f;
+    vm.timeOfDayHours = 7.25f;
+    vm.weatherIndex = 3;
+    vm.wetness = 0.4f;
+    vm.puddles = 0.6f;
+    vm.playerVisible = false;
+    vm.playerInvincible = true;
+    vm.freezeNpcs = true;
+    vm.activePathIndex = 1;
+    vm.pathLoop = true;
+    vm.pathPlayerRelative = true;
+    vm.shakeAmplitude = 0.3f;
+    vm.shakeFrequency = 2.5f;
+    vm.selectedLightIndex = 2;
+    vm.lightEnabled = true;
+    vm.lightType = 1;
+    vm.lightAttachMode = 2;
+    vm.lightUseKelvin = false;
+    vm.lightKelvin = 4300.0f;
+    vm.lightRgb[0] = 0.1f;
+    vm.lightRgb[1] = 0.2f;
+    vm.lightRgb[2] = 0.3f;
+    vm.lightIntensity = 1.75f;
+    vm.lightRange = 18.0f;
+    vm.lightInnerConeDeg = 20.0f;
+    vm.lightOuterConeDeg = 40.0f;
+    vm.lightCastShadows = true;
+    vm.hudCorner = 3;
+    vm.pathPlaying = true;
+    vm.nodeCount = 4;
+    vm.pathTotalDuration = 12.5f;
+    for (int i = 0; i < 5; ++i) {
+        vm.slots[i].valid = (i == 1 || i == 4);
+        vm.slots[i].vFovDeg = 35.0f + static_cast<float>(i);
+    }
+    vm.pathNames = { "Path A", "Path B" };
+    vm.lightNames = { "Key Light" };
+
+    const s6::drawer::State s = s6::drawer::FromViewModel(vm);
+    CHECK(s.size == sizeof(s6::drawer::State));
+    CHECK(Near(s.vFovDeg, 42.5f) && Near(s.rollDeg, -12.0f) && Near(s.speed, 2.25f) &&
+          Near(s.damping, 9.5f) && Near(s.nearClip, 0.12f));
+    CHECK(s.foliageLodPersist == 1 && s.nativeDofDisabled == 1 && s.focusLossGuard == 1 &&
+          s.useHardPause == 0 && s.playerVisible == 0 && s.lightCastShadows == 1);
+    CHECK(Near(s.timeScale, 0.35f) && Near(s.timeOfDayHours, 7.25f) && s.weatherIndex == 3 &&
+          Near(s.wetness, 0.4f) && Near(s.puddles, 0.6f));
+    CHECK(s.pathPlaying == 1 && s.nodeCount == 4 && Near(s.pathTotalDuration, 12.5f));
+    CHECK(s.pathCount == 2 && std::string(s.pathNames[0]) == "Path A" &&
+          std::string(s.pathNames[1]) == "Path B");
+    CHECK(s.slotValid[1] == 1 && s.slotValid[0] == 0 && Near(s.slotFovDeg[4], 39.0f));
+    CHECK(s.lightCount == 1 && std::string(s.lightNames[0]) == "Key Light" &&
+          Near(s.lightG, 0.2f) && Near(s.lightOuterConeDeg, 40.0f));
+
+    s6::ui::RangefinderViewModel out{};
+    s6::drawer::ToViewModel(s, out);
+    CHECK(Near(out.vFovDeg, vm.vFovDeg) && Near(out.rot[2], vm.rot[2]) && Near(out.speed, vm.speed) &&
+          Near(out.damping, vm.damping) && Near(out.nearClip, vm.nearClip));
+    CHECK(Near(out.focalMm, s6::optics::VFovDegToFocalMm(vm.vFovDeg)));
+    CHECK(out.foliageLodPersist && out.nativeDofDisabled && out.focusLossGuard && !out.useHardPause);
+    CHECK(!out.playerVisible && out.playerInvincible && out.freezeNpcs && out.pathLoop &&
+          out.pathPlayerRelative);
+    CHECK(Near(out.timeScale, vm.timeScale) && Near(out.timeOfDayHours, vm.timeOfDayHours) &&
+          out.weatherIndex == vm.weatherIndex && Near(out.wetness, vm.wetness) &&
+          Near(out.puddles, vm.puddles));
+    CHECK(out.activePathIndex == vm.activePathIndex && Near(out.shakeAmplitude, vm.shakeAmplitude) &&
+          Near(out.shakeFrequency, vm.shakeFrequency));
+    CHECK(out.selectedLightIndex == vm.selectedLightIndex && out.lightEnabled == vm.lightEnabled &&
+          out.lightType == vm.lightType && out.lightAttachMode == vm.lightAttachMode &&
+          out.lightUseKelvin == vm.lightUseKelvin && Near(out.lightKelvin, vm.lightKelvin));
+    CHECK(Near(out.lightRgb[0], vm.lightRgb[0]) && Near(out.lightRgb[1], vm.lightRgb[1]) &&
+          Near(out.lightRgb[2], vm.lightRgb[2]) && Near(out.lightIntensity, vm.lightIntensity) &&
+          Near(out.lightRange, vm.lightRange) && Near(out.lightInnerConeDeg, vm.lightInnerConeDeg) &&
+          Near(out.lightOuterConeDeg, vm.lightOuterConeDeg) &&
+          out.lightCastShadows == vm.lightCastShadows);
+    CHECK(out.hudCorner == vm.hudCorner && out.pathPlaying && out.nodeCount == vm.nodeCount &&
+          Near(out.pathTotalDuration, vm.pathTotalDuration));
+    CHECK(out.pathNames == vm.pathNames && out.lightNames == vm.lightNames);
+    CHECK(out.slots[1].valid && !out.slots[0].valid && out.slots[4].valid &&
+          Near(out.slots[4].vFovDeg, vm.slots[4].vFovDeg) &&
+          Near(out.slots[4].focalMm, s6::optics::VFovDegToFocalMm(vm.slots[4].vFovDeg)));
+
+    const s6::drawer::State roundTrip = s6::drawer::FromViewModel(out);
+    CHECK(!s6::drawer::HasEdits(s, roundTrip));
+    CHECK(roundTrip.hudCorner == s.hudCorner && roundTrip.pathPlaying == s.pathPlaying &&
+          roundTrip.nodeCount == s.nodeCount && roundTrip.pathCount == s.pathCount &&
+          std::string(roundTrip.pathNames[1]) == "Path B" && std::string(roundTrip.lightNames[0]) == "Key Light");
+
+    // Read-only fields and names do not count as user edits.
+    s6::drawer::State readOnly = s;
+    readOnly.hudCorner = 0;
+    readOnly.pathPlaying = 0;
+    readOnly.nodeCount = 99;
+    readOnly.pathTotalDuration = 99.0f;
+    readOnly.slotValid[0] = 1;
+    readOnly.maskAck = 42u;
+    readOnly.pathCount = 1;
+    readOnly.lightCount = 0;
+    readOnly.pathNames[0][0] = 'X';
+    CHECK(!s6::drawer::HasEdits(s, readOnly));
+
+    s6::drawer::State edited = s;
+    edited.speed += 0.5f;
+    CHECK(s6::drawer::HasEdits(s, edited));
+    edited = s;
+    edited.lightG += 0.1f;
+    CHECK(s6::drawer::HasEdits(s, edited));
+    edited = s;
+    edited.rollDeg = 5.0f;
+    CHECK(s6::drawer::HasEdits(s, edited));
+    edited = s;
+    edited.padLookRate = 210.0f;
+    CHECK(s6::drawer::HasEdits(s, edited));
+    edited = s;
+    edited.responseExpo = 0.25f;
+    CHECK(s6::drawer::HasEdits(s, edited));
+    edited = s;
+    edited.mouseSens = 0.14f;
+    CHECK(s6::drawer::HasEdits(s, edited));
 }
 
 void TestWaypointsPersistence() {
@@ -1091,15 +1309,19 @@ void TestConfig() {
     const vc::Config c = vc::LoadOrCreateConfig(dir);
     const vc::Config d{};
     CHECK(std::filesystem::exists(vc::GetIniPath(dir)));
-    CHECK(c.toggleHudVk == 'H' && c.cornerVk == VK_F4 && !c.requireCtrl && !c.requireShift && !c.requireAlt);
+    CHECK(c.toggleHudVk == VK_PRIOR && c.cornerVk == VK_PRIOR && !c.requireCtrl && !c.requireShift && !c.requireAlt);
     CHECK(vc::Input::HotkeyMods(c) == 0u);
-    CHECK(c.keys.down == 'C' && c.keys.slow == VK_CONTROL && c.keys.up == VK_SPACE && c.keys.reset == 'R' &&
-          c.keys.teleport == 'T' && c.keys.fovIn == 'Z' && c.keys.fovOut == 'X' && c.keys.speedUp == VK_OEM_PLUS);
+    CHECK(c.keys.down == '5' && c.keys.slow == VK_CONTROL && c.keys.up == '6' && c.keys.reset == 'B' &&
+          c.keys.teleport == 'T' && c.keys.fovIn == '3' && c.keys.fovOut == '4' && c.keys.speedUp == VK_OEM_PLUS);
+    CHECK(c.keys.rollLeft == '1' && c.keys.rollRight == '2' && vc::kSlotKeys[4] == VK_NUMPAD5);
     CHECK(Near(c.mouseSens, d.mouseSens) && c.dzLeft == d.dzLeft && c.dzRight == d.dzRight);
     CHECK(Near(c.baseSpeed, 18.0f) && Near(c.speedDefault, 1.0f) && Near(c.fovDefault, 50.0f) &&
           Near(c.fovMax, 145.0f) && Near(c.moveDamping, 8.0f));
+    vc::SaveControlTuning(dir, 225.0f, 0.35f, 0.125f);
+    const vc::Config tuned = vc::LoadOrCreateConfig(dir);
+    CHECK(Near(tuned.padLookRate, 225.0f) && Near(tuned.responseExpo, 0.35f) && Near(tuned.mouseSens, 0.125f));
     CHECK(c.freezePlayer && c.updateStreamingFocus && c.teleportGroundSnap);
-    CHECK(c.wheelAdjustsFov && c.hudMode == vc::HudMode::Minimal && c.hudCorner == vc::HudCorner::TopRight);
+    CHECK(c.wheelAdjustsFov && c.hudMode == vc::HudMode::Minimal && c.hudCorner == vc::HudCorner::BottomLeft);
     CHECK(Near(c.menuScale, 1.00f));
 
     vc::SaveHudMode(dir, vc::HudMode::Hidden);
@@ -1112,10 +1334,11 @@ void TestConfig() {
     CHECK(r.keys.teleport == 'G');
 
     // [controls] default values & user overrides
-    CHECK(c.controls.keyToggleFreecam == VK_END && c.controls.keyToggleMenu == VK_TAB &&
-          c.controls.keyTeleport == 'T' && c.controls.keyTeleportMods == 1 && c.controls.keyMoveUp == 0x20 &&
-          c.controls.keyMoveDown == 0x43 && c.controls.keySpeedFast == VK_LSHIFT &&
-          c.controls.keySpeedSlow == VK_LCONTROL);
+    CHECK(c.controls.keyToggleFreecam == VK_END && c.controls.keyToggleMenu == VK_INSERT &&
+          c.controls.keyTeleport == 'T' && c.controls.keyTeleportMods == 1 && c.controls.keyMoveUp == '6' &&
+          c.controls.keyMoveDown == '5' && c.controls.keySpeedFast == VK_LSHIFT &&
+          c.controls.keySpeedSlow == VK_LCONTROL && c.controls.keyShutter == VK_F12 &&
+          c.controls.keyShutterAlt == VK_NUMPAD1);
     CHECK(c.controls.padChordMod1 == 0x0100 && c.controls.padChordMod2 == 0x0200 &&
           c.controls.padToggleFreecam == 0 && c.controls.padToggleMenu == 0x8000 &&
           c.controls.padTeleport == 0x1000 && c.controls.padMoveUp == vc::kPadTriggerRT &&
@@ -1302,6 +1525,8 @@ int main() {
     TestSessionReleasesWhenGameRefusesScriptedCam();
     TestPipeViewportOnScaledDesktop();
     TestKeybinds();
+    TestGameKeyMigration();
+    TestDrawerState();
     TestWaypointsPersistence();
     TestConfig();
     std::printf("%d/%d checks passed\n", g_checks - g_failures, g_checks);

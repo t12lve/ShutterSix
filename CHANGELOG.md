@@ -4,6 +4,26 @@ All notable changes to **ShutterSix** (GPL-3.0-or-later fork of [PEVsufferer/Vic
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.0] - 2026-12-21
+
+### Added
+- **Conflict-Free Default Key Layout & INI Migration:** New defaults avoid GTA VI and VODKA shortcuts (`Insert` drawer, `F12` / `Numpad 1` capture, `PageUp` telemetry, `6` / `5` up/down, `1` / `2` roll, `3` / `4` FOV, `B` reset, `F1..F4` + `Numpad 5` slots). Existing `ShutterSix.ini` files migrate once to `keys_version=2`.
+- **DLSS 5 Neural Rendering Filter Studio & Standalone Fallback (`src/optics/dlss_nr_presets.h`, `src/pipe/pipe_dlss_nr.cpp`):** Added 6 community-inspired DLSS 5 filter presets (`Standard VODKA`, `Natural Faithful`, `Cinematic Clean`, `Portrait / Keep Faces`, `Photoreal 2-Pass Mix`, `Heavy Editorial 3-Pass`) plus `Custom`, user-selectable **1 / 2 / 3 passes** via D3D12 ping-pong textures + dedicated NGX pass handles (with automatic fail-safe fallback), **Standalone NR (without VODKA)** fallback running directly from ReShade pre-`ShutterSix_Optics` whenever VODKA NR is off (defaulting safely to `Capture Only` with linearized ReShade depth and zero motion vectors, yielding immediately whenever VODKA NR runs), **Multi-Pass on Capture Only**, live tuning persisted to `[dlss5]` in `ShutterSix.ini`, and full JSON sidecar logging (community inspirations credited in `THIRD_PARTY_NOTICES.md`).
+- **Gamepad D-Pad Smooth Zoom & `A` Shutter:** While FreeCam is active (and the drawer is closed), `A` triggers a full ShutterSix capture (`LB + RB + A` still teleports), `D-pad Up` zooms in, and `D-pad Down` zooms out logarithmically across `12–600 mm` (flight speed step moved to `D-pad Right` / `D-pad Left`).
+- **Full ReShade Drawer Wiring (`src/ui/drawer_state.h`):** All drawer controls are now bound to shared state, including mouse wheel adjustment, keyboard text entry, and **Movement & Joystick Speed** controls (`Move / Left Stick`, `Right Stick Look`, `Stick Curve (Expo)`, `Mouse Look`) persisted to `ShutterSix.ini`.
+- **Capture Formats:** EXR, TIFF, PNG, `R32F` depth, cutout mask, and JSON sidecar export.
+- **Installer Safety Warning:** The installer warns when a foreign `dxgi.dll` is present in the game folder.
+
+### Fixed
+- **Rangefinder Drawer / Toast Blur Under Optical DoF & Fisheye (`src/pipe/pipe_dx12_ui.cpp`):** Flushed ReShade's immediate command list (`flush_immediate_command_list()`) right before executing the overlay command list so `ShutterSix_Optics.fx` (Optical DoF, Fisheye, 3D LUTs) always finishes on the GPU queue before ShutterSix's Rangefinder drawer, Telemetry Strip, and toasts draw on top.
+- **DoF / Optics & Calibrated 6-Blade Bokeh:** Fixed `ShutterSix_Optics.fx::S6_ComputeCoC` thin-lens saturation bug (where close subjects stayed at max blur even at `f/22`), refined hexagonal bokeh gather and specular energy preservation (verified visually on real GTA VI depth maps), and added quick aperture stops (`f/1.4`, `f/2.8`, `f/5.6`, `f/8`, `f/16`) to the `Optics` drawer.
+- **DLSS 5 Neural Rendering Preset Loading (`_nvngx.dll` Core Hook):** Moved the NGX D3D12 evaluation hook from `nvngx_dlssnr.dll` (whose caller check rejected non-`_nvngx.dll` return addresses with `0xBAD00002`, causing VODKA to disable Neural Rendering for the session) to `_nvngx.dll!NVSDK_NGX_D3D12_EvaluateFeature`, and initialized first-run `nrIntensity` to `1.0f` so VODKA DLSS 5 NR presets load and run cleanly.
+- **ShutterSixPLUS LUT Catalog Names:** `ScanLutDirectory` now uses unique `.cube` filename stems instead of generic authoring-software `TITLE` headers (`3D LUT Creator Pro` / `ColorFinale Export`), restoring all 40 ShutterSixPLUS LUTs in the Color tab with unique ImGui IDs.
+- **Depth Log Noise:** Depth logging is quiet and no longer spams the log.
+
+### Tests
+- All **604 tests pass** (`314` core + `290` ShutterSix unit tests).
+
 ## [0.3.0] - 2026-12-21
 
 ### Fixed

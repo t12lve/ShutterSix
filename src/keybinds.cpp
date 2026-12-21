@@ -133,9 +133,11 @@ std::vector<Row> LoadRows(const std::filesystem::path& dataDir) {
         rows.push_back(std::move(r));
     }
     for (size_t i = 0; i < rows.size(); ++i) {
-        // F1-F5 recall a camera slot and Ctrl+F1-F5 save it: those chords are fixed, so a row on them collides.
-        if (rows[i].vk >= VK_F1 && rows[i].vk <= VK_F5 && (mods[i] == 0u || mods[i] == vicesuite::kModCtrl)) {
-            rows[i].conflict = true;
+        // A slot key recalls a camera slot and Ctrl + it saves: those chords are fixed, so a row on them collides.
+        for (const uint32_t slotVk : vc::kSlotKeys) {
+            if (rows[i].vk == slotVk && (mods[i] == 0u || mods[i] == vicesuite::kModCtrl)) {
+                rows[i].conflict = true;
+            }
         }
         for (size_t j = 0; j < rows.size(); ++j) {
             if (i != j && rows[i].vk != 0u && rows[i].vk == rows[j].vk && mods[i] == mods[j]) {

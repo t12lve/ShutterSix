@@ -262,3 +262,22 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+---
+
+## 9. DLSS 5 Neural Rendering Community References & Preset Inspirations
+
+ShutterSix's clean-room DLSS 5 Neural Rendering Filter Studio (`src/optics/dlss_nr_presets.h`,
+`src/pipe/pipe_dlss_nr.cpp`) implements its own `_nvngx.dll` parameter and multi-pass D3D12
+ping-pong orchestration, inspired by parameter research and virtual-photography presets
+pioneered by the following community projects (no code copied; credited with gratitude):
+
+- **`ghostinthecamera/GITC-Uplift`** — Multi-pass DLSS 5 virtual photography workflow and
+  *Keep Faces* portrait tuning inspiration.
+- **`wilsjo2/OptiScaler-DLSSNR-PreSR-Multipass`** & **`Dagherbou/OptiScaler_DLSSNR`** —
+  1–3 pass NGX chaining concepts, `DLSSNR.Style` (`Standard` / `Natural` / `Cinematic`),
+  and *Cinematic Clean* / *Photoreal 2-Pass* tuning ratios.
+- **`janblade/OptiScaler-F5-DLSSNR-Multipass`** — 3-pass editorial refinement concepts.
+- **`zmodelerlover/OpenNR-ReShade`** — *Natural Faithful* local structure / local tone
+  balancing for ReShade workflows.
+- **`skuza-oss/vodka`** — Runtime DLSS 5 Neural Rendering host for GTA VI PC.

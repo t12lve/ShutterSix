@@ -70,6 +70,7 @@ s6::paths::PathManager g_paths;
 bool g_pathPlaying = false;
 size_t g_activePathIdx = 0;
 double g_pathTimeSec = 0.0;
+bool g_pathScrubbed = false; // one scrubbed pose waits for the script thread
 
 s6::lights::LightRig g_activeRig{};
 
@@ -146,6 +147,7 @@ void VISE_CALL OnScriptTick(const vise_host_api_v1* host, float dtSeconds) {
         cfg = g_sharedCfg;
         ctrls = g_controls;
         g_controls.pendingFrameSkips = 0;
+        g_pathScrubbed = false;
         in = g_pendingDeltas;
         g_pendingDeltas = {};
         in.move[0] = g_heldMove[0];
@@ -333,7 +335,7 @@ void TickRender(const Config& cfg, float dt, bool focused, bool textInputActive)
                 g_pathPlaying = false;
                 g_controls.pathPlaying = false;
             }
-        } else {
+        } else if (!g_pathScrubbed) {
             g_controls.pathPlaying = false;
         }
 
@@ -347,6 +349,12 @@ void TickRender(const Config& cfg, float dt, bool focused, bool textInputActive)
         cmd.type = CmdType::TeleportPlayerHere;
         cmd.flag = snapGround;
         PushCommand(std::move(cmd));
+    }
+
+    if (in.shutter && snapActive) {
+        TriggerShutter();
+        LogEvent("Gamepad A Shutter triggered");
+        PushIpcToast("SHUTTER", "CAPTURING", 2u);
     }
 
     if (g_autoCycle && !g_waypoints.empty()) {
@@ -428,6 +436,15 @@ void SyncIpc(const Config& cfg, HWND gameHwnd, bool drawerOpen) {
         g_localIpc.nrWarmupFrames = peer.nrWarmupFrames;
         g_localIpc.nrIntensity = peer.nrIntensity;
         g_localIpc.nrDetected = peer.nrDetected;
+        g_localIpc.nrFilterPreset = peer.nrFilterPreset;
+        g_localIpc.nrPasses = peer.nrPasses;
+        g_localIpc.nrStyle = peer.nrStyle;
+        g_localIpc.nrFilterFlags = peer.nrFilterFlags;
+        g_localIpc.nrLocalStructure = peer.nrLocalStructure;
+        g_localIpc.nrLocalTone = peer.nrLocalTone;
+        g_localIpc.nrSkinStructure = peer.nrSkinStructure;
+        g_localIpc.nrActivePasses = peer.nrActivePasses;
+        g_localIpc.nrHookState = peer.nrHookState;
         g_localIpc.captureAckSeq = peer.captureAckSeq;
         g_localIpc.captureErrorCode = peer.captureErrorCode;
         g_localIpc.lutReloadSeq = peer.lutReloadSeq;
@@ -890,6 +907,7 @@ void ScrubPath(size_t pathIndex, double timeSec) {
         g_controls.pathSample = s6::paths::PathManager::Evaluate(
             *p, g_pathTimeSec, true, g_snapshot.playerPos, g_snapshot.playerHeadingRad);
         g_controls.pathPlaying = true;
+        g_pathScrubbed = true;
     }
 }
 

@@ -1,0 +1,84 @@
+================================================================================
+SHUTTERSIX v0.4.0 — PITCHS DE LANCEMENT (FR + EN)
+Discord / Reddit / GTA6-Mods / X / YouTube
+================================================================================
+
+--------------------------------------------------------------------------------
+1. ACCROCHES COURTES (ONE-LINERS)
+--------------------------------------------------------------------------------
+[FR]
+J'ai transformé le Mode Photo de GTA VI en vrai boîtier plein format : EXR 16-bit RAW, 45 LUTs gratuites, filtres DLSS 5 jusqu'à 3 passes, lumières studio et zoom/capture directement à la manette. 100 % open-source, zéro télémétrie.
+
+[EN]
+Turned GTA VI's camera into a full-frame rig: 16-bit RAW EXR captures, 45 free 3D LUTs, 1–3 pass DLSS 5 filters, studio lights, and gamepad zoom + shutter — open-source, offline, zero telemetry.
+
+--------------------------------------------------------------------------------
+2. POST REDDIT / DISCORD (LONG — r/GTAVI, r/VirtualPhotographers, Discord VODKA)
+--------------------------------------------------------------------------------
+
+=== [FR] ===
+
+**ShutterSix v0.4.0 — Une suite photo complète pour GTA VI PC (RAW EXR, LUTs 3D, Filtres DLSS 5 multi-passes & Mode Photo natif)**
+
+Salut tout le monde,
+
+Je voulais shooter GTA VI proprement — sans les limites de FOV, avec de vrais fichiers 16-bit exploitables dans Lightroom/Photoshop, des cartes de profondeur propres et sans me battre avec des menus de trainer néon. J'ai donc forké **ViceCam** (merci à PEVsufferer, letilav0/VISE et CaullenOmdahl) pour bâtir **ShutterSix**, une suite de photo virtuelle pensée comme un vrai boîtier.
+
+**Ce que ça ajoute concrètement :**
+• **Marche directement dans le Mode Photo natif** (`End`) : reprend exactement ton cadrage et garde la pause intacte.
+• **Optique 35 mm plein format (`12–600 mm`)** : zoom fluide à la molette ou au **D-pad Haut/Bas** à la manette, Fisheye optique (3 projections) et DoF 6 lames avec Click-to-Focus.
+• **Un clic (`F12` ou `A` sur la manette) = pack RAW complet** : OpenEXR 16-bit HDR (`FP16`), TIFF 16-bit, PNG sans perte, carte de profondeur 16-bit (`_depth.tif`), masque cutout 2 frames automatique (Joueur / Véhicule / PNJ) et sidecar JSON.
+• **Studio de filtres DLSS 5 Neural Rendering (1 / 2 / 3 passes)** : 6 recettes inspirées de la commu (*Natural Faithful*, *Cinematic Clean*, *Portrait / Keep Faces*, *Photoreal 2-Pass Mix*, *Heavy Editorial 3-Pass*...) + mode `Custom` et option **Multi-Pass uniquement à la capture** pour garder tes FPS au max pendant le cadrage.
+• **45 LUTs `.cube` incluses gratuitement** (5 Starter + pack **ShutterSixPLUS** de 40 LUTs Vice/Leonida, optionnel à l'install et gratuit pour toujours) + rechargement à chaud de tes propres `.cube`.
+• **Boîte à outils complète** : chemins caméra Catmull-Rom (Dolly Cam), Hotsampling (`4:5 IG`, `21:9`, `4K`, `6K`, `8K`), lumières studio illimitées (Kelvin/RGB), Timestop, Frame-Skip et garde Alt-Tab.
+• **Installateur Windows 1-clic** : détecte VODKA (`mods\`) ou VISE (`plugins\`), embarque ReShade 6.9.1 pré-réglé (zéro double hook DX12 avec DLSS/FSR Frame Gen) — et tourne aussi sans ReShade en mode standalone.
+
+100 % solo hors-ligne, open-source (GPL-3.0), zéro télémétrie.
+Vos retours et vos meilleurs clichés sont plus que bienvenus !
+
+Téléchargement & guide : [LIEN GTA6-MODS / GITHUB]
+
+
+=== [EN] ===
+
+**ShutterSix v0.4.0 — A full-frame virtual photography suite for GTA VI PC (16-bit EXR, 45 Free LUTs, Multi-Pass DLSS 5 Filters & Native Photo Mode)**
+
+Hey everyone,
+
+I wanted to shoot GTA VI like an actual camera — real 35mm focal lengths, linear 16-bit files that hold up in Lightroom/Photoshop, clean depth & cutout masks, and zero neon trainer clutter. So I forked **ViceCam** (huge thanks to PEVsufferer, letilav0/VISE, and CaullenOmdahl) and built **ShutterSix**.
+
+**Highlights:**
+• **Works straight inside Native Photo Mode** (`End`): picks up your exact framing, keeps the game's pause intact, and hands control right back when you exit.
+• **True 35mm Optics (`12–600 mm`)**: 9 prime stops, smooth scroll-wheel zoom, **Gamepad D-pad Up/Down zoom**, 3 optical Fisheye projections, and 6-blade hex DoF with Click-to-Focus.
+• **One Shutter (`F12` or Gamepad `A`) = Full RAW-grade Bundle**: 16-bit FP16 Linear OpenEXR, 16-bit TIFF, lossless PNG, 16-bit Depth Map (`_depth.tif`), automated 2-frame Cutout Mask (Player / Vehicle / NPCs), Dual NR pair, and JSON EXIF sidecar.
+• **DLSS 5 Neural Rendering Filter Studio (1 / 2 / 3 Passes)**: clean `_nvngx.dll` hook (Frame Gen safe, preserves VODKA presets) with 6 community-inspired filters (*Natural Faithful*, *Cinematic Clean*, *Portrait / Keep Faces*, *Photoreal 2-Pass Mix*, *Heavy Editorial 3-Pass*) + `Custom` sliders and **Multi-Pass on Capture Only** so you keep smooth FPS while framing.
+• **45 `.cube` LUTs included free**: 5 calibrated starters + **ShutterSixPLUS** (40 curated GTA VI/Vice LUTs, optional on install, free forever) + live reload for your own LUTs.
+• **Full VP Rig**: Catmull-Rom Dolly Cam paths, Hotsampling (`4:5 IG`, `2:3`, `1:1`, `21:9`, `4K/6K/8K`), uncapped Kelvin/RGB studio lights, dual Timestop, Frame-Skip, Alt-Tab guard, and AZERTY/QWERTY auto-detect.
+• **Classic Windows Installer**: auto-detects VODKA (`mods\`) or VISE (`plugins\`), bundles pre-configured ReShade 6.9.1 (no `Home` menu setup needed), and also runs standalone without ReShade.
+
+100% offline single-player, open-source (GPL-3.0), zero telemetry.
+Feedback and screenshots welcome!
+
+Download & Docs: [LINK GTA6-MODS / GITHUB]
+
+--------------------------------------------------------------------------------
+3. POST COURT X / TWITTER / TIKTOK / DESCRIPTION YOUTUBE
+--------------------------------------------------------------------------------
+[FR]
+ShutterSix v0.4.0 pour GTA VI PC est prêt :
+• FreeCam directement dans le Mode Photo natif
+• Captures RAW EXR 16-bit + Depth + Masque cutout en un appui (F12 ou A manette)
+• Filtres DLSS 5 (1 à 3 passes) + 45 LUTs .cube gratuites
+• Installeur 1-clic VODKA/VISE avec ReShade 6.9.1 inclus
+Open-source (GPL-3.0), 100 % hors-ligne, zéro télémétrie.
+-> [LIEN]
+
+[EN]
+ShutterSix v0.4.0 for GTA VI PC is live:
+• FreeCam right inside Native Photo Mode
+• One-click 16-bit RAW EXR + Depth + Cutout Mask (F12 or Gamepad A)
+• 1–3 pass DLSS 5 filter studio + 45 free 3D LUTs
+• Guided VODKA/VISE installer with ReShade 6.9.1 bundled
+Open-source (GPL-3.0), 100% offline, zero telemetry.
+-> [LINK]
+================================================================================

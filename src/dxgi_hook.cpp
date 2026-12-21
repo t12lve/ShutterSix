@@ -291,7 +291,7 @@ void PollHotkeys(bool focused, bool textInputActive) {
     if (inspectorDown && !g_hotkeyState.prevInspector) {
         const bool nextOpen = !g_inspectorOpen;
         SetInspectorOpen(nextOpen);
-        FreeCam::LogEvent("Hotkey Tab: drawer=%d pipeActive=%d", nextOpen ? 1 : 0, FreeCam::IsPipeActive() ? 1 : 0);
+        FreeCam::LogEvent("Hotkey Menu: drawer=%d pipeActive=%d", nextOpen ? 1 : 0, FreeCam::IsPipeActive() ? 1 : 0);
         FreeCam::PushIpcToast("DRAWER", nextOpen ? "OPEN" : "CLOSED", nextOpen ? 1u : 0u);
     }
     if (teleportDown && !g_hotkeyState.prevTeleport) {
@@ -331,9 +331,9 @@ void PollHotkeys(bool focused, bool textInputActive) {
         NotifyCornerChanged(g_config.hudCorner);
     }
 
-    // Camera slots 1..5: Ctrl+F1..F5 saves, bare F1..F5 recalls.
+    // Camera slots 1..5: Ctrl + key saves, the bare key recalls.
     for (size_t i = 0; i < kNumCameraSlots; ++i) {
-        const uint32_t fvk = static_cast<uint32_t>(VK_F1 + i);
+        const uint32_t fvk = kSlotKeys[i];
         const bool saveDown = !textInputActive && FreeCam::IsActive() && vicesuite::ChordDown(fvk, vicesuite::kModCtrl);
         const bool recallDown = !textInputActive && vicesuite::ChordDown(fvk, 0);
         const bool anyDown = saveDown || recallDown;
@@ -1039,6 +1039,7 @@ DWORD WINAPI PipePumpThreadProc(LPVOID) {
         PollHotkeys(focused, false);
         TickCamera(focused, false);
         FreeCam::SyncIpc(g_config, hwnd, g_inspectorOpen);
+        Inspector::ServiceRemote(g_config);
         if (FreeCam::ConsumePipeDrawerCloseRequest() && g_inspectorOpen) {
             SetInspectorOpen(false);
         }
@@ -1110,6 +1111,14 @@ void ToggleTelemetryStrip() {
     const bool vis = (g_config.hudMode != HudMode::Hidden);
     FreeCam::LogEvent("Telemetry strip: visible=%d", vis ? 1 : 0);
     FreeCam::PushIpcToast("TELEMETRY", vis ? "ON" : "OFF", vis ? 1u : 0u);
+}
+
+void SetControlTuning(float padLookRate, float responseExpo, float mouseSens) {
+    g_config.padLookRate = std::clamp(padLookRate, 10.0f, 500.0f);
+    g_config.responseExpo = std::clamp(responseExpo, 0.0f, 1.0f);
+    g_config.mouseSens = std::clamp(mouseSens, 0.005f, 1.0f);
+    SaveControlTuning(g_dataDir, g_config.padLookRate, g_config.responseExpo, g_config.mouseSens);
+    GetIniWriteTime(g_lastIniWriteTime);
 }
 
 bool ApplyHotsample(uint32_t width, uint32_t height) {

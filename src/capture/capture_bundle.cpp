@@ -60,27 +60,6 @@ std::string ReadEnvString(const char* name) {
 #endif
 }
 
-bool QuantizeFloatRgbaToU16Rgb(const float* rgba,
-                               uint32_t width,
-                               uint32_t height,
-                               std::vector<uint16_t>& outRgb,
-                               std::string* error) {
-    if (rgba == nullptr || width == 0 || height == 0) {
-        SetError(error, "Invalid buffer for 16-bit RGB TIFF quantization.");
-        return false;
-    }
-    const size_t count = static_cast<size_t>(width) * static_cast<size_t>(height);
-    outRgb.resize(count * 3);
-    for (size_t i = 0; i < count; ++i) {
-        for (size_t c = 0; c < 3; ++c) {
-            const float v = rgba[i * 4 + c];
-            const float clamped = std::isfinite(v) ? std::clamp(v, 0.0f, 1.0f) : 0.0f;
-            outRgb[i * 3 + c] = static_cast<uint16_t>(std::lround(clamped * 65535.0f));
-        }
-    }
-    return true;
-}
-
 } // namespace
 
 std::string CurrentIsoTimestamp() {
@@ -145,7 +124,15 @@ std::string SerializeShotMetadataJson(const ShotMetadata& meta) {
         {"detected", meta.dlss5Nr.detected},
         {"mode", meta.dlss5Nr.mode},
         {"active_for_shot", meta.dlss5Nr.activeForShot},
-        {"intensity", meta.dlss5Nr.intensity}
+        {"intensity", meta.dlss5Nr.intensity},
+        {"preset", meta.dlss5Nr.preset},
+        {"passes", meta.dlss5Nr.passes},
+        {"style", meta.dlss5Nr.style},
+        {"local_structure", meta.dlss5Nr.localStructure},
+        {"local_tone", meta.dlss5Nr.localTone},
+        {"skin_structure", meta.dlss5Nr.skinStructure},
+        {"use_auto_mask", meta.dlss5Nr.useAutoMask},
+        {"multipass_capture_only", meta.dlss5Nr.multipassCaptureOnly}
     };
     j["lut"] = {
         {"name", meta.lut.name},
@@ -163,6 +150,9 @@ std::string SerializeShotMetadataJson(const ShotMetadata& meta) {
         {"puddles", meta.atmosphere.puddles}
     };
     j["files"] = meta.filesWritten;
+    if (!meta.missing.empty()) {
+        j["missing"] = meta.missing;
+    }
     return j.dump(2);
 }
 
@@ -201,6 +191,7 @@ CaptureResult WriteCaptureJobSync(const CaptureJob& job,
     result.shotNumber = assignedShotNumber;
     result.baseName = FormatShotBaseName(assignedShotNumber, job.suffix);
     result.directory = job.sessionDir.empty() ? defaultSessionDir : job.sessionDir;
+    result.missing = job.metadata.missing;
 
     if (job.width == 0 || job.height == 0) {
         result.error = "Capture job dimensions must be non-zero.";
@@ -231,6 +222,9 @@ CaptureResult WriteCaptureJobSync(const CaptureJob& job,
             return result;
         }
         hasComputedMask = true;
+        if (maskResult.foregroundPixels == 0) {
+            result.missing.push_back("mask: the target is not in the picture");
+        }
     }
 
     auto recordFile = [&](const std::filesystem::path& fullPath) {
@@ -270,7 +264,8 @@ CaptureResult WriteCaptureJobSync(const CaptureJob& job,
     // 3. Optional 16-bit RGB beauty TIFF
     if (job.writeBeautyTiff && hasBeauty) {
         std::vector<uint16_t> rgb16;
-        if (!QuantizeFloatRgbaToU16Rgb(job.beautyRgba.data(), job.width, job.height, rgb16, &ioErr)) {
+        if (!TonemapFloatToSrgbU16Rgb(job.beautyRgba.data(), job.width, job.height, job.sdrTonemap,
+                                      rgb16, job.sdrExposure, &ioErr)) {
             result.error = ioErr;
             return result;
         }
@@ -312,6 +307,7 @@ CaptureResult WriteCaptureJobSync(const CaptureJob& job,
         if (meta.width == 0) meta.width = job.width;
         if (meta.height == 0) meta.height = job.height;
         const auto jsonPath = result.directory / (result.baseName + ".json");
+        meta.missing = result.missing;
         meta.filesWritten = result.filesWritten;
         meta.filesWritten.push_back(jsonPath.filename().string());
         if (!WriteShotMetadataJson(jsonPath, meta, &ioErr)) {
@@ -357,7 +353,11 @@ uint32_t AsyncCaptureWriter::ReserveShotNumber() {
 
 void AsyncCaptureWriter::SetCustomRootDir(const std::filesystem::path& rootDir) {
     std::lock_guard<std::mutex> lock(mutex_);
-    rootDir_ = rootDir.empty() ? DefaultCaptureRootDir() : rootDir;
+    const std::filesystem::path root = rootDir.empty() ? DefaultCaptureRootDir() : rootDir;
+    if (root == rootDir_) {
+        return; // all shots of a session stay in one folder
+    }
+    rootDir_ = root;
     sessionDir_ = BuildSessionFolder(rootDir_);
 }
 

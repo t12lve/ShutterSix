@@ -46,8 +46,8 @@ struct MenuInput {
 };
 
 struct GlobalChords {
-    bool toggleCam = false;  // LB + RB + pad_toggle_freecam (off by default; L3 + R3 is the freecam chord)
-    bool toggleMenu = false; // LB + RB + Y
+    bool toggleCam = false;  // LB + RB + pad_toggle_freecam (off by default)
+    bool toggleMenu = false; // LB + RB + Y, only while FreeCam or the drawer is on
     bool teleport = false;   // LB + RB + A
 };
 
@@ -217,7 +217,7 @@ inline unsigned HotkeyMods(const Config& cfg) {
 }
 
 // Gathers one frame of KBM + gamepad input. Returns zero flight input (but still reports
-// the L3+R3 toggle) when FreeCam is off or the game is not focused. When textInputActive
+// the drawer chord) when FreeCam is off or the game is not focused. When textInputActive
 // is true (typing in an ImGui text box), keyboard flight keys are skipped.
 CamInput Poll(const Config& cfg, float dt, bool focused, bool textInputActive = false);
 

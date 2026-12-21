@@ -106,9 +106,9 @@ bool ComputeDifferentialMask(const float* depthA,
         const bool finB = std::isfinite(b);
         bool diff = false;
         if (finA && finB) {
-            diff = std::fabs(a - b) > eps;
-        } else if (finA != finB) {
-            diff = true;
+            diff = (b - a) > std::max(eps, params.relative * b);
+        } else {
+            diff = finA && !finB;
         }
         binaryA[i] = diff ? 1u : 0u;
     }

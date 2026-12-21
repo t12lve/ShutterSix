@@ -50,15 +50,15 @@ std::string BuildDefaultIni(bool isAzerty) {
        << "keyboard=AUTO       ; AUTO|QWERTY|AZERTY (detected: " << (isAzerty ? "AZERTY" : "QWERTY") << ")\n"
        << "\n"
        << "[hotkeys]\n"
-       << "require_ctrl=0      ; exact modifiers for toggle_hud (bare H = telemetry strip)\n"
+       << "require_ctrl=0      ; exact modifiers for toggle_hud (telemetry strip)\n"
        << "require_shift=0\n"
        << "require_alt=0\n"
-       << "toggle_hud=H\n"
-       << "corner=F4\n"
+       << "toggle_hud=PageUp\n"
+       << "corner=PageUp       ; used with Ctrl\n"
        << "\n"
        << "[hud]\n"
        << "mode=minimal        ; minimal|hidden\n"
-       << "corner=top_right    ; top_left|top_right|bottom_right|bottom_left\n"
+       << "corner=bottom_left  ; top_left|top_right|bottom_right|bottom_left\n"
        << "opacity=0.85\n"
        << "menu_scale=1.00     ; 0.75 - 1.75 drawer & strip UI scale\n"
        << "\n"
@@ -78,7 +78,7 @@ std::string BuildDefaultIni(bool isAzerty) {
        << "[camera]\n"
        << "base_speed=18       ; meters/s at 1.0x\n"
        << "speed_default=1     ; 0.05 - 50\n"
-       << "speed_step=1.25     ; multiplier per +- press, D-pad up/down\n"
+       << "speed_step=1.25     ; multiplier per +- press, D-pad left/right\n"
        << "boost_mult=4\n"
        << "slow_mult=0.15      ; Ctrl micro-precision speed multiplier\n"
        << "move_damping=8      ; exponential velocity damping (0 = instant)\n"
@@ -107,15 +107,15 @@ std::string BuildDefaultIni(bool isAzerty) {
        << "back=S\n"
        << "left=" << (isAzerty ? "Q" : "A") << "\n"
        << "right=D\n"
-       << "up=Space\n"
-       << "down=C\n"
-       << "roll_left=" << (isAzerty ? "A" : "Q") << "\n"
-       << "roll_right=E\n"
+       << "up=6\n"
+       << "down=5\n"
+       << "roll_left=1\n"
+       << "roll_right=2\n"
        << "boost=Shift\n"
        << "slow=Ctrl\n"
-       << "fov_in=Z\n"
-       << "fov_out=X\n"
-       << "reset=R\n"
+       << "fov_in=3\n"
+       << "fov_out=4\n"
+       << "reset=B\n"
        << "teleport=T\n"
        << "speed_up=Plus\n"
        << "speed_down=Minus\n"
@@ -124,11 +124,11 @@ std::string BuildDefaultIni(bool isAzerty) {
        << "key_toggle_freecam=End\n"
        << "key_toggle_freecam_alt=P\n"
        << "key_toggle_freecam_alt_mods=3 ; Ctrl+Shift\n"
-       << "key_toggle_menu=Tab\n"
+       << "key_toggle_menu=Insert\n"
        << "key_teleport=T\n"
        << "key_teleport_mods=1\n"
-       << "key_shutter=Space\n"
-       << "key_shutter_alt=F11\n"
+       << "key_shutter=F12\n"
+       << "key_shutter_alt=Numpad1\n"
        << "key_timestop=P\n"
        << "key_timestop_alt=Numpad0\n"
        << "key_frame_skip=Period\n"
@@ -138,8 +138,8 @@ std::string BuildDefaultIni(bool isAzerty) {
        << "key_move_back=S\n"
        << "key_move_left=" << (isAzerty ? "Q" : "A") << "\n"
        << "key_move_right=D\n"
-       << "key_move_up=Space\n"
-       << "key_move_down=C\n"
+       << "key_move_up=6\n"
+       << "key_move_down=5\n"
        << "key_speed_fast=0xA0\n"
        << "key_speed_slow=0xA2\n"
        << "pad_chord_mod1=0x0100\n"
@@ -149,7 +149,10 @@ std::string BuildDefaultIni(bool isAzerty) {
        << "pad_teleport=0x1000\n"
        << "pad_move_up=0xFF01\n"
        << "pad_move_down=0xFF02\n"
-       << "pad_speed_boost=0x0040\n";
+       << "pad_speed_boost=0x0040\n"
+       << "\n"
+       << "[meta]\n"
+       << "keys_version=2      ; default keys that GTA VI and VODKA do not use\n";
     return ss.str();
 }
 
@@ -227,7 +230,7 @@ constexpr NamedKey kNamedKeys[] = {
     { L"Alt", VK_MENU }, { L"Tab", VK_TAB }, { L"Insert", VK_INSERT }, { L"Ins", VK_INSERT },
     { L"Delete", VK_DELETE }, { L"Del", VK_DELETE }, { L"End", VK_END }, { L"Home", VK_HOME },
     { L"PageUp", VK_PRIOR }, { L"PageDown", VK_NEXT }, { L"Period", VK_OEM_PERIOD },
-    { L"Numpad0", VK_NUMPAD0 }, { L"Plus", VK_OEM_PLUS }, { L"Minus", VK_OEM_MINUS },
+    { L"Numpad0", VK_NUMPAD0 }, { L"Numpad1", VK_NUMPAD1 }, { L"Plus", VK_OEM_PLUS }, { L"Minus", VK_OEM_MINUS },
     { L"LBracket", VK_OEM_4 }, { L"RBracket", VK_OEM_6 },
     { L"Up", VK_UP }, { L"Down", VK_DOWN }, { L"Left", VK_LEFT }, { L"Right", VK_RIGHT },
 };
@@ -238,8 +241,6 @@ void ApplyLayoutDefaults(Config& c, bool isAzerty) {
         c.keys.back = 'S';
         c.keys.left = 'Q';
         c.keys.right = 'D';
-        c.keys.rollLeft = 'A';
-        c.keys.rollRight = 'E';
         c.controls.keyMoveForward = 'Z';
         c.controls.keyMoveBack = 'S';
         c.controls.keyMoveLeft = 'Q';
@@ -249,13 +250,53 @@ void ApplyLayoutDefaults(Config& c, bool isAzerty) {
         c.keys.back = 'S';
         c.keys.left = 'A';
         c.keys.right = 'D';
-        c.keys.rollLeft = 'Q';
-        c.keys.rollRight = 'E';
         c.controls.keyMoveForward = 'W';
         c.controls.keyMoveBack = 'S';
         c.controls.keyMoveLeft = 'A';
         c.controls.keyMoveRight = 'D';
     }
+}
+
+// Version 1 defaults used keys that GTA VI or VODKA also use. Replaces a value only when it is still the old
+// default: a key that the user chose is never touched. Runs once per file.
+void MigrateGameKeys(const std::wstring& ini) {
+    if (!ReadIniString(ini, L"meta", L"keys_version").empty()) {
+        return;
+    }
+    struct Move {
+        const wchar_t* section;
+        const wchar_t* key;
+        const wchar_t* oldKey;
+        const wchar_t* newKey;
+    };
+    constexpr Move kMoves[] = {
+        { L"hotkeys", L"toggle_hud", L"H", L"PageUp" },
+        { L"hotkeys", L"corner", L"F4", L"PageUp" },
+        { L"keys", L"up", L"Space", L"6" },
+        { L"keys", L"down", L"C", L"5" },
+        { L"keys", L"roll_left", L"Q", L"1" },
+        { L"keys", L"roll_left", L"A", L"1" },
+        { L"keys", L"roll_right", L"E", L"2" },
+        { L"keys", L"fov_in", L"Z", L"3" },
+        { L"keys", L"fov_out", L"X", L"4" },
+        { L"keys", L"reset", L"R", L"B" },
+        { L"controls", L"key_toggle_menu", L"Tab", L"Insert" },
+        { L"controls", L"key_shutter", L"Space", L"F12" },
+        { L"controls", L"key_shutter_alt", L"F11", L"Numpad1" },
+        { L"controls", L"key_move_up", L"Space", L"6" },
+        { L"controls", L"key_move_down", L"C", L"5" },
+    };
+    for (const Move& m : kMoves) {
+        const uint32_t cur = ParseKey(ReadIniString(ini, m.section, m.key));
+        if (cur != 0u && cur == ParseKey(m.oldKey)) {
+            WritePrivateProfileStringW(m.section, m.key, m.newKey, ini.c_str());
+        }
+    }
+    // The strip ignored its corner and always sat bottom left: keep it there for the old default.
+    if (_wcsicmp(ReadIniString(ini, L"hud", L"corner").c_str(), L"top_right") == 0) {
+        WritePrivateProfileStringW(L"hud", L"corner", L"bottom_left", ini.c_str());
+    }
+    WritePrivateProfileStringW(L"meta", L"keys_version", L"2", ini.c_str());
 }
 
 } // namespace
@@ -439,6 +480,7 @@ Config LoadOrCreateConfig(const std::filesystem::path& moduleDir) {
     Config c{};
     c.captureDir = GetDefaultCaptureDirectory();
     const std::wstring ini = iniPath.wstring();
+    MigrateGameKeys(ini);
 
     const std::wstring layoutStr = ReadIniString(ini, L"layout", L"keyboard");
     bool useAzerty = detectedAzerty;
@@ -596,6 +638,17 @@ void SaveMenuScale(const std::filesystem::path& moduleDir, float scale) {
     WritePrivateProfileStringW(L"hud", L"menu_scale", buf, GetIniPath(moduleDir).c_str());
 }
 
+void SaveControlTuning(const std::filesystem::path& moduleDir, float padLookRate, float responseExpo, float mouseSens) {
+    const std::wstring ini = GetIniPath(moduleDir).wstring();
+    wchar_t buf[32]{};
+    swprintf_s(buf, L"%.1f", static_cast<double>(std::clamp(padLookRate, 10.0f, 500.0f)));
+    WritePrivateProfileStringW(L"gamepad", L"look_rate", buf, ini.c_str());
+    swprintf_s(buf, L"%.2f", static_cast<double>(std::clamp(responseExpo, 0.0f, 1.0f)));
+    WritePrivateProfileStringW(L"gamepad", L"response_expo", buf, ini.c_str());
+    swprintf_s(buf, L"%.3f", static_cast<double>(std::clamp(mouseSens, 0.005f, 1.0f)));
+    WritePrivateProfileStringW(L"mouse", L"sens", buf, ini.c_str());
+}
+
 void SaveCameraSlots(const std::filesystem::path& moduleDir, const std::array<CameraSlot, kNumCameraSlots>& slots) {
     const std::wstring ini = GetIniPath(moduleDir).wstring();
     auto writeF = [&](const wchar_t* sec, const wchar_t* key, float val) {
@@ -618,6 +671,65 @@ void SaveCameraSlots(const std::filesystem::path& moduleDir, const std::array<Ca
             writeF(sec.c_str(), L"near_clip", sl.nearClip);
         }
     }
+}
+
+s6::optics::NrFilterSettings LoadDlssNrFilter(const std::filesystem::path& moduleDir) {
+    s6::optics::NrFilterSettings s{};
+    const std::filesystem::path iniPath = GetIniPath(moduleDir);
+    std::error_code ec;
+    if (!std::filesystem::exists(iniPath, ec)) {
+        return s;
+    }
+    const std::wstring ini = iniPath.wstring();
+    int preset = static_cast<int>(s.preset);
+    int passes = static_cast<int>(s.passes);
+    int style = static_cast<int>(s.style);
+    ReadInt(ini, L"dlss5", L"filter_preset", preset, 0, static_cast<int>(s6::optics::NrFilterPreset::Count) - 1);
+    ReadInt(ini, L"dlss5", L"passes", passes, 1, s6::optics::kMaxNrPasses);
+    ReadInt(ini, L"dlss5", L"style", style, 0, static_cast<int>(s6::optics::NrStyle::Count) - 1);
+    s.preset = static_cast<uint8_t>(preset);
+    s.passes = static_cast<uint8_t>(passes);
+    s.style = static_cast<uint8_t>(style);
+    ReadFloat(ini, L"dlss5", L"intensity", s.intensity, 0.0f, 1.5f);
+    ReadFloat(ini, L"dlss5", L"local_structure", s.localStructure, 0.0f, 2.0f);
+    ReadFloat(ini, L"dlss5", L"local_tone", s.localTone, 0.0f, 2.0f);
+    ReadFloat(ini, L"dlss5", L"skin_structure", s.skinStructure, -1.0f, 2.0f);
+    ReadBool(ini, L"dlss5", L"use_auto_mask", s.useAutoMask);
+    ReadBool(ini, L"dlss5", L"multipass_capture_only", s.multipassCaptureOnly);
+    ReadBool(ini, L"dlss5", L"override_tuning", s.overrideTuning);
+    ReadBool(ini, L"dlss5", L"allow_standalone", s.allowStandalone);
+    return s6::optics::SanitizeNrFilterSettings(s);
+}
+
+void SaveDlssNrFilter(const std::filesystem::path& moduleDir, const s6::optics::NrFilterSettings& raw) {
+    const s6::optics::NrFilterSettings s = s6::optics::SanitizeNrFilterSettings(raw);
+    const std::filesystem::path iniPath = GetIniPath(moduleDir);
+    std::error_code ec;
+    if (iniPath.has_parent_path()) {
+        std::filesystem::create_directories(iniPath.parent_path(), ec);
+    }
+    const std::wstring ini = iniPath.wstring();
+    auto writeInt = [&](const wchar_t* key, int val) {
+        wchar_t buf[32]{};
+        swprintf_s(buf, L"%d", val);
+        WritePrivateProfileStringW(L"dlss5", key, buf, ini.c_str());
+    };
+    auto writeFloat = [&](const wchar_t* key, float val) {
+        wchar_t buf[32]{};
+        swprintf_s(buf, L"%.2f", static_cast<double>(val));
+        WritePrivateProfileStringW(L"dlss5", key, buf, ini.c_str());
+    };
+    writeInt(L"filter_preset", static_cast<int>(s.preset));
+    writeInt(L"passes", static_cast<int>(s.passes));
+    writeInt(L"style", static_cast<int>(s.style));
+    writeFloat(L"intensity", s.intensity);
+    writeFloat(L"local_structure", s.localStructure);
+    writeFloat(L"local_tone", s.localTone);
+    writeFloat(L"skin_structure", s.skinStructure);
+    writeInt(L"use_auto_mask", s.useAutoMask ? 1 : 0);
+    writeInt(L"multipass_capture_only", s.multipassCaptureOnly ? 1 : 0);
+    writeInt(L"override_tuning", s.overrideTuning ? 1 : 0);
+    writeInt(L"allow_standalone", s.allowStandalone ? 1 : 0);
 }
 
 } // namespace vc

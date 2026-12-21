@@ -191,6 +191,7 @@ private:
     float appliedWetness_ = -1.0f;
     float appliedPuddle_ = -1.0f;
     bool appliedFreezeNpcs_ = false;
+    int npcProbe_ = 0;
     std::vector<vise::NativeHandle> frozenNpcs_;
 
     // 2-frame differential cutout mask state & safety auto-restore counter.

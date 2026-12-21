@@ -6,13 +6,16 @@
 #include "capture/exr_writer.h"
 #include "capture/png_writer.h"
 #include "capture/tiff_writer.h"
+#include "config.h"
 #include "ipc/shuttersix_ipc.h"
 #include "lights/light_rig.h"
 #include "lut/cube_lut.h"
 #include "lut/starter_luts.h"
+#include "optics/dlss_nr_presets.h"
 #include "optics/focal_math.h"
 #include "paths/spline_path.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
@@ -21,6 +24,11 @@
 #include <iostream>
 #include <string>
 #include <vector>
+
+#pragma warning(push, 0)
+#include <miniz.h>
+#include <tinyexr.h>
+#pragma warning(pop)
 
 namespace {
 
@@ -42,6 +50,229 @@ void Expect(bool cond, const char* name, const std::string& detail = {}) {
 
 bool Near(float a, float b, float eps = 1e-3f) {
     return std::fabs(a - b) <= eps;
+}
+
+uint16_t ReadU16LE(const uint8_t* p) {
+    return static_cast<uint16_t>(static_cast<uint16_t>(p[0]) |
+                                 (static_cast<uint16_t>(p[1]) << 8));
+}
+
+uint32_t ReadU32LE(const uint8_t* p) {
+    return static_cast<uint32_t>(p[0]) |
+           (static_cast<uint32_t>(p[1]) << 8) |
+           (static_cast<uint32_t>(p[2]) << 16) |
+           (static_cast<uint32_t>(p[3]) << 24);
+}
+
+uint32_t ReadBe32(const uint8_t* p) {
+    return (static_cast<uint32_t>(p[0]) << 24) |
+           (static_cast<uint32_t>(p[1]) << 16) |
+           (static_cast<uint32_t>(p[2]) << 8) |
+           static_cast<uint32_t>(p[3]);
+}
+
+uint8_t PaethPredictor(int a, int b, int c) {
+    const int p = a + b - c;
+    const int pa = std::abs(p - a);
+    const int pb = std::abs(p - b);
+    const int pc = std::abs(p - c);
+    if (pa <= pb && pa <= pc) {
+        return static_cast<uint8_t>(a);
+    }
+    if (pb <= pc) {
+        return static_cast<uint8_t>(b);
+    }
+    return static_cast<uint8_t>(c);
+}
+
+struct DecodedPng8 {
+    uint32_t width = 0;
+    uint32_t height = 0;
+    uint32_t channels = 0;
+    std::vector<uint8_t> pixels;
+};
+
+bool DecodePng8(const std::vector<uint8_t>& bytes, DecodedPng8& out, std::string* error) {
+    static const uint8_t kSig[8] = {0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A};
+    if (bytes.size() < 8 || std::memcmp(bytes.data(), kSig, sizeof(kSig)) != 0) {
+        if (error != nullptr) *error = "bad PNG signature";
+        return false;
+    }
+
+    uint32_t width = 0;
+    uint32_t height = 0;
+    uint8_t bitDepth = 0;
+    uint8_t colorType = 0;
+    uint8_t interlace = 0;
+    bool haveHeader = false;
+    std::vector<uint8_t> idat;
+
+    std::size_t pos = 8;
+    while (pos + 12 <= bytes.size()) {
+        const uint32_t len = ReadBe32(bytes.data() + pos);
+        if (static_cast<std::size_t>(len) > bytes.size() - pos - 12) {
+            if (error != nullptr) *error = "PNG chunk overflows file";
+            return false;
+        }
+        const char* type = reinterpret_cast<const char*>(bytes.data() + pos + 4);
+        const uint8_t* data = bytes.data() + pos + 8;
+        if (std::memcmp(type, "IHDR", 4) == 0) {
+            if (len < 13) {
+                if (error != nullptr) *error = "short PNG IHDR";
+                return false;
+            }
+            width = ReadBe32(data);
+            height = ReadBe32(data + 4);
+            bitDepth = data[8];
+            colorType = data[9];
+            interlace = data[12];
+            haveHeader = true;
+        } else if (std::memcmp(type, "IDAT", 4) == 0) {
+            idat.insert(idat.end(), data, data + len);
+        } else if (std::memcmp(type, "IEND", 4) == 0) {
+            break;
+        }
+        pos += 12 + static_cast<std::size_t>(len);
+    }
+
+    if (!haveHeader || width == 0 || height == 0 || bitDepth != 8 || interlace != 0 || idat.empty()) {
+        if (error != nullptr) *error = "unsupported or incomplete PNG";
+        return false;
+    }
+
+    uint32_t channels = 0;
+    if (colorType == 0) {
+        channels = 1;
+    } else if (colorType == 2) {
+        channels = 3;
+    } else if (colorType == 6) {
+        channels = 4;
+    } else {
+        if (error != nullptr) *error = "unsupported PNG color type";
+        return false;
+    }
+
+    const std::size_t stride = static_cast<std::size_t>(width) * channels;
+    const std::size_t expectedRaw = static_cast<std::size_t>(height) * (stride + 1u);
+    std::vector<uint8_t> raw(expectedRaw);
+    mz_ulong dstLen = static_cast<mz_ulong>(raw.size());
+    const int zr = mz_uncompress(raw.data(), &dstLen, idat.data(), static_cast<mz_ulong>(idat.size()));
+    if (zr != MZ_OK || dstLen != static_cast<mz_ulong>(raw.size())) {
+        if (error != nullptr) *error = "PNG inflate failed";
+        return false;
+    }
+
+    out.width = width;
+    out.height = height;
+    out.channels = channels;
+    out.pixels.assign(static_cast<std::size_t>(height) * stride, 0);
+    for (uint32_t y = 0; y < height; ++y) {
+        const uint8_t* src = raw.data() + static_cast<std::size_t>(y) * (stride + 1u);
+        const uint8_t filter = src[0];
+        const uint8_t* scan = src + 1;
+        uint8_t* dst = out.pixels.data() + static_cast<std::size_t>(y) * stride;
+        const uint8_t* prev = (y > 0) ? (out.pixels.data() + static_cast<std::size_t>(y - 1u) * stride) : nullptr;
+        for (std::size_t x = 0; x < stride; ++x) {
+            const int a = (x >= channels) ? static_cast<int>(dst[x - channels]) : 0;
+            const int b = (prev != nullptr) ? static_cast<int>(prev[x]) : 0;
+            const int c = (prev != nullptr && x >= channels) ? static_cast<int>(prev[x - channels]) : 0;
+            int predictor = 0;
+            switch (filter) {
+                case 0: predictor = 0; break;
+                case 1: predictor = a; break;
+                case 2: predictor = b; break;
+                case 3: predictor = (a + b) / 2; break;
+                case 4: predictor = PaethPredictor(a, b, c); break;
+                default:
+                    if (error != nullptr) *error = "unsupported PNG filter";
+                    return false;
+            }
+            dst[x] = static_cast<uint8_t>((static_cast<int>(scan[x]) + predictor) & 0xFF);
+        }
+    }
+    return true;
+}
+
+struct ParsedTiff16 {
+    uint32_t width = 0;
+    uint32_t height = 0;
+    uint32_t bitsPerSample = 0;
+    uint32_t samplesPerPixel = 0;
+    uint32_t photometric = 0;
+    uint32_t compression = 0;
+    uint32_t planarConfiguration = 0;
+    uint32_t stripOffset = 0;
+    uint32_t stripByteCount = 0;
+    std::vector<uint16_t> pixels;
+};
+
+bool ParseTiff16(const std::vector<uint8_t>& bytes, ParsedTiff16& out, std::string* error) {
+    if (bytes.size() < 8 || bytes[0] != 'I' || bytes[1] != 'I' || ReadU16LE(bytes.data() + 2) != 42) {
+        if (error != nullptr) *error = "bad TIFF header";
+        return false;
+    }
+    const uint32_t ifdOffset = ReadU32LE(bytes.data() + 4);
+    if (ifdOffset + 2u > bytes.size()) {
+        if (error != nullptr) *error = "bad TIFF IFD offset";
+        return false;
+    }
+    const uint16_t entryCount = ReadU16LE(bytes.data() + ifdOffset);
+    if (static_cast<std::size_t>(ifdOffset) + 2u + static_cast<std::size_t>(entryCount) * 12u > bytes.size()) {
+        if (error != nullptr) *error = "TIFF IFD overflows file";
+        return false;
+    }
+
+    bool bitsOk = false;
+    for (uint16_t i = 0; i < entryCount; ++i) {
+        const uint8_t* entry = bytes.data() + ifdOffset + 2u + static_cast<std::size_t>(i) * 12u;
+        const uint16_t tag = ReadU16LE(entry);
+        const uint16_t type = ReadU16LE(entry + 2);
+        const uint32_t count = ReadU32LE(entry + 4);
+        const uint32_t value = ReadU32LE(entry + 8);
+        const auto scalar = [&]() -> uint32_t {
+            return (type == 3) ? static_cast<uint32_t>(ReadU16LE(entry + 8)) : value;
+        };
+        switch (tag) {
+            case 256: out.width = value; break;
+            case 257: out.height = value; break;
+            case 258:
+                if (count == 1) {
+                    out.bitsPerSample = ReadU16LE(entry + 8);
+                    bitsOk = (out.bitsPerSample == 16);
+                } else if (count == 3 && static_cast<std::size_t>(value) + 6u <= bytes.size()) {
+                    bitsOk = true;
+                    for (uint32_t c = 0; c < 3; ++c) {
+                        const uint16_t b = ReadU16LE(bytes.data() + value + c * 2u);
+                        if (b != 16) bitsOk = false;
+                    }
+                    out.bitsPerSample = 16;
+                }
+                break;
+            case 259: out.compression = scalar(); break;
+            case 262: out.photometric = scalar(); break;
+            case 273: out.stripOffset = value; break;
+            case 277: out.samplesPerPixel = scalar(); break;
+            case 279: out.stripByteCount = value; break;
+            case 284: out.planarConfiguration = scalar(); break;
+            default: break;
+        }
+    }
+
+    if (out.width == 0 || out.height == 0 || !bitsOk ||
+        (out.samplesPerPixel != 1 && out.samplesPerPixel != 3) ||
+        static_cast<std::size_t>(out.stripOffset) + out.stripByteCount > bytes.size()) {
+        if (error != nullptr) *error = "invalid TIFF tags or strip bounds";
+        return false;
+    }
+    const std::size_t sampleCount =
+        static_cast<std::size_t>(out.width) * static_cast<std::size_t>(out.height) * out.samplesPerPixel;
+    if (out.stripByteCount != sampleCount * sizeof(uint16_t)) {
+        if (error != nullptr) *error = "unexpected TIFF strip byte count";
+        return false;
+    }
+    out.pixels.resize(sampleCount);
+    std::memcpy(out.pixels.data(), bytes.data() + out.stripOffset, out.stripByteCount);
+    return true;
 }
 
 std::vector<uint8_t> ReadAllBytes(const std::filesystem::path& path) {
@@ -118,6 +349,24 @@ void TestOpticsMath() {
     const float boostedMax = ComputeFisheyeTargetVFov(45.0f, 2, 1.5f);
     Expect(boostedMin >= 130.0f && boostedMin <= 145.0f, "optics.fisheye_boost_floor");
     Expect(Near(boostedMax, 145.0f, 1e-3f), "optics.fisheye_boost_max");
+
+    // Thin-lens Optical DoF Circle of Confusion calibrated on real GTA VI depth (focus=0.0065, sky=1.0).
+    constexpr float kFocus = 0.0065f;
+    constexpr float kSky = 1.0f;
+    constexpr float kMaxBlur = 18.0f;
+    Expect(Near(ComputeOpticalDofCoC(kFocus, kFocus, 1.4f, kMaxBlur), 0.0f, 1e-5f), "optics.dof_focus_plane_zero");
+    const float coc14 = ComputeOpticalDofCoC(kSky, kFocus, 1.4f, kMaxBlur);
+    const float coc28 = ComputeOpticalDofCoC(kSky, kFocus, 2.8f, kMaxBlur);
+    const float coc56 = ComputeOpticalDofCoC(kSky, kFocus, 5.6f, kMaxBlur);
+    const float coc80 = ComputeOpticalDofCoC(kSky, kFocus, 8.0f, kMaxBlur);
+    const float coc16 = ComputeOpticalDofCoC(kSky, kFocus, 16.0f, kMaxBlur);
+    const float coc22 = ComputeOpticalDofCoC(kSky, kFocus, 22.0f, kMaxBlur);
+    Expect(coc14 > 12.0f && coc14 < kMaxBlur, "optics.dof_f14_strong_bokeh");
+    Expect(coc14 > coc28 && coc28 > coc56 && coc56 > coc80 && coc80 > coc16 && coc16 > coc22,
+           "optics.dof_monotonic_aperture");
+    Expect(coc22 < 1.2f, "optics.dof_f22_deep_focus_no_saturation");
+    const float cocFarFocus = ComputeOpticalDofCoC(kSky, 0.8f, 1.4f, kMaxBlur);
+    Expect(cocFarFocus < coc14 * 0.5f, "optics.dof_infinity_focus_reduces_blur");
 
     std::cout << "[PASS] Optics math\n";
 }
@@ -339,10 +588,24 @@ void TestCubeLuts(const std::filesystem::path& repoRoot) {
         }
     }
 
-    // Parse at least 2 real ShutterSixPLUS LUTs
+    // Parse ShutterSixPLUS LUTs and verify all 40 have unique stem display names
+    // (never generic exporter TITLE banners like "Generated by 3D LUT Creator Pro..." or "ColorFinale Export").
     const auto plusDir = repoRoot / "assets" / "luts" / "ShutterSixPLUS";
     const auto plusEntries = ScanLutDirectory(plusDir, "ShutterSixPLUS", false);
-    Expect(plusEntries.size() >= 2, "lut.plus_dir_nonempty");
+    Expect(plusEntries.size() == 40, "lut.plus_count_40", "got=" + std::to_string(plusEntries.size()));
+    std::vector<std::string> uniquePlusNames;
+    uniquePlusNames.reserve(plusEntries.size());
+    for (const auto& entry : plusEntries) {
+        Expect(entry.displayName == entry.path.stem().string(), "lut.plus_name_is_stem", entry.displayName);
+        Expect(entry.displayName.find("3D LUT Creator") == std::string::npos &&
+                   entry.displayName.find("ColorFinale") == std::string::npos,
+               "lut.plus_no_generator_banner", entry.displayName);
+        uniquePlusNames.push_back(entry.displayName);
+    }
+    std::sort(uniquePlusNames.begin(), uniquePlusNames.end());
+    uniquePlusNames.erase(std::unique(uniquePlusNames.begin(), uniquePlusNames.end()), uniquePlusNames.end());
+    Expect(uniquePlusNames.size() == plusEntries.size(), "lut.plus_all_names_unique",
+           "unique=" + std::to_string(uniquePlusNames.size()));
     for (std::size_t i = 0; i < std::min<std::size_t>(2, plusEntries.size()); ++i) {
         const auto parsed = ParseCubeFile(plusEntries[i].path);
         Expect(parsed.ok && parsed.lut.size == 33, "lut.plus_parse", plusEntries[i].path.string());
@@ -373,15 +636,53 @@ void TestCaptureIO(const std::filesystem::path& tempDir) {
     Expect(EncodeTiff16Gray(gray16.data(), kW, kH, tiffBytes, &err), "capture.tiff16_gray", err);
     Expect(tiffBytes.size() > kW * kH * 2u && tiffBytes[0] == 'I' && tiffBytes[1] == 'I' && tiffBytes[2] == 42,
            "capture.tiff16_gray_header");
+    ParsedTiff16 grayTiff;
+    std::string parseErr;
+    const bool parsedGray = ParseTiff16(tiffBytes, grayTiff, &parseErr);
+    Expect(parsedGray && grayTiff.width == kW && grayTiff.height == kH && grayTiff.bitsPerSample == 16 &&
+               grayTiff.samplesPerPixel == 1 && grayTiff.photometric == 1 && grayTiff.compression == 1 &&
+               grayTiff.planarConfiguration == 1 && grayTiff.pixels == gray16,
+           "capture.tiff16_gray_content", parseErr);
 
     std::vector<uint16_t> rgb16(kW * kH * 3u, 50000u);
+    for (std::size_t i = 0; i < kW * kH; ++i) {
+        rgb16[i * 3u + 0] = static_cast<uint16_t>(1000u + (i % 256u));
+        rgb16[i * 3u + 1] = static_cast<uint16_t>(20000u + (i % 256u));
+        rgb16[i * 3u + 2] = static_cast<uint16_t>(60000u - (i % 256u));
+    }
     std::vector<uint8_t> tiffRgbBytes;
     Expect(EncodeTiff16Rgb(rgb16.data(), kW, kH, tiffRgbBytes, &err), "capture.tiff16_rgb", err);
     Expect(tiffRgbBytes.size() > kW * kH * 6u, "capture.tiff16_rgb_payload");
+    ParsedTiff16 rgbTiff;
+    std::string rgbParseErr;
+    const bool parsedRgb = ParseTiff16(tiffRgbBytes, rgbTiff, &rgbParseErr);
+    Expect(parsedRgb && rgbTiff.width == kW && rgbTiff.height == kH && rgbTiff.bitsPerSample == 16 &&
+               rgbTiff.samplesPerPixel == 3 && rgbTiff.photometric == 2 && rgbTiff.pixels == rgb16,
+           "capture.tiff16_rgb_content", rgbParseErr);
+
+    // 16-bit depth TIFF: normalized quantization, clamping and non-finite values.
+    const std::vector<float> depthSamples = {0.0f, 0.25f, 0.5f, 1.0f, 2.0f, std::nanf("")};
+    const auto depthTiffPath = tempDir / "depth_quant.tif";
+    Expect(WriteTiff16DepthFromFloat(depthTiffPath, depthSamples.data(), 3, 2, 0.0f, 1.0f, false, &err),
+           "capture.tiff16_depth_write", err);
+    ParsedTiff16 depthTiff;
+    std::string depthParseErr;
+    const bool parsedDepth = ParseTiff16(ReadAllBytes(depthTiffPath), depthTiff, &depthParseErr);
+    Expect(parsedDepth && depthTiff.width == 3 && depthTiff.height == 2 && depthTiff.bitsPerSample == 16 &&
+               depthTiff.samplesPerPixel == 1 && depthTiff.photometric == 1 && depthTiff.pixels.size() == 6 &&
+               depthTiff.pixels[0] == 0u && depthTiff.pixels[1] == 16384u && depthTiff.pixels[2] == 32768u &&
+               depthTiff.pixels[3] == 65535u && depthTiff.pixels[4] == 65535u && depthTiff.pixels[5] == 0u,
+           "capture.tiff16_depth_content", depthParseErr);
 
     // Differential 2-frame cutout mask (speckle removal + feathering)
     std::vector<float> depthA(kW * kH, 0.8f);
     std::vector<float> depthB(kW * kH, 0.8f);
+    // Nearer in B than in A: hiding an entity cannot do that (depth noise), so it is not foreground.
+    for (uint32_t y = 12; y < 16; ++y) {
+        for (uint32_t x = 12; x < 16; ++x) {
+            depthB[y * kW + x] = 0.5f;
+        }
+    }
     // Solid foreground 6x6 block
     for (uint32_t y = 5; y < 11; ++y) {
         for (uint32_t x = 5; x < 11; ++x) {
@@ -396,6 +697,87 @@ void TestCaptureIO(const std::filesystem::path& tempDir) {
            "capture.cutout_mask", err);
     Expect(mask.alphaU8[1 * kW + 1] == 0u, "capture.cutout_speckle_removed");
     Expect(mask.alphaU8[8 * kW + 8] == 255u, "capture.cutout_fg_solid");
+
+    Expect(mask.alphaU8[14 * kW + 14] == 0u, "capture.cutout_ignores_nearer_depth");
+    Expect(mask.foregroundPixels == 32u, "capture.cutout_foreground_count",
+           "got=" + std::to_string(mask.foregroundPixels));
+
+    // Relative threshold: far depth needs a larger absolute delta to count as foreground.
+    {
+        constexpr uint32_t kSmall = 6;
+        std::vector<float> relA(kSmall * kSmall, 10.0f);
+        std::vector<float> relB(kSmall * kSmall, 10.5f); // delta 0.5
+        DifferentialMaskParams params;
+        params.epsilon = 0.01f;
+        params.relative = 0.1f; // threshold max(0.01, 0.1*10.5) = 1.05 > 0.5
+        params.specklePasses = 0;
+        params.featherRadius = 0;
+        CutoutMaskResult relOut;
+        Expect(ComputeDifferentialMask(relA.data(), relB.data(), kSmall, kSmall, params, relOut, &err),
+               "capture.cutout_relative_compute", err);
+        Expect(relOut.foregroundPixels == 0u, "capture.cutout_relative_rejects_small_delta");
+
+        params.relative = 0.01f; // threshold max(0.01, 0.01*10.5) = 0.105 < 0.5
+        Expect(ComputeDifferentialMask(relA.data(), relB.data(), kSmall, kSmall, params, relOut, &err),
+               "capture.cutout_relative_accept_compute", err);
+        Expect(relOut.foregroundPixels == kSmall * kSmall, "capture.cutout_relative_accepts_delta");
+
+        // Unidirectional: depthB nearer than depthA is never foreground, even with relative=0.
+        params.relative = 0.0f;
+        Expect(ComputeDifferentialMask(relB.data(), relA.data(), kSmall, kSmall, params, relOut, &err),
+               "capture.cutout_unidirectional_compute", err);
+        Expect(relOut.foregroundPixels == 0u, "capture.cutout_unidirectional_b_nearer");
+    }
+
+    // Speckle filter: disabling passes keeps an isolated pixel, one pass removes it.
+    {
+        constexpr uint32_t kSmall = 8;
+        std::vector<float> spA(kSmall * kSmall, 1.0f);
+        std::vector<float> spB(kSmall * kSmall, 1.0f);
+        spA[3 * kSmall + 3] = 0.5f; // isolated 1px foreground sample (B is farther)
+        DifferentialMaskParams params;
+        params.epsilon = 0.01f;
+        params.featherRadius = 0;
+        params.specklePasses = 0;
+        CutoutMaskResult spOut;
+        Expect(ComputeDifferentialMask(spA.data(), spB.data(), kSmall, kSmall, params, spOut, &err),
+               "capture.cutout_speckle_off", err);
+        Expect(spOut.alphaU8[3 * kSmall + 3] == 255u, "capture.cutout_speckle_kept_without_filter");
+
+        params.specklePasses = 1;
+        Expect(ComputeDifferentialMask(spA.data(), spB.data(), kSmall, kSmall, params, spOut, &err),
+               "capture.cutout_speckle_on", err);
+        Expect(spOut.alphaU8[3 * kSmall + 3] == 0u, "capture.cutout_speckle_removed_with_filter");
+    }
+
+    // An SDR frame keeps its values in PNG and TIFF: 0.2140 linear is sRGB 0.5.
+    const std::vector<float> sdrPixel = { 0.21404f, 1.0f, 0.0f, 1.0f };
+    std::vector<uint16_t> srgb16;
+    Expect(TonemapFloatToSrgbU16Rgb(sdrPixel.data(), 1, 1, TonemapMode::ClampSrgb, srgb16, 1.0f, &err) &&
+               srgb16.size() == 3 && srgb16[0] > 32700 && srgb16[0] < 32840 && srgb16[1] == 65535 && srgb16[2] == 0,
+           "capture.tiff16_srgb_values", err);
+
+    // PNG SDR with ClampSrgb must carry source pixels directly (linear->sRGB once, no second tonemap).
+    const std::vector<float> sdrFrame = {
+        0.21404f, 1.0f, 0.0f, 1.0f,
+        0.5f, 0.25f, 0.0f, 1.0f
+    };
+    std::vector<uint8_t> sdrRefRgba;
+    Expect(TonemapFloatToSdrU8(sdrFrame.data(), 2, 1, TonemapMode::ClampSrgb, sdrRefRgba, 1.0f, &err),
+           "capture.png_sdr_reference", err);
+    const auto sdrClampPng = tempDir / "sdr_clamp.png";
+    Expect(WritePngSdrFromFloatRgba(sdrClampPng, sdrFrame.data(), 2, 1, TonemapMode::ClampSrgb, 1.0f, false, &err),
+           "capture.png_sdr_clamp_write", err);
+    DecodedPng8 clampDecoded;
+    std::string pngErr;
+    const bool clampDecodedOk = DecodePng8(ReadAllBytes(sdrClampPng), clampDecoded, &pngErr);
+    Expect(clampDecodedOk && clampDecoded.width == 2 && clampDecoded.height == 1 &&
+               clampDecoded.channels == 3 && clampDecoded.pixels.size() == 6 &&
+               clampDecoded.pixels[0] == sdrRefRgba[0] && clampDecoded.pixels[1] == sdrRefRgba[1] &&
+               clampDecoded.pixels[2] == sdrRefRgba[2] && clampDecoded.pixels[3] == sdrRefRgba[4] &&
+               clampDecoded.pixels[4] == sdrRefRgba[5] && clampDecoded.pixels[5] == sdrRefRgba[6] &&
+               clampDecoded.pixels[0] == 127u && clampDecoded.pixels[1] == 255u && clampDecoded.pixels[2] == 0u,
+           "capture.png_sdr_clamp_pixels", pngErr);
 
     // PNG Gray8 & ACES HDR->SDR PNG
     const auto maskPng = tempDir / "mask.png";
@@ -429,10 +811,95 @@ void TestCaptureIO(const std::filesystem::path& tempDir) {
                exrBytes[3] == 0x01,
            "capture.exr_magic");
 
+    // Decode the EXR and check FP16 HDR RGB, FP32 Z depth and A cutout mask channels.
+    const std::string exrPathStr = exrPath.string();
+    EXRVersion exrVersion{};
+    const int versionRet = ParseEXRVersionFromFile(&exrVersion, exrPathStr.c_str());
+    Expect(versionRet == TINYEXR_SUCCESS, "capture.exr_version");
+    if (versionRet == TINYEXR_SUCCESS) {
+        EXRHeader exrHeader;
+        InitEXRHeader(&exrHeader);
+        const char* exrErr = nullptr;
+        const int headerRet = ParseEXRHeaderFromFile(&exrHeader, &exrVersion, exrPathStr.c_str(), &exrErr);
+        Expect(headerRet == TINYEXR_SUCCESS, "capture.exr_header", exrErr != nullptr ? exrErr : "");
+        if (headerRet == TINYEXR_SUCCESS) {
+            Expect(exrHeader.num_channels == 5, "capture.exr_channel_count",
+                   "got=" + std::to_string(exrHeader.num_channels));
+            int idxA = -1;
+            int idxB = -1;
+            int idxG = -1;
+            int idxR = -1;
+            int idxZ = -1;
+            bool namesOrdered = (exrHeader.num_channels == 5);
+            const char* expectedNames[5] = {"A", "B", "G", "R", "Z"};
+            for (int c = 0; c < exrHeader.num_channels; ++c) {
+                const std::string name(exrHeader.channels[c].name);
+                if (c < 5 && name != expectedNames[c]) {
+                    namesOrdered = false;
+                }
+                if (name == "A") idxA = c;
+                else if (name == "B") idxB = c;
+                else if (name == "G") idxG = c;
+                else if (name == "R") idxR = c;
+                else if (name == "Z") idxZ = c;
+            }
+            Expect(namesOrdered && idxA >= 0 && idxB >= 0 && idxG >= 0 && idxR >= 0 && idxZ >= 0,
+                   "capture.exr_channel_names");
+            if (idxA >= 0 && idxB >= 0 && idxG >= 0 && idxR >= 0 && idxZ >= 0) {
+                Expect(exrHeader.pixel_types[idxA] == TINYEXR_PIXELTYPE_HALF &&
+                           exrHeader.pixel_types[idxB] == TINYEXR_PIXELTYPE_HALF &&
+                           exrHeader.pixel_types[idxG] == TINYEXR_PIXELTYPE_HALF &&
+                           exrHeader.pixel_types[idxR] == TINYEXR_PIXELTYPE_HALF &&
+                           exrHeader.pixel_types[idxZ] == TINYEXR_PIXELTYPE_FLOAT,
+                       "capture.exr_pixel_types");
+                for (int c = 0; c < exrHeader.num_channels; ++c) {
+                    exrHeader.requested_pixel_types[c] = TINYEXR_PIXELTYPE_FLOAT;
+                }
+                EXRImage exrImage;
+                InitEXRImage(&exrImage);
+                const int imageRet = LoadEXRImageFromFile(&exrImage, &exrHeader, exrPathStr.c_str(), &exrErr);
+                Expect(imageRet == TINYEXR_SUCCESS, "capture.exr_decode", exrErr != nullptr ? exrErr : "");
+                if (imageRet == TINYEXR_SUCCESS) {
+                    Expect(exrImage.width == static_cast<int>(kW) && exrImage.height == static_cast<int>(kH),
+                           "capture.exr_dimensions");
+                    const auto* r = reinterpret_cast<const float*>(exrImage.images[idxR]);
+                    const auto* g = reinterpret_cast<const float*>(exrImage.images[idxG]);
+                    const auto* b = reinterpret_cast<const float*>(exrImage.images[idxB]);
+                    const auto* a = reinterpret_cast<const float*>(exrImage.images[idxA]);
+                    const auto* z = reinterpret_cast<const float*>(exrImage.images[idxZ]);
+                    Expect(Near(r[0], 3.5f, 0.01f) && r[0] > 1.0f && Near(g[0], 1.25f, 0.01f) &&
+                               Near(b[0], 0.4f, 0.01f),
+                           "capture.exr_fp16_hdr_values");
+                    Expect(Near(z[0], depthA[0], 1e-5f) && Near(z[8 * kW + 8], depthA[8 * kW + 8], 1e-5f),
+                           "capture.exr_depth_channel");
+                    Expect(Near(a[0], mask.alphaF32[0], 1e-3f) && Near(a[8 * kW + 8], 1.0f, 1e-3f) &&
+                               Near(a[14 * kW + 14], 0.0f, 1e-3f),
+                           "capture.exr_alpha_override");
+                    FreeEXRImage(&exrImage);
+                }
+            }
+            FreeEXRHeader(&exrHeader);
+        }
+        if (exrErr != nullptr) {
+            FreeEXRErrorMessage(exrErr);
+        }
+    }
+
     // AsyncCaptureWriter bundle + JSON sidecar
     const auto sessionDir = tempDir / "session";
     {
         AsyncCaptureWriter writer(2, tempDir);
+        const auto firstSession = writer.SessionDir();
+        Expect(firstSession.parent_path() == tempDir, "capture.session_under_root");
+        writer.SetCustomRootDir(tempDir);
+        Expect(writer.SessionDir() == firstSession, "capture.same_root_keeps_session");
+        const auto otherRoot = tempDir / "other_root";
+        writer.SetCustomRootDir(otherRoot);
+        Expect(writer.SessionDir() != firstSession &&
+                   writer.SessionDir().parent_path() == otherRoot,
+               "capture.new_root_changes_session");
+        writer.SetCustomRootDir(tempDir);
+        Expect(writer.SessionDir().parent_path() == tempDir, "capture.root_returns");
         writer.SetSessionDir(sessionDir);
 
         CaptureJob job;
@@ -446,6 +913,8 @@ void TestCaptureIO(const std::filesystem::path& tempDir) {
         job.writeMaskPng = true;
         job.writeSdrPng = true;
         job.writeJsonSidecar = true;
+        job.metadata.missing.push_back("depth: test reason");
+        job.metadata.missing.push_back("dlss 5: test note");
         job.metadata.focalMm = 35.0f;
         job.metadata.vfovDeg = 37.85f;
         job.metadata.lut.name = "Kodak_2383_Clean.cube";
@@ -464,8 +933,191 @@ void TestCaptureIO(const std::filesystem::path& tempDir) {
     const auto sidecar = ReadAllBytes(sessionDir / "shot_0001.json");
     const std::string sidecarText(sidecar.begin(), sidecar.end());
     Expect(sidecarText.find("Kodak_2383_Clean.cube") != std::string::npos, "capture.bundle_json_content");
+    Expect(sidecarText.find("\"missing\"") != std::string::npos &&
+               sidecarText.find("depth: test reason") != std::string::npos &&
+               sidecarText.find("dlss 5: test note") != std::string::npos,
+           "capture.bundle_json_missing");
+    Expect(sidecarText.find("\"files\"") != std::string::npos &&
+               sidecarText.find("shot_0001.exr") != std::string::npos &&
+               sidecarText.find("shot_0001_depth.tif") != std::string::npos &&
+               sidecarText.find("shot_0001_mask.png") != std::string::npos &&
+               sidecarText.find("shot_0001.json") != std::string::npos,
+           "capture.bundle_json_files");
+
+    // Missing metadata notes are omitted when empty and written at top level when present.
+    ShotMetadata quietMeta;
+    const std::string quietJson = SerializeShotMetadataJson(quietMeta);
+    Expect(quietJson.find("\"missing\"") == std::string::npos, "capture.sidecar_no_missing_when_empty");
+    ShotMetadata notedMeta;
+    notedMeta.missing.push_back("tiff: beauty TIFF not requested");
+    const auto notedJsonPath = tempDir / "noted.json";
+    Expect(WriteShotMetadataJson(notedJsonPath, notedMeta, &err), "capture.sidecar_noted_write", err);
+    const auto notedBytes = ReadAllBytes(notedJsonPath);
+    const std::string notedJson(notedBytes.begin(), notedBytes.end());
+    Expect(notedJson.find("\"missing\"") != std::string::npos &&
+               notedJson.find("tiff: beauty TIFF not requested") != std::string::npos,
+           "capture.sidecar_missing_note");
 
     std::cout << "[PASS] Capture I/O (TIFF, Cutout Mask, PNG, FP16 EXR, Async Bundle)\n";
+}
+
+// ============================================================================
+// 7. DLSS 5 Neural Rendering Filter Studio (Presets, Multi-Pass, IPC, INI)
+// ============================================================================
+void TestDlss5NrFilters(const std::filesystem::path& tempDir) {
+    using namespace s6::optics;
+
+    // All 7 built-in presets are well-formed and bounded.
+    Expect(kNrFilterPresets.size() == static_cast<std::size_t>(NrFilterPreset::Count), "nr.preset_count_7");
+    for (std::size_t i = 0; i < kNrFilterPresets.size(); ++i) {
+        const auto& meta = GetNrFilterPresetMeta(static_cast<uint8_t>(i));
+        const auto d = MakePresetFilterSettings(meta.id);
+        Expect(meta.uiLabel && meta.uiLabel[0] != '\0' && meta.shortId && meta.shortId[0] != '\0', "nr.preset_meta");
+        Expect(d.passes >= 1u && d.passes <= static_cast<uint8_t>(kMaxNrPasses), "nr.preset_passes_range");
+        Expect(d.intensity >= 0.0f && d.intensity <= 1.5f, "nr.preset_intensity_range");
+        Expect(d.localStructure >= 0.0f && d.localStructure <= 2.0f, "nr.preset_struct_range");
+        Expect(d.localTone >= 0.0f && d.localTone <= 2.0f, "nr.preset_tone_range");
+    }
+
+    // Standard is untouched VODKA passthrough; community recipes override tuning.
+    const auto stdPreset = MakePresetFilterSettings(NrFilterPreset::Standard);
+    Expect(!stdPreset.overrideTuning && stdPreset.passes == 1u, "nr.standard_passthrough");
+
+    const auto natPreset = MakePresetFilterSettings(NrFilterPreset::NaturalFaithful);
+    Expect(natPreset.overrideTuning && natPreset.style == static_cast<uint8_t>(NrStyle::Natural) &&
+               natPreset.localStructure < 1.0f && natPreset.localTone < 0.7f,
+           "nr.natural_faithful");
+
+    const auto cinePreset = MakePresetFilterSettings(NrFilterPreset::CinematicClean);
+    Expect(cinePreset.overrideTuning && cinePreset.style == static_cast<uint8_t>(NrStyle::Cinematic), "nr.cinematic_clean");
+
+    const auto portPreset = MakePresetFilterSettings(NrFilterPreset::PortraitKeepFaces);
+    Expect(portPreset.overrideTuning && portPreset.skinStructure > 0.0f && portPreset.skinStructure <= 0.5f &&
+               portPreset.useAutoMask,
+           "nr.portrait_keep_faces");
+
+    // Photoreal 2-Pass Mix: Pass 1 Natural -> Pass 2 Cinematic.
+    const auto p2Preset = MakePresetFilterSettings(NrFilterPreset::Photoreal2Pass);
+    const auto p2Plan = BuildNrPassPlan(p2Preset, false, true);
+    Expect(p2Plan.count == 2 && p2Plan.overrideTuning, "nr.photoreal_2pass_count");
+    Expect(p2Plan.passes[0].style == static_cast<int32_t>(NrStyle::Natural) &&
+               p2Plan.passes[1].style == static_cast<int32_t>(NrStyle::Cinematic),
+           "nr.photoreal_2pass_styles");
+
+    // Editorial 3-Pass defaults to Multi-Pass on Capture Only: 1 pass live, 3 passes on capture.
+    const auto e3Preset = MakePresetFilterSettings(NrFilterPreset::Editorial3Pass);
+    Expect(e3Preset.passes == 3u && e3Preset.multipassCaptureOnly, "nr.editorial_3pass_defaults");
+    const auto e3Live = BuildNrPassPlan(e3Preset, false, true);
+    const auto e3Cap = BuildNrPassPlan(e3Preset, true, true);
+    Expect(e3Live.count == 1, "nr.editorial_3pass_live_1p");
+    Expect(e3Cap.count == 3 &&
+               e3Cap.passes[0].style == static_cast<int32_t>(NrStyle::Natural) &&
+               e3Cap.passes[1].style == static_cast<int32_t>(NrStyle::Natural) &&
+               e3Cap.passes[2].style == static_cast<int32_t>(NrStyle::Cinematic),
+           "nr.editorial_3pass_capture_styles");
+
+    // Custom 3-pass progressive attenuation and fallback when multipass is disallowed.
+    NrFilterSettings custom{};
+    custom.preset = static_cast<uint8_t>(NrFilterPreset::Custom);
+    custom.passes = 3u;
+    custom.style = static_cast<uint8_t>(NrStyle::Natural);
+    custom.intensity = 1.0f;
+    custom.localStructure = 0.80f;
+    custom.localTone = 0.60f;
+    custom.skinStructure = 0.35f;
+    custom.useAutoMask = true;
+    custom.multipassCaptureOnly = false;
+    custom.overrideTuning = true;
+    const auto cPlan = BuildNrPassPlan(custom, false, true);
+    Expect(cPlan.count == 3 &&
+               cPlan.passes[0].intensity > cPlan.passes[1].intensity &&
+               cPlan.passes[1].intensity > cPlan.passes[2].intensity,
+           "nr.custom_3pass_attenuation");
+    const auto cFallback = BuildNrPassPlan(custom, true, false);
+    Expect(cFallback.count == 1, "nr.multipass_disallowed_fallback");
+
+    // 512-byte IPC Seqlock round-trip preserves all DLSS 5 filter fields.
+    alignas(64) s6::ipc::ShutterSixIpcBlock shared{};
+    s6::ipc::ShutterSixIpcBlock tx{};
+    tx.nrFilterPreset = custom.preset;
+    tx.nrPasses = custom.passes;
+    tx.nrStyle = custom.style;
+    tx.nrFilterFlags = PackNrFilterFlags(custom);
+    tx.nrIntensity = custom.intensity;
+    tx.nrLocalStructure = custom.localStructure;
+    tx.nrLocalTone = custom.localTone;
+    tx.nrSkinStructure = custom.skinStructure;
+    tx.nrActivePasses = 3u;
+    tx.nrHookState = 0x07u;
+    s6::ipc::SeqlockWrite(&shared, tx);
+    s6::ipc::ShutterSixIpcBlock rx{};
+    Expect(s6::ipc::SeqlockRead(&shared, rx), "nr.ipc_seqlock_read");
+    Expect(rx.nrFilterPreset == custom.preset && rx.nrPasses == 3u && rx.nrStyle == custom.style &&
+               rx.nrFilterFlags == PackNrFilterFlags(custom) &&
+               Near(rx.nrLocalStructure, 0.80f) && Near(rx.nrLocalTone, 0.60f) &&
+               Near(rx.nrSkinStructure, 0.35f) && rx.nrActivePasses == 3u && rx.nrHookState == 0x07u,
+           "nr.ipc_roundtrip");
+
+    // INI persistence round-trip (custom explicit skin + auto skin).
+    const auto iniDir = tempDir / "nr_ini_test";
+    vc::SaveDlssNrFilter(iniDir, custom);
+    const auto loaded = vc::LoadDlssNrFilter(iniDir);
+    Expect(loaded.preset == custom.preset && loaded.passes == 3u && loaded.style == custom.style &&
+               Near(loaded.intensity, 1.0f, 1e-2f) && Near(loaded.localStructure, 0.80f, 1e-2f) &&
+               Near(loaded.localTone, 0.60f, 1e-2f) && Near(loaded.skinStructure, 0.35f, 1e-2f) &&
+               loaded.useAutoMask && !loaded.multipassCaptureOnly && loaded.overrideTuning,
+           "nr.ini_roundtrip_custom");
+
+    vc::SaveDlssNrFilter(iniDir, e3Preset);
+    const auto loadedE3 = vc::LoadDlssNrFilter(iniDir);
+    Expect(loadedE3.preset == static_cast<uint8_t>(NrFilterPreset::Editorial3Pass) &&
+               loadedE3.passes == 3u && loadedE3.skinStructure < 0.0f && loadedE3.multipassCaptureOnly &&
+               loadedE3.allowStandalone,
+           "nr.ini_roundtrip_auto_skin");
+
+    // Standalone NR fallback routing, CreateFeature dimension filter, and INI opt-out persistence.
+    Expect(!IsRealNrCreateDimensions(0u, 0u) && !IsRealNrCreateDimensions(3840u, 0u) &&
+               IsRealNrCreateDimensions(3840u, 2160u),
+           "nr.create_dimensions_filter");
+    Expect(!ShouldRunStandaloneNr(true, false, true, true, 1, false), "nr.standalone_yields_to_vodka");
+    Expect(!ShouldRunStandaloneNr(false, true, true, true, 1, false), "nr.standalone_yields_to_tech");
+    Expect(!ShouldRunStandaloneNr(false, false, true, false, 1, false), "nr.standalone_respects_optout");
+    Expect(!ShouldRunStandaloneNr(false, false, true, true, 0, false), "nr.standalone_off_mode");
+    Expect(ShouldRunStandaloneNr(false, false, true, true, 1, false), "nr.standalone_live_active");
+    Expect(!ShouldRunStandaloneNr(false, false, true, true, 2, false), "nr.standalone_caponly_idle");
+    Expect(ShouldRunStandaloneNr(false, false, true, true, 2, true), "nr.standalone_caponly_capture");
+    Expect(IsNrControlAvailable(false, true, true) && !IsNrControlAvailable(false, true, false) &&
+               IsNrControlAvailable(true, false, false),
+           "nr.control_available_routing");
+
+    NrFilterSettings noStandalone = custom;
+    noStandalone.allowStandalone = false;
+    vc::SaveDlssNrFilter(iniDir, noStandalone);
+    const auto loadedNoSt = vc::LoadDlssNrFilter(iniDir);
+    Expect(!loadedNoSt.allowStandalone && (PackNrFilterFlags(loadedNoSt) & NrFilterFlags::kAllowStandalone) == 0u,
+           "nr.ini_roundtrip_allow_standalone_off");
+
+    // JSON sidecar records DLSS 5 filter metadata.
+    shuttersix::capture::ShotMetadata meta{};
+    meta.dlss5Nr.detected = true;
+    meta.dlss5Nr.mode = "live";
+    meta.dlss5Nr.activeForShot = true;
+    meta.dlss5Nr.preset = "photoreal_2pass";
+    meta.dlss5Nr.passes = 2;
+    meta.dlss5Nr.style = "natural";
+    meta.dlss5Nr.localStructure = 0.65f;
+    meta.dlss5Nr.localTone = 0.50f;
+    meta.dlss5Nr.skinStructure = -1.0f;
+    meta.dlss5Nr.useAutoMask = true;
+    meta.dlss5Nr.multipassCaptureOnly = false;
+    const std::string json = shuttersix::capture::SerializeShotMetadataJson(meta);
+    Expect(json.find("\"preset\": \"photoreal_2pass\"") != std::string::npos &&
+               json.find("\"passes\": 2") != std::string::npos &&
+               json.find("\"local_structure\"") != std::string::npos &&
+               json.find("\"multipass_capture_only\": false") != std::string::npos,
+           "nr.json_sidecar_fields");
+
+    std::cout << "[PASS] DLSS 5 NR Filter Studio (Presets, Multi-Pass, IPC, INI)\n";
 }
 
 } // namespace
@@ -488,6 +1140,7 @@ int RunShutterSixUnitTests() {
     TestIpcFraming();
     TestCubeLuts(repoRoot);
     TestCaptureIO(tempDir);
+    TestDlss5NrFilters(tempDir);
 
     std::filesystem::remove_all(tempDir, ec);
 

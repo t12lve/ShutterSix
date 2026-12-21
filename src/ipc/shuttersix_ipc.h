@@ -149,8 +149,20 @@ struct alignas(64) ShutterSixIpcBlock {
     uint32_t timeToggleSeq = 0u;
     uint32_t hudToggleSeq = 0u;
 
-    // 0x1DC: Reserved for future ABI-compatible expansion
-    uint8_t reserved[36]{};
+    // 0x1DC: DLSS 5 Neural Rendering filter preset, per-pass tuning & live status (20 bytes)
+    uint8_t nrFilterPreset = 0u;      // s6::optics::NrFilterPreset (0=Standard .. 6=Custom)
+    uint8_t nrPasses = 1u;            // 1..3 user-selected pass count
+    uint8_t nrStyle = 0u;             // 0=Standard, 1=Natural, 2=Cinematic
+    uint8_t nrFilterFlags = 1u;       // s6::optics::NrFilterFlags (bit0=AutoMask, bit1=MultipassCapOnly, bit2=Override)
+    float nrLocalStructure = 1.0f;    // DLSSNR.LocalStructureStrength (0.0..2.0)
+    float nrLocalTone = 1.0f;         // DLSSNR.LocalToneStrength (0.0..2.0)
+    float nrSkinStructure = -1.0f;    // DLSSNR.SkinStructureStrength (-1.0 = auto, or 0.0..2.0)
+    uint8_t nrActivePasses = 0u;      // pipe -> UI: effective pass count last executed (0..3)
+    uint8_t nrHookState = 0u;         // pipe -> UI: bit0=tuningWritable, bit1=multipassOk, bit2=dedicatedHandles
+    uint8_t nrPad[2]{};
+
+    // 0x1F0: Reserved for future ABI-compatible expansion
+    uint8_t reserved[16]{};
 };
 
 static_assert(sizeof(ShutterSixIpcBlock) == 512, "ShutterSixIpcBlock must be exactly 512 bytes");

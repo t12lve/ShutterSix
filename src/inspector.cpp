@@ -7,6 +7,7 @@
 #include "lights/light_rig.h"
 #include "optics/focal_math.h"
 #include "paths/spline_path.h"
+#include "ui/drawer_state.h"
 #include "ui/rangefinder_ui.h"
 
 #include <imgui.h>
@@ -15,6 +16,7 @@
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -46,7 +48,7 @@ s6::paths::PathNode MakeNodeFromCamera(const CamState& cam, const s6::ui::Rangef
     return n;
 }
 
-void SyncVmFromRuntime(const Config& config, const ImGuiIO& io) {
+void SyncVmFromRuntime(const Config& config) {
     const SessionSnapshot snap = FreeCam::GetSnapshot();
     const SessionControls ctrl = FreeCam::GetControls();
     const auto slots = FreeCam::GetSlots();
@@ -57,14 +59,11 @@ void SyncVmFromRuntime(const Config& config, const ImGuiIO& io) {
     g_vm.freecamActive = snap.active;
     g_vm.drawerOpen = true;
     g_vm.telemetryVisible = (config.hudMode != HudMode::Hidden);
-    g_vm.viewportW = static_cast<uint32_t>(std::max(1.0f, io.DisplaySize.x));
-    g_vm.viewportH = static_cast<uint32_t>(std::max(1.0f, io.DisplaySize.y));
     g_vm.nativeW = hs.nativeW > 0u ? hs.nativeW : g_vm.viewportW;
     g_vm.nativeH = hs.nativeH > 0u ? hs.nativeH : g_vm.viewportH;
     g_vm.hotsampleW = hs.active ? hs.targetW : 0u;
     g_vm.hotsampleH = hs.active ? hs.targetH : 0u;
-    g_vm.uiScale = std::clamp((io.DisplaySize.y / 1080.0f) * config.menuScale, 0.75f, 1.75f);
-    g_vm.frametimeMs = io.DeltaTime * 1000.0f;
+    g_vm.hudCorner = static_cast<int>(config.hudCorner);
 
     g_vm.pos[0] = snap.cam.pos[0];
     g_vm.pos[1] = snap.cam.pos[1];
@@ -77,6 +76,9 @@ void SyncVmFromRuntime(const Config& config, const ImGuiIO& io) {
     g_vm.nearClip = ctrl.nearClip;
     g_vm.speed = snap.cam.speed;
     g_vm.damping = FreeCam::Damping();
+    g_vm.padLookRate = config.padLookRate;
+    g_vm.responseExpo = config.responseExpo;
+    g_vm.mouseSens = config.mouseSens;
     g_vm.freezePlayer = FreeCam::FreezePlayer();
     g_vm.foliageLodPersist = ctrl.foliageLodPersist;
     g_vm.nativeDofDisabled = ctrl.nativeDofDisabled;
@@ -87,7 +89,7 @@ void SyncVmFromRuntime(const Config& config, const ImGuiIO& io) {
     g_vm.useHardPause = ctrl.hardPause;
     g_vm.timeScale = ctrl.timeScale;
     g_vm.timeOfDayHours = ctrl.timeOfDayHours;
-    g_vm.weatherIndex = std::clamp(ctrl.weatherIndex >= 0 ? ctrl.weatherIndex : 0, 0, 6);
+    g_vm.weatherIndex = ctrl.weatherIndex;
     g_vm.wetness = ctrl.wetnessOverride >= 0.0f ? ctrl.wetnessOverride : 0.0f;
     g_vm.puddles = ctrl.puddleOverride >= 0.0f ? ctrl.puddleOverride : 0.0f;
     g_vm.playerVisible = ctrl.playerVisible;
@@ -159,114 +161,90 @@ void SyncVmFromRuntime(const Config& config, const ImGuiIO& io) {
     }
 }
 
-void PushRuntimeControlsFromVm(const Config& config) {
-    FreeCam::SetFoliageLodPersist(g_vm.foliageLodPersist);
-    FreeCam::SetNativeDofDisabled(g_vm.nativeDofDisabled);
-    FreeCam::SetRemoveLetterbox(g_vm.letterboxRemoved);
-    FreeCam::SetGameHudHidden(g_vm.gameHudHidden);
-    Input::SetFocusLossGuard(g_vm.focusLossGuard);
-    FreeCam::SetTimestop(g_vm.timePaused, g_vm.useHardPause);
-    FreeCam::SetTimeScale(g_vm.timeScale);
-    FreeCam::SetTimeOfDay(true, g_vm.timeOfDayHours);
-    FreeCam::SetWeatherIndex(g_vm.weatherIndex);
-    FreeCam::SetWetnessOverride(g_vm.wetness);
-    FreeCam::SetPuddleOverride(g_vm.puddles);
-    FreeCam::SetPlayerVisible(g_vm.playerVisible);
-    FreeCam::SetPlayerInvincible(g_vm.playerInvincible);
-    FreeCam::SetFreezeNpcs(g_vm.freezeNpcs);
+// Sends to the runtime only what the user changed: a control that nobody touched never overrides the game.
+void ApplyEdits(const s6::drawer::State& a, const s6::drawer::State& b) {
+    if (a.vFovDeg != b.vFovDeg) FreeCam::SetFov(b.vFovDeg);
+    if (a.rollDeg != b.rollDeg) FreeCam::SetRoll(b.rollDeg);
+    if (a.speed != b.speed) FreeCam::SetSpeed(b.speed);
+    if (a.damping != b.damping) FreeCam::SetDamping(b.damping);
+    if (a.padLookRate != b.padLookRate || a.responseExpo != b.responseExpo || a.mouseSens != b.mouseSens) {
+        DxgiHook::SetControlTuning(b.padLookRate, b.responseExpo, b.mouseSens);
+    }
+    if (a.nearClip != b.nearClip) FreeCam::SetNearClip(b.nearClip);
+    if (a.foliageLodPersist != b.foliageLodPersist) FreeCam::SetFoliageLodPersist(b.foliageLodPersist != 0);
+    if (a.nativeDofDisabled != b.nativeDofDisabled) FreeCam::SetNativeDofDisabled(b.nativeDofDisabled != 0);
+    if (a.focusLossGuard != b.focusLossGuard) Input::SetFocusLossGuard(b.focusLossGuard != 0);
+    if (a.useHardPause != b.useHardPause) FreeCam::SetTimestop(FreeCam::GetControls().timePaused, b.useHardPause != 0);
+    if (a.timeScale != b.timeScale) FreeCam::SetTimeScale(b.timeScale);
+    if (a.timeOfDayHours != b.timeOfDayHours) FreeCam::SetTimeOfDay(true, b.timeOfDayHours);
+    if (a.weatherIndex != b.weatherIndex) FreeCam::SetWeatherIndex(b.weatherIndex);
+    if (a.wetness != b.wetness) FreeCam::SetWetnessOverride(b.wetness);
+    if (a.puddles != b.puddles) FreeCam::SetPuddleOverride(b.puddles);
+    if (a.playerVisible != b.playerVisible) FreeCam::SetPlayerVisible(b.playerVisible != 0);
+    if (a.playerInvincible != b.playerInvincible) FreeCam::SetPlayerInvincible(b.playerInvincible != 0);
+    if (a.freezeNpcs != b.freezeNpcs) FreeCam::SetFreezeNpcs(b.freezeNpcs != 0);
 
-    // Sync active path metadata
-    if (g_vm.activePathIndex >= 0) {
-        if (auto* p = FreeCam::Paths().GetPathMutable(static_cast<size_t>(g_vm.activePathIndex))) {
-            p->loop = g_vm.pathLoop;
-            p->playerRelative = g_vm.pathPlayerRelative;
-            p->shakeAmplitude = g_vm.shakeAmplitude;
-            p->shakeFrequency = g_vm.shakeFrequency;
+    // After a new selection the other fields still describe the previous path or light: do not copy them over.
+    if (a.activePathIndex != b.activePathIndex) {
+        g_vm.activePathIndex = b.activePathIndex;
+    } else if (b.activePathIndex >= 0) {
+        if (auto* p = FreeCam::Paths().GetPathMutable(static_cast<size_t>(b.activePathIndex))) {
+            if (a.pathLoop != b.pathLoop) p->loop = b.pathLoop != 0;
+            if (a.pathPlayerRelative != b.pathPlayerRelative) p->playerRelative = b.pathPlayerRelative != 0;
+            if (a.shakeAmplitude != b.shakeAmplitude) p->shakeAmplitude = b.shakeAmplitude;
+            if (a.shakeFrequency != b.shakeFrequency) p->shakeFrequency = b.shakeFrequency;
         }
     }
 
-    // Sync active light rig metadata
+    if (a.selectedLightIndex != b.selectedLightIndex) {
+        g_vm.selectedLightIndex = b.selectedLightIndex;
+        return;
+    }
     s6::lights::LightRig rig = FreeCam::ActiveRig();
-    rig.dimAmbient = g_vm.dimAmbient;
-    rig.ambientDimAmount = g_vm.ambientDimAmount;
-    if (g_vm.selectedLightIndex >= 0 && static_cast<size_t>(g_vm.selectedLightIndex) < rig.lights.size()) {
-        auto& l = rig.lights[static_cast<size_t>(g_vm.selectedLightIndex)];
-        l.enabled = g_vm.lightEnabled;
-        l.type = static_cast<s6::lights::LightType>(g_vm.lightType);
-        l.attachMode = static_cast<s6::lights::LightAttachMode>(g_vm.lightAttachMode);
-        l.useKelvin = g_vm.lightUseKelvin;
-        l.kelvin = g_vm.lightKelvin;
-        l.rgb[0] = g_vm.lightRgb[0];
-        l.rgb[1] = g_vm.lightRgb[1];
-        l.rgb[2] = g_vm.lightRgb[2];
-        l.intensity = g_vm.lightIntensity;
-        l.range = g_vm.lightRange;
-        l.innerConeDeg = g_vm.lightInnerConeDeg;
-        l.outerConeDeg = g_vm.lightOuterConeDeg;
-        l.castShadows = g_vm.lightCastShadows;
+    if (b.selectedLightIndex < 0 || static_cast<size_t>(b.selectedLightIndex) >= rig.lights.size()) {
+        return;
     }
+    auto& l = rig.lights[static_cast<size_t>(b.selectedLightIndex)];
+    if (a.lightEnabled != b.lightEnabled) l.enabled = b.lightEnabled != 0;
+    if (a.lightType != b.lightType) l.type = static_cast<s6::lights::LightType>(b.lightType);
+    if (a.lightAttachMode != b.lightAttachMode) l.attachMode = static_cast<s6::lights::LightAttachMode>(b.lightAttachMode);
+    if (a.lightUseKelvin != b.lightUseKelvin) l.useKelvin = b.lightUseKelvin != 0;
+    if (a.lightKelvin != b.lightKelvin) l.kelvin = b.lightKelvin;
+    if (a.lightR != b.lightR) l.rgb[0] = b.lightR;
+    if (a.lightG != b.lightG) l.rgb[1] = b.lightG;
+    if (a.lightB != b.lightB) l.rgb[2] = b.lightB;
+    if (a.lightIntensity != b.lightIntensity) l.intensity = b.lightIntensity;
+    if (a.lightRange != b.lightRange) l.range = b.lightRange;
+    if (a.lightInnerConeDeg != b.lightInnerConeDeg) l.innerConeDeg = b.lightInnerConeDeg;
+    if (a.lightOuterConeDeg != b.lightOuterConeDeg) l.outerConeDeg = b.lightOuterConeDeg;
+    if (a.lightCastShadows != b.lightCastShadows) l.castShadows = b.lightCastShadows != 0;
     FreeCam::SetActiveRig(rig);
-
-    FreeCam::SyncIpc(config, nullptr, g_vm.drawerOpen);
 }
 
-} // namespace
-
-bool IsOpen() {
-    return g_isOpen;
-}
-
-void Render(bool* open, Config& config, const std::filesystem::path& moduleDir) {
-    g_isOpen = (open != nullptr && *open);
-    if (!g_isOpen) {
-        FreeCam::SetKeyCapture(false);
-        Input::ResetMenuState();
-        return;
-    }
-
-    const ImGuiIO& io = ImGui::GetIO();
-    const float frameDt = std::clamp(io.DeltaTime, 0.001f, 0.1f);
-    const MenuInput nav = Input::PollMenu(frameDt, io.WantTextInput);
-    if (nav.quickTeleport) {
-        FreeCam::TeleportPlayerHere(FreeCam::TeleportGroundSnap());
-    }
-    if (nav.back) {
-        *open = false;
-        g_isOpen = false;
-        Input::ResetMenuState();
-        return;
-    }
-
-    SyncVmFromRuntime(config, io);
-
+// What the buttons do. Used by the standalone drawer and, through commands, by the ReShade drawer.
+s6::ui::RangefinderCallbacks MakeCallbacks() {
     s6::ui::RangefinderCallbacks cb;
     cb.onToggleFreecam = []() { FreeCam::Toggle(); };
     cb.onResetCamera = []() { FreeCam::ResetToPlayer(); };
     cb.onTeleportPlayer = []() { FreeCam::TeleportPlayerHere(FreeCam::TeleportGroundSnap()); };
-    cb.onFocalChanged = [](float focalMm) { FreeCam::SetFov(s6::optics::FocalMmToVFovDeg(focalMm)); };
-    cb.onVFovChanged = [](float vFovDeg) { FreeCam::SetFov(vFovDeg); };
-    cb.onRollChanged = [](float rollDeg) { FreeCam::SetRoll(rollDeg); };
-    cb.onSpeedChanged = [](float speed) { FreeCam::SetSpeed(speed); };
-    cb.onDampingChanged = [](float damping) { FreeCam::SetDamping(damping); };
-    cb.onNearClipChanged = [](float nearClip) { FreeCam::SetNearClip(nearClip); };
     cb.onSaveSlot = [](int slotIdx) {
         if (FreeCam::SaveSlot(static_cast<size_t>(slotIdx))) {
             char lbl[16]{};
             std::snprintf(lbl, sizeof(lbl), "SLOT %d", slotIdx + 1);
-            s6::ui::PushToast(lbl, "SAVED", s6::ui::ToastTone::Success, "slot");
+            FreeCam::PushIpcToast(lbl, "SAVED", 2u);
         }
     };
     cb.onRecallSlot = [](int slotIdx) {
         if (FreeCam::RecallSlot(static_cast<size_t>(slotIdx))) {
             char lbl[16]{};
             std::snprintf(lbl, sizeof(lbl), "SLOT %d", slotIdx + 1);
-            s6::ui::PushToast(lbl, "RECALLED", s6::ui::ToastTone::Neutral, "slot");
+            FreeCam::PushIpcToast(lbl, "RECALLED", 0u);
         }
     };
 
     cb.onCaptureShutter = []() {
         FreeCam::TriggerShutter();
-        s6::ui::PushToast("SHUTTER", "CAPTURED", s6::ui::ToastTone::Success, "shutter");
+        FreeCam::PushIpcToast("SHUTTER", "CAPTURING", 2u);
     };
     cb.onOpenCaptureFolder = []() {
         if (!g_vm.captureDir.empty()) {
@@ -279,22 +257,31 @@ void Render(bool* open, Config& config, const std::filesystem::path& moduleDir) 
         if (DxgiHook::ApplyHotsample(w, h)) {
             char buf[32]{};
             std::snprintf(buf, sizeof(buf), "%ux%u", w, h);
-            s6::ui::PushToast("HOTSAMPLE", buf, s6::ui::ToastTone::Active, "hotsample");
+            FreeCam::PushIpcToast("HOTSAMPLE", buf, 1u);
         }
     };
     cb.onRestoreNativeRes = []() {
         if (DxgiHook::RestoreNativeResolution()) {
-            s6::ui::PushToast("HOTSAMPLE", "NATIVE", s6::ui::ToastTone::Neutral, "hotsample");
+            FreeCam::PushIpcToast("HOTSAMPLE", "NATIVE", 0u);
         }
     };
     cb.onFrameSkip = [](int frames) {
         FreeCam::QueueFrameSkip(frames);
         char buf[16]{};
         std::snprintf(buf, sizeof(buf), "+%d", frames);
-        s6::ui::PushToast("FRAME SKIP", buf, s6::ui::ToastTone::Neutral, "frameskip");
+        FreeCam::PushIpcToast("FRAME SKIP", buf, 0u);
     };
 
     cb.onToggleTelemetry = []() { DxgiHook::ToggleTelemetryStrip(); };
+    cb.onToggleTimestop = []() { FreeCam::ToggleTimestop(); };
+    cb.onToggleGameHud = []() { FreeCam::ToggleGameHud(); };
+    cb.onReleaseWorld = []() {
+        FreeCam::SetTimeOfDay(false, 12.0f);
+        FreeCam::SetWeatherIndex(-1);
+        FreeCam::SetWetnessOverride(-1.0f);
+        FreeCam::SetPuddleOverride(-1.0f);
+        FreeCam::PushIpcToast("WORLD", "GAME CONTROL", 0u);
+    };
 
     cb.onPathCreate = [](const std::string& name) {
         const size_t idx = FreeCam::Paths().CreatePath(name);
@@ -302,6 +289,7 @@ void Render(bool* open, Config& config, const std::filesystem::path& moduleDir) 
     };
     cb.onPathDelete = [](int idx) {
         if (idx >= 0) {
+            FreeCam::SetPathPlaying(false);
             (void)FreeCam::Paths().DeletePath(static_cast<size_t>(idx));
         }
     };
@@ -336,7 +324,10 @@ void Render(bool* open, Config& config, const std::filesystem::path& moduleDir) 
                                           static_cast<size_t>(g_vm.nodeCount - 1));
     };
     cb.onPathTogglePlay = []() {
-        if (g_vm.activePathIndex >= 0) {
+        if (g_vm.activePathIndex >= 0 && g_vm.nodeCount > 0) {
+            if (!FreeCam::IsActive()) {
+                FreeCam::SetActive(true); // a path moves the FreeCam
+            }
             FreeCam::SetPathPlaying(!FreeCam::IsPathPlaying(), static_cast<size_t>(g_vm.activePathIndex), g_vm.pathLoop);
         }
     };
@@ -347,15 +338,16 @@ void Render(bool* open, Config& config, const std::filesystem::path& moduleDir) 
     };
     cb.onPathSaveJson = []() {
         if (s6::paths::SavePathsJson(s6::paths::GetDefaultPathsJsonPath(), FreeCam::Paths().GetPaths())) {
-            s6::ui::PushToast("PATHS", "SAVED", s6::ui::ToastTone::Success, "paths_io");
+            FreeCam::PushIpcToast("PATHS", "SAVED", 2u);
         }
     };
     cb.onPathLoadJson = []() {
         std::vector<s6::paths::CameraPath> loaded;
         if (s6::paths::LoadPathsJson(s6::paths::GetDefaultPathsJsonPath(), loaded)) {
+            FreeCam::SetPathPlaying(false);
             FreeCam::Paths().GetPathsMutable() = std::move(loaded);
             g_vm.activePathIndex = FreeCam::Paths().GetPaths().empty() ? -1 : 0;
-            s6::ui::PushToast("PATHS", "LOADED", s6::ui::ToastTone::Success, "paths_io");
+            FreeCam::PushIpcToast("PATHS", "LOADED", 2u);
         }
     };
 
@@ -384,7 +376,7 @@ void Render(bool* open, Config& config, const std::filesystem::path& moduleDir) 
     cb.onLightSaveRig = []() {
         std::vector<s6::lights::LightRig> rigs{ FreeCam::ActiveRig() };
         if (s6::lights::SaveRigsJson(s6::lights::GetDefaultRigsJsonPath(), rigs)) {
-            s6::ui::PushToast("LIGHT RIG", "SAVED", s6::ui::ToastTone::Success, "rig_io");
+            FreeCam::PushIpcToast("LIGHT RIG", "SAVED", 2u);
         }
     };
     cb.onLightLoadRig = []() {
@@ -392,7 +384,7 @@ void Render(bool* open, Config& config, const std::filesystem::path& moduleDir) 
         if (s6::lights::LoadRigsJson(s6::lights::GetDefaultRigsJsonPath(), rigs) && !rigs.empty()) {
             FreeCam::SetActiveRig(rigs.front());
             g_vm.selectedLightIndex = rigs.front().lights.empty() ? -1 : 0;
-            s6::ui::PushToast("LIGHT RIG", "LOADED", s6::ui::ToastTone::Success, "rig_io");
+            FreeCam::PushIpcToast("LIGHT RIG", "LOADED", 2u);
         }
     };
 
@@ -401,8 +393,116 @@ void Render(bool* open, Config& config, const std::filesystem::path& moduleDir) 
         const float curHeadingDeg = snap.playerHeadingRad * (180.0f / 3.14159265358979323846f);
         FreeCam::RepositionPlayer(snap.playerPos[0] + dx, snap.playerPos[1] + dy, snap.playerPos[2] + dz, curHeadingDeg + dHeadingDeg);
     };
+    return cb;
+}
 
-    cb.onStateDirty = [&config]() { PushRuntimeControlsFromVm(config); };
+std::mutex g_remoteMutex;
+s6::drawer::State g_published{};
+bool g_hasPublished = false;
+
+struct RemoteItem {
+    bool isEdit = false;
+    s6::drawer::State before{};
+    s6::drawer::State after{};
+    s6::drawer::Request request{};
+};
+std::vector<RemoteItem> g_remoteQueue;
+
+void PushRemote(RemoteItem item) {
+    std::lock_guard<std::mutex> lock(g_remoteMutex);
+    if (g_remoteQueue.size() < 256u) {
+        g_remoteQueue.push_back(std::move(item));
+    }
+}
+
+void RunCommand(const s6::ui::RangefinderCallbacks& cb, const s6::drawer::Request& r) {
+    using s6::drawer::Cmd;
+    switch (r.cmd) {
+        case Cmd::ToggleFreecam: cb.onToggleFreecam(); break;
+        case Cmd::ResetCamera: cb.onResetCamera(); break;
+        case Cmd::TeleportPlayer: cb.onTeleportPlayer(); break;
+        case Cmd::SaveSlot: cb.onSaveSlot(r.i); break;
+        case Cmd::RecallSlot: cb.onRecallSlot(r.i); break;
+        case Cmd::OpenFolder: cb.onOpenCaptureFolder(); break;
+        case Cmd::Hotsample: cb.onApplyHotsample(static_cast<uint32_t>(r.i), static_cast<uint32_t>(r.j)); break;
+        case Cmd::RestoreNative: cb.onRestoreNativeRes(); break;
+        case Cmd::FrameSkip: cb.onFrameSkip(r.i); break;
+        case Cmd::PathCreate: cb.onPathCreate(r.text); break;
+        case Cmd::PathDelete: cb.onPathDelete(r.i); break;
+        case Cmd::PathAppend: cb.onPathAppendNode(); break;
+        case Cmd::PathInsert: cb.onPathInsertNode(); break;
+        case Cmd::PathReplace: cb.onPathReplaceNode(); break;
+        case Cmd::PathDeleteNode: cb.onPathDeleteNode(); break;
+        case Cmd::PathTogglePlay: cb.onPathTogglePlay(); break;
+        case Cmd::PathScrub: cb.onPathScrub(r.f[0]); break;
+        case Cmd::PathSave: cb.onPathSaveJson(); break;
+        case Cmd::PathLoad: cb.onPathLoadJson(); break;
+        case Cmd::LightAdd: cb.onLightAdd(r.i); break;
+        case Cmd::LightDelete: cb.onLightDelete(r.i); break;
+        case Cmd::LightSave: cb.onLightSaveRig(); break;
+        case Cmd::LightLoad: cb.onLightLoadRig(); break;
+        case Cmd::ActorNudge: cb.onActorNudge(r.f[0], r.f[1], r.f[2], r.f[3]); break;
+        case Cmd::ReleaseWorld: cb.onReleaseWorld(); break;
+    }
+}
+
+} // namespace
+
+void ServiceRemote(const Config& config) {
+    static const s6::ui::RangefinderCallbacks cb = MakeCallbacks();
+    std::vector<RemoteItem> batch;
+    {
+        std::lock_guard<std::mutex> lock(g_remoteMutex);
+        batch.swap(g_remoteQueue);
+    }
+    SyncVmFromRuntime(config);
+    for (const RemoteItem& item : batch) {
+        if (item.isEdit) {
+            ApplyEdits(item.before, item.after);
+        } else {
+            RunCommand(cb, item.request);
+        }
+        SyncVmFromRuntime(config);
+    }
+    s6::drawer::State state = s6::drawer::FromViewModel(g_vm);
+    state.maskAck = FreeCam::GetSnapshot().lastAckedMaskPhase;
+    std::lock_guard<std::mutex> lock(g_remoteMutex);
+    g_published = state;
+    g_hasPublished = true;
+}
+
+bool IsOpen() {
+    return g_isOpen;
+}
+
+void Render(bool* open, Config& config, const std::filesystem::path& moduleDir) {
+    g_isOpen = (open != nullptr && *open);
+    if (!g_isOpen) {
+        FreeCam::SetKeyCapture(false);
+        Input::ResetMenuState();
+        return;
+    }
+
+    const ImGuiIO& io = ImGui::GetIO();
+    const float frameDt = std::clamp(io.DeltaTime, 0.001f, 0.1f);
+    const MenuInput nav = Input::PollMenu(frameDt, io.WantTextInput);
+    if (nav.quickTeleport) {
+        FreeCam::TeleportPlayerHere(FreeCam::TeleportGroundSnap());
+    }
+    if (nav.back) {
+        *open = false;
+        g_isOpen = false;
+        Input::ResetMenuState();
+        return;
+    }
+
+    g_vm.viewportW = static_cast<uint32_t>(std::max(1.0f, io.DisplaySize.x));
+    g_vm.viewportH = static_cast<uint32_t>(std::max(1.0f, io.DisplaySize.y));
+    g_vm.uiScale = std::clamp((io.DisplaySize.y / 1080.0f) * config.menuScale, 0.75f, 1.75f);
+    g_vm.frametimeMs = io.DeltaTime * 1000.0f;
+    SyncVmFromRuntime(config);
+
+    s6::ui::RangefinderCallbacks cb = MakeCallbacks();
     cb.onCloseDrawer = [open]() {
         if (open) {
             *open = false;
@@ -411,11 +511,12 @@ void Render(bool* open, Config& config, const std::filesystem::path& moduleDir) 
     };
 
     g_vm.dataDir = moduleDir;
+    const s6::drawer::State before = s6::drawer::FromViewModel(g_vm);
     s6::ui::RenderRangefinderDrawer(g_vm, cb, g_uiState);
     FreeCam::SetKeyCapture(g_vm.keyCapture);
 
-    // Ensure rig/path/control edits made directly in widgets are pushed every frame while open.
-    PushRuntimeControlsFromVm(config);
+    ApplyEdits(before, s6::drawer::FromViewModel(g_vm));
+    FreeCam::SyncIpc(config, nullptr, g_vm.drawerOpen);
 
     if (!g_vm.drawerOpen) {
         *open = false;
@@ -425,3 +526,35 @@ void Render(bool* open, Config& config, const std::filesystem::path& moduleDir) 
 }
 
 } // namespace vc::Inspector
+
+extern "C" __declspec(dllexport) int ShutterSix_DrawerPull(s6::drawer::State* out) {
+    std::lock_guard<std::mutex> lock(vc::Inspector::g_remoteMutex);
+    if (!out || out->size != sizeof(s6::drawer::State) || !vc::Inspector::g_hasPublished) {
+        return 0;
+    }
+    *out = vc::Inspector::g_published;
+    return 1;
+}
+
+extern "C" __declspec(dllexport) void ShutterSix_DrawerEdit(const s6::drawer::State* before,
+                                                            const s6::drawer::State* after) {
+    if (before && after && before->size == sizeof(s6::drawer::State) && after->size == sizeof(s6::drawer::State)) {
+        vc::Inspector::PushRemote({ true, *before, *after, {} });
+    }
+}
+
+extern "C" __declspec(dllexport) void ShutterSix_DrawerCommand(const s6::drawer::Request* request) {
+    if (request) {
+        vc::Inspector::RemoteItem item{};
+        item.request = *request;
+        item.request.text[sizeof(item.request.text) - 1u] = '\0';
+        vc::Inspector::PushRemote(std::move(item));
+    }
+}
+
+// Wheel and typed text: the ASI removes them from the game's message queue before the add-on can see them.
+extern "C" __declspec(dllexport) void ShutterSix_DrainUiMessages(s6::drawer::UiMessageFn handler) {
+    if (handler) {
+        vc::Input::DrainUiMessages(handler);
+    }
+}

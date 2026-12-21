@@ -382,7 +382,27 @@ bool EnsureInitialized(reshade::api::effect_runtime* runtime) {
     return true;
 }
 
+// Mouse position and buttons are read directly, so only the wheel and the keyboard come from the queue.
+LRESULT FeedQueuedMessage(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
+    switch (msg) {
+        case WM_MOUSEWHEEL:
+        case WM_MOUSEHWHEEL:
+        case WM_CHAR:
+        case WM_KEYDOWN:
+        case WM_KEYUP:
+            return ImGui_ImplWin32_WndProcHandler(hwnd, msg, wParam, lParam);
+        default:
+            return 0;
+    }
+}
+
+s6::drawer::DrainMessagesFn g_drainMessages = nullptr;
+
 } // namespace
+
+void SetMessageSource(s6::drawer::DrainMessagesFn drain) {
+    g_drainMessages = drain;
+}
 
 void RenderFrame(reshade::api::effect_runtime* runtime,
                  bool drawerInteractive,
@@ -427,6 +447,9 @@ void RenderFrame(reshade::api::effect_runtime* runtime,
         GetWindowThreadProcessId(GetForegroundWindow(), &fgPid);
         io.AddMouseButtonEvent(ImGuiMouseButton_Left,
                                fgPid == GetCurrentProcessId() && vicesuite::RawKeyDown(primary));
+        if (g_drainMessages) {
+            g_drainMessages(&FeedQueuedMessage);
+        }
     }
     ImGui::NewFrame();
 
@@ -463,6 +486,11 @@ void RenderFrame(reshade::api::effect_runtime* runtime,
             g_ui.cmdList->ResourceBarrier(1u, &toPresent);
 
             if (SUCCEEDED(g_ui.cmdList->Close())) {
+                // Flush ReShade's immediate command list first so Optics post-FX (DoF, fisheye, LUTs)
+                // finish executing on the GPU queue before our Rangefinder drawer & toasts draw on top.
+                if (auto* rsQueue = runtime->get_command_queue()) {
+                    rsQueue->flush_immediate_command_list();
+                }
                 ID3D12CommandList* lists[] = { g_ui.cmdList.Get() };
                 g_ui.queue->ExecuteCommandLists(1u, lists);
                 const uint64_t signalVal = g_ui.nextFenceValue++;

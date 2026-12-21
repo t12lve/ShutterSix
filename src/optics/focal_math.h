@@ -164,4 +164,22 @@ constexpr float ComputeFisheyeTargetVFov(float baseVFovDeg, int fisheyeMode, flo
     return std::clamp(result, kFisheyeFloor, kMaxVFovDeg);
 }
 
+// CPU mirror of ShutterSix_Optics.fx::S6_ComputeCoC for regression unit testing.
+// Computes thin-lens bounded Circle of Confusion radius in pixels on linear depth [0..1].
+inline float ComputeOpticalDofCoC(float depth,
+                                  float focusDist,
+                                  float apertureFStop,
+                                  float maxBlurPx) noexcept {
+    if (!(depth == depth) || !(focusDist == focusDist) || !(apertureFStop == apertureFStop) ||
+        !(maxBlurPx == maxBlurPx) || maxBlurPx <= 1e-4f) {
+        return 0.0f;
+    }
+    const float safeDepth = (std::max)(depth, 0.001f);
+    const float safeFocus = (std::max)(focusDist, 0.001f);
+    const float distFactor = std::clamp(std::fabs(safeDepth - safeFocus) / (safeDepth + safeFocus * 0.20f), 0.0f, 1.0f);
+    const float focusGain = 1.0f - 0.65f * std::clamp(safeFocus * 1.5f, 0.0f, 1.0f);
+    const float fScale = 1.2f / (std::max)(apertureFStop, 1.2f);
+    return std::clamp(distFactor * focusGain * fScale * maxBlurPx, 0.0f, maxBlurPx);
+}
+
 } // namespace s6::optics

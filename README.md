@@ -1,148 +1,162 @@
+<div align="center">
+
 # ShutterSix
 
-Virtual photography suite for single-player, offline **Grand Theft Auto VI** (DirectX 12 / RAGE 9). Provides unlocked optics, headless or ReShade-assisted RAW-equivalent multi-pass capture, neural-rendering integration, camera paths, custom studio lighting, and 3D `.cube` color grading with an anti-slop Rangefinder interface.
+**Turn GTA VI into a full-frame camera rig.**  
+RAW-grade EXR captures, 35mm optics, 45 3D `.cube` LUTs, multi-pass DLSS 5 filters, studio lights, and Dolly Cam paths — built for offline single-player PC virtual photography.
 
-**Zero telemetry. Zero networking.** ShutterSix opens no sockets, performs no update checks, and makes no outbound requests. Do not use it online or alongside anti-cheat software.
+**English** · [Français](README.fr.md) · [Interactive HTML Guide (FR)](docs/GUIDE.html) · [Changelog](CHANGELOG.md)
 
-ShutterSix is a fork of **[PEVsufferer/ViceCam](https://github.com/PEVsufferer/ViceCam)** (GNU GPL v3), incorporating camera lifecycle and native-bridge work derived from **[CaullenOmdahl/vi-spectator-cam](https://github.com/CaullenOmdahl/vi-spectator-cam)** (MIT) and **[letilav0/VISE](https://github.com/letilav0/VISE)** (MIT).
+`v0.4.0` · `GPL-3.0` · `VODKA & VISE` · `ReShade 6.9.1 Bundled` · `Zero Telemetry`
 
----
-
-## Runtime Architecture & Smart Rendering Handoff
-
-ShutterSix supports both **VISE** (`plugins/`) and **VODKA / Standalone ASI** (`mods/`) runtimes, and pairs automatically with an optional **ReShade 6.8+ companion add-on** (`ShutterSix_Pipe.addon64`) and shader (`ShutterSix_Optics.fx`):
-
-| Runtime | Install Location | Native / Script Tick | UI & Capture Path |
-| --- | --- | --- | --- |
-| `VISE` | `plugins/ShutterSix.asi` | VISE host (`vise_plugin_init`) | ReShade Pipe if loaded, else Standalone DX12 |
-| `VODKA` / Standalone | `mods/ShutterSix.asi` | Built-in PE/native discovery + `scrThread_interp` hook | ReShade Pipe if loaded, else Standalone DX12 |
-
-**Smart Rendering Handoff:** When `ShutterSix_Pipe.addon64` is detected in-process, `ShutterSix.asi` skips installing its own DX12 `Present` UI hook and communicates over a 512-byte lock-free shared-memory block (`Local\ShutterSix_IPC_v1`). The ReShade add-on renders the shared Rangefinder UI inside ReShade's overlay pass and captures directly from the HDR backbuffer and generic depth buffer, eliminating double DX12 hook conflicts with DLSS/FSR Frame Generation. When ReShade is absent, `ShutterSix.asi` falls back seamlessly to its built-in DirectX 12 Dear ImGui overlay (`PIPE: STANDALONE`).
-
-Standalone ASI mode identifies the supported game build by PE header (image size and timestamp). On any other build, use VISE mode.
+</div>
 
 ---
 
-## Features
+## Why ShutterSix exists
 
-### P0 — Optics, Camera & Neural Rendering Bridge
-- **Unlocked 6-DoF No-Clip Camera:** Damped exponential flight, roll, near-clip override (`0.01–5.0`, default `0.05`), close-range foliage/LOD persistence (`OVERRIDE_LODSCALE_THIS_FRAME`), cutscene camera unlock, and letterbox bar removal.
-- **35mm Equivalent Focal Math:** Full-frame vFOV (`1.0°–145.0°`) mapped to focal length with a 9-stop rail (`12 / 16 / 24 / 35 / 50 / 85 / 135 / 300 / 600 mm`) and logarithmic wheel zoom.
-- **Optical Fisheye:** Stereographic, Equidistant, and Equisolid projections with strength, auto-crop vs circular vignette, lateral chromatic dispersion, and automatic vFOV boost (`130°–145°`) in `ShutterSix_Optics.fx`.
-- **Dual Depth of Field:** Toggle native game DoF and drive an optical ReShade DoF pass with a 6-blade hexagonal iris, f-stop aperture (`f/1.2–f/22`), and click-to-focus UV picking.
-- **DLSS 5 Neural Rendering Bridge:** Auto-detects `nvngx_dlssnr.dll` and ReShade NR runtimes in-process. Supports `OFF`, `LIVE`, and `CAPTURE ONLY` (warms up for N frames before shutter capture, then disables for framing FPS). Displays `NR: NOT DETECTED` when absent.
-- **Camera Save Slots:** Persist and recall 5 camera poses (`pos`, `pitch`, `yaw`, `roll`, `vFOV`, `nearClip`).
+GTA VI looks unreal out of the box, but the built-in camera puts guardrails on almost everything photographers actually want to do: tight FOV caps, no real HDR/RAW export, no depth or cutout masks for Lightroom/Photoshop, no custom lights, and no way to dial in DLSS 5 Neural Rendering passes without fighting menus.
 
-### P1 — RAW-Equivalent Capture & Otis_Inf Toolkit
-- **Multi-Pass Async Capture:** Off-render-thread bounded queue writing sequential `shot_0001`..`shot_9999` bundles into `%USERPROFILE%\Pictures\ShutterSix\YYYY-MM-DD_HHMMSS\`:
-  - `shot_XXXX.exr`: 16-bit half-float (`FP16`) OpenEXR beauty (scRGB / ST.2084 HDR10 linearized, no 8-bit SDR clipping), optional FP32 `Z` depth and `A` cutout alpha.
-  - `shot_XXXX_depth.tif`: 16-bit uncompressed grayscale TIFF 6.0 depth map (plus optional 16-bit RGB beauty TIFF).
-  - `shot_XXXX.png` / `shot_XXXX_mask.png`: Lossless 8-bit PNG SDR (Clamp / Reinhard / ACES Filmic) and cutout alpha mask.
-  - `shot_XXXX.json`: Full sidecar metadata (optics, pose, DoF, NR state, LUT, fisheye, atmosphere, written files).
-  - Optional Dual NR export (`_NR_OFF` and `_NR_ON` suffixes).
-- **2-Frame Differential Cutout Mask:** Automated IPC handshake hides the target entity (Player / Vehicle / NPCs) for one tick between Frame A and Frame B depth captures, applies 3x3 speckle cleanup and optional feathering, and auto-restores with a 10-frame safety timeout.
-- **Dynamic Hotsampling:** Borderless window resize presets (`4:5`, `2:3`, `1:1`, `21:9`, `4K`, `6K`, `8K`), custom `W x H`, and 1-click restore to native resolution.
-- **Timestop & Frame Control:** Hard pause (`MISC::SET_GAME_PAUSED`) or `0.0001x` fallback (`_UNLOCK_TIME_SCALE`), slow-motion (`0.01x–4.0x`), frame-skip (`+1..+10`), and decoupled NPC freeze.
-- **Catmull-Rom Camera Paths ("Dolly Cam"):** Centripetal spline evaluation (`alpha = 0.5`), shortest-arc angle interpolation, per-node FoV/Roll/ToD/LUT/DoF/Fisheye keys, loop, player-relative mode, deterministic 3-octave handheld shake, and JSON persistence (`ShutterSixPaths.json`).
-- **Focus-Loss Guard:** Optional WndProc suppression of `WM_KILLFOCUS` / `WM_ACTIVATE(WA_INACTIVE)` / `WM_ACTIVATEAPP(FALSE)` while FreeCam is active.
+**ShutterSix** replaces all of that with a clean, rangefinder-inspired toolset that stays out of your frame until you ask for it. Drop it in via the Windows installer (it auto-detects VODKA or VISE and ships with ReShade 6.9.1 pre-wired), hit `End` — even **inside Native Photo Mode** — frame your shot on keyboard or controller, and snap with `F12` or `A`.
 
-### P2 — Color Grading, Lighting & World Control
-- **3D `.cube` LUT Engine:** Native parser and CPU/GPU evaluator supporting `17³`, `33³`, and `65³` LUTs packed into a `4225 x 65` `RGBA16F` 2D strip in `ShutterSix_Optics.fx` with manual trilinear slice blending and zero cross-slice bleed.
-- **5 Built-In Starter LUTs (`assets/luts/starter/`, `33³`):** `Kodak_2383_Clean.cube`, `Portra_Neutral.cube`, `Noir_HighContrast.cube`, `Night_Neon_Balanced.cube`, and `Flat_Log_Edit.cube`.
-- **ShutterSixPLUS (Free Forever, Optional — Default ON):** 40 curated, SHA-256-deduplicated `33³` `.cube` LUTs (~50.3 MB) covering 8 Vice/Leonida aesthetics (5 each): *Tropical / Miami / Vice*, *Neon Night*, *Art / Editorial*, *Instagram Clean / Warm*, *Glitch / Experimental*, *Gritty / Trash / Film Burn*, *Classy / Luxury*, and *Monochrome / Noir*.
-- **Custom Studio Light Rigs:** Uncapped Point and Spot lights (cascade-decomposed for `DRAW_LIGHT_WITH_RANGE`) with Kelvin (`1800K–12000K`) or RGB color, `World` / `CameraRelative` / `SubjectRelative` attachment, optional ambient dimming, and JSON persistence (`ShutterSixRigs.json`).
-- **Atmosphere & Actor Basics:** Time-of-day clock, verified weather JOAAT32 presets, surface wetness (`MISC::SET_WIND_DIRECTION`), puddle level override, minimap toggle, player visibility/invulnerability/reposition, and nearby NPC freeze.
+> **100% offline. Zero telemetry. Zero sockets.**  
+> ShutterSix never phones home, checks for updates, or sends data anywhere. Offline single-player only — never run it online or next to anti-cheat.
 
 ---
 
-## Default Controls (Conflict-Free)
+## Everything ShutterSix does
 
-Windows keyboard layout is auto-detected on first run (`0x040C` French / `0x080C` Belgian -> AZERTY; all others -> QWERTY). Defaults avoid VODKA (`F5–F10`), VISE (`Insert` / `F4`), and ReShade (`Home`).
+### Optics & Camera Control
+- **Native Photo Mode Takeover:** Press `End` right inside GTA VI's built-in Photo Mode. ShutterSix inherits the exact framing, keeps the engine's pause intact, and gives you full 6-DoF movement without freezing or breaking the UI. Press `End` again to hand the camera straight back.
+- **Unlocked 6-DoF No-Clip Flight:** Smooth damped flight through interiors, glass, vehicles, and terrain, with `STREAMING::SET_FOCUS_POS_AND_VEL` keeping high-res assets loaded wherever the lens goes.
+- **True 35mm Full-Frame Focal Math (`1.0°–145.0°` vFOV):** 9 quick prime stops (`12 / 16 / 24 / 35 / 50 / 85 / 135 / 300 / 600 mm`), logarithmic scroll-wheel zoom, and smooth **Gamepad `D-pad Up/Down` zoom**.
+- **Optical Fisheye:** Stereographic, Equidistant, and Equisolid lens projections with strength, auto-crop or circular vignette, lateral chromatic dispersion, and automatic ultra-wide vFOV boost (`130°–145°`) inside `ShutterSix_Optics.fx`.
+- **Dual Depth of Field:** Kill the game's native DoF with one click or run ShutterSix's **6-blade hexagonal optical DoF** driven by ReShade's `R32F` depth buffer (`f/1.2–f/22` aperture + **Click-to-Focus** anywhere on screen).
+- **Near Clip, LOD Persistence & Letterbox Removal:** Slide the near clip down to `0.01 m` for macro shots, keep close-up foliage/LOD crisp, and strip cutscene black bars.
+- **Joystick & Look Tuning in the Drawer:** Tune Left Stick move speed, Right Stick look rate, cubic stick curve (expo), damping, and mouse sensitivity live — saved automatically to `ShutterSix.ini`.
 
-| Action | QWERTY | AZERTY | Controller |
-| --- | --- | --- | --- |
-| Toggle FreeCam | `End` / `Ctrl+Shift+P` | `End` / `Ctrl+Shift+P` | `L3 + R3` |
-| Toggle Right Drawer | `Tab` | `Tab` | `LB + RB + Y` |
-| Toggle Telemetry Strip | `H` | `H` | — |
-| Toggle Game HUD | `Delete` | `Delete` | — |
-| Move Forward / Left / Back / Right | `W` `A` `S` `D` | `Z` `Q` `S` `D` | Left Stick |
-| Ascend / Descend | `Q` / `E` | `A` / `E` | `RT` / `LT` |
+### One-Shutter RAW-Equivalent Capture Bundle
+Press **`F12`**, **`Numpad 1`**, or **`A` on your controller** (while FreeCam is active). ShutterSix hides its UI and toasts automatically, renders off-thread without stalling gameplay, and drops a timestamped bundle into `%USERPROFILE%\Pictures\ShutterSix\YYYY-MM-DD_HHMMSS\`:
+
+| File | Format | What it is for |
+| :--- | :--- | :--- |
+| `shot_XXXX.exr` | **16-bit Half-Float (`FP16`) OpenEXR** | Linear HDR beauty straight off the DX12 backbuffer before 8-bit clipping (optional FP32 `Z` depth + alpha cutout embedded) — built for Camera Raw, Photoshop, Lightroom, and Luminar Neo |
+| `shot_XXXX.tif` | **16-bit RGB TIFF 6.0** | Uncompressed high-bit-depth still ready for heavy color grading |
+| `shot_XXXX.png` | **Lossless 8-bit PNG** | Ready-to-share SDR still (Clamp sRGB or ACES Filmic tonemap) |
+| `shot_XXXX_depth.tif` | **16-bit Linear Grayscale Depth** | Extracted from `S6_DepthTex` (`R32F`) for Photoshop *Lens Blur* or Luminar *Atmosphere AI* |
+| `shot_XXXX_mask.png` | **2-Frame Differential Cutout Mask** | Automatically hides Player, Vehicle, or NPCs for 1 tick, diffs Depth A vs Depth B with 3×3 speckle cleanup, and restores visibility automatically |
+| `shot_XXXX.json` | **Full Camera Sidecar** | Focal mm, vFOV, roll, XYZ, near clip, hotsample resolution, DoF, DLSS 5 filter/passes, LUT, fisheye, time of day, weather, and written file list |
+| `_NR_OFF` + `_NR_ON` | **Dual NR Pair (Optional)** | Captures clean back-to-back shots with DLSS 5 Neural Rendering off and on |
+
+### DLSS 5 Neural Rendering Filter Studio (`1 / 2 / 3` Passes)
+Hooks `_nvngx.dll` cleanly above `nvngx_dlssnr.dll` (so NVIDIA caller validation and all VODKA presets keep working with zero `0xBAD00002` errors):
+- **Modes:** `OFF`, `LIVE`, and `CAPTURE ONLY` (keeps FPS maxed while framing, enables NR for warm-up frames right before the shutter fires).
+- **6 Community-Inspired Filters + `Custom`:**
+  - **Standard (VODKA)** — native baseline passthrough (`1P`)
+  - **Natural Faithful** — `Natural` style with restrained structure (`0.75`) and local tone (`0.45`) to enhance materials without halos or color drift (`1P`)
+  - **Cinematic Clean** — filmic contrast and clean edges (`1P`)
+  - **Portrait / Keep Faces** — gentle skin structure (`0.30`) + `AutoMask` tuned for `85–135 mm` close-ups (`1P`)
+  - **Photoreal 2-Pass Mix** — Pass 1 `Natural` → Pass 2 `Cinematic` (`2P`)
+  - **Heavy Editorial 3-Pass** — Pass 1–2 `Natural` → Pass 3 `Cinematic` (`3P`, capture-only multi-pass by default)
+  - **Custom** — live tuning for `Style`, `Intensity`, `Local Structure`, `Local Tone`, `Skin Structure` (Auto or manual), and `Auto Mask`, persisted to `[dlss5]` in `ShutterSix.ini`.
+- **Selectable Pass Count (`1 / 2 / 3 Passes`) + Capture-Only Multi-Pass:** Runs true D3D12 ping-pong multi-pass with dedicated NGX handles and automatic 1-pass fail-safe recovery. Flip **Multi-Pass on Capture Only** to frame smoothly at 1 pass and render 2–3 passes only when you hit the shutter.
+- **Standalone NR Fallback (Without VODKA NR):** If VODKA's Neural Rendering is off, ShutterSix can invoke `_nvngx.dll` (`id=18`) directly from ReShade ahead of `ShutterSix_Optics.fx` using linearized ReShade depth (defaults safely to `Capture Only` for frozen Photo Mode shots, or switchable to `LIVE`, and yields automatically whenever VODKA NR is enabled).
+
+### 3D `.cube` LUT Engine + ShutterSixPLUS (Free Forever)
+- **GPU 3D LUT Pipeline:** Loads `17³`, `33³`, and `65³` `.cube` files into a `4225×65 RGBA16F` 2D strip in `ShutterSix_Optics.fx` with manual trilinear slice blending and zero slice bleed, plus fine film grain, `cos⁴` optical vignette, and 1-click `Bypass All Shaders`.
+- **5 Starter LUTs Included:** `Kodak_2383_Clean`, `Portra_Neutral`, `Noir_HighContrast`, `Night_Neon_Balanced`, `Flat_Log_Edit`.
+- **ShutterSixPLUS (40 Curated LUTs — Free Forever, Optional on Install):** 40 deduplicated `33³` `.cube` looks across 8 Leonida/Vice aesthetics: *Tropical/Vice*, *Neon Night*, *Art/Editorial*, *Warm Clean*, *Experimental/Glitch*, *Gritty Film Burn*, *Classy Luxury*, and *Monochrome Noir*. Drop your own `.cube` files into `%LOCALAPPDATA%\ShutterSix\luts\custom\` and hit `Reload`.
+
+### Otis_Inf-Style Rig: Paths, Hotsampling, Studio Lights & World
+- **Catmull-Rom Camera Paths (Dolly Cam):** Multi-node centripetal splines (`alpha = 0.5`), shortest-arc rotation blending, per-node FoV/Roll/ToD/LUT/DoF/Fisheye interpolation, loop, player-relative tracking, 3-octave handheld shake, and JSON save/load (`ShutterSixPaths.json`).
+- **Dynamic Hotsampling:** Live borderless resize presets (`4:5 IG`, `2:3 Poster`, `1:1 Square`, `21:9 Scope`, `4K`, `6K`, `8K`, or custom `W×H`) plus 1-click **Restore Native**.
+- **Uncapped Studio Light Rigs:** Point and Spot lights with Kelvin (`1800K–12000K`) or RGB color, `World` / `Camera Relative` / `Subject Relative` attachment, ambient dim toggle, and JSON save/load (`ShutterSixRigs.json`).
+- **Timestop, Slow-Mo & Frame-Skip:** Hard pause or `0.0001x` fallback (prevents hair/cloth explosions), `0.01x–4.0x` game speed, `+1..+10` frame advance, Alt-Tab Focus-Loss Guard, 5 persistent Camera Save Slots, Time-of-Day/Weather/Wetness/Puddles, HUD toggle, and Actor visibility/invulnerability/nudge/NPC freeze.
+
+### Smart Rendering Handoff (DLSS / FSR Frame Gen Safe)
+ShutterSix runs in **both** `VODKA` (`mods\`) and `VISE` (`plugins\`) without extra wrappers:
+- **ReShade Loaded (`PIPE: RESHADE`):** `ShutterSix.asi` skips its own DX12 `Present` hook completely and talks to `ShutterSix_Pipe.addon64` over a 512-byte lock-free shared memory block (`Local\ShutterSix_IPC_v1`). Zero double DX12 hooks, zero Frame Gen crashes, and the Rangefinder UI/toasts draw cleanly without ever pressing `Home`.
+- **No ReShade (`PIPE: STANDALONE`):** Falls back cleanly to `ShutterSix.asi`'s built-in DX12 Dear ImGui overlay with swapchain recovery intact.
+
+---
+
+## Controls (Auto AZERTY / QWERTY + Controller)
+
+Keyboard layout is auto-detected on first run and **every key is rebindable live** in the `Keys` tab (`%LOCALAPPDATA%\ShutterSix\ShutterSix.ini`). Defaults stay completely clear of GTA VI, VODKA (`F5–F10`), and ReShade (`Home`).
+
+| Action | QWERTY | AZERTY | Controller (XInput) |
+| :--- | :--- | :--- | :--- |
+| Toggle FreeCam (works in Photo Mode) | `End` / `Ctrl+Shift+P` | `End` / `Ctrl+Shift+P` | — |
+| Toggle Rangefinder Drawer | `Insert` | `Insert` | `LB + RB + Y` |
+| **Shutter Capture (RAW/EXR/PNG/Mask)** | **`F12` / `Numpad 1`** | **`F12` / `Numpad 1`** | **`A`** *(FreeCam active, drawer closed)* |
+| **Zoom In / Out (35mm Focal)** | **`3` / `4` · Scroll Wheel** | **`3` / `4` · Scroll Wheel** | **`D-pad Up` (+) / `D-pad Down` (−)** |
+| Move Horizontal | `W` `A` `S` `D` | `Z` `Q` `S` `D` | Left Stick |
+| Ascend / Descend | `6` / `5` | `6` / `5` | `RT` / `LT` |
 | Look | Mouse | Mouse | Right Stick |
-| Focal Length (mm) | Scroll Wheel | Scroll Wheel | — |
-| Fast / Micro-Precision Speed | `Shift` / `Ctrl` | `Shift` / `Ctrl` | `LS` click |
-| Shutter Capture | `Space` / `F11` | `Space` / `F11` | — |
-| Timestop / Freeze | `P` / `Numpad 0` | `P` / `Numpad 0` | — |
+| Roll Left / Right | `1` / `2` | `1` / `2` | `LB` / `RB` |
+| Fast / Micro-Precision Speed | `Shift` / `Ctrl` | `Shift` / `Ctrl` | `LS` Click |
+| Flight Speed + / − | `+` / `-` | `+` / `-` | `D-pad Right` / `D-pad Left` |
+| Reset Camera (Roll & FOV) | `B` | `B` | `Y` or `R3` |
+| Teleport Player to Camera | `Ctrl+T` | `Ctrl+T` | `LB + RB + A` |
+| Timestop (Pause / Resume) | `P` / `Numpad 0` | `P` / `Numpad 0` | — |
 | Frame-Skip (`+N` frames) | `.` / `PageDown` | `.` / `PageDown` | — |
-| Save / Recall Camera Slot 1–5 | `Ctrl+F1..F5` / `F1..F5` | `Ctrl+F1..F5` / `F1..F5` | — |
-
-Settings live in `%LOCALAPPDATA%\ShutterSix\ShutterSix.ini` with live hot-reload. Every bind matches its exact modifier mask.
+| Hide Game HUD / Minimap | `Delete` | `Delete` | — |
+| Telemetry Strip / Cycle Corner | `PageUp` / `Ctrl+PageUp` | `PageUp` / `Ctrl+PageUp` | — |
+| Camera Slots 1–5 (Save / Recall) | `Ctrl` + `F1–F4`, `Numpad 5` / bare key | `Ctrl` + `F1–F4`, `Numpad 5` / bare key | `Optics` tab |
 
 ---
 
 ## Installation
 
-### Classic Windows Installer (Recommended)
+### Option 1 — Classic Windows Installer (Recommended)
+Run **`ShutterSix-Setup-v0.4.0.exe`** (Inno Setup 6, no admin required, clean Windows uninstaller):
+1. Auto-detects your **VODKA** (`mods\`) or **VISE** (`plugins\`) folder (if you pick `mods\` directly, it auto-normalizes one level up so nothing nests).
+2. Bundles official **ReShade 6.9.1 Add-on Support** + pre-configured `ShutterSix_Default.ini` + `ShutterSix_Optics.fx` (warns if a custom `dxgi.dll` is already present).
+3. Lets you toggle **ShutterSixPLUS (40 free LUTs)** on or off (default ON) and drops an offline French guide into `ShutterSix_Docs\GUIDE.html`.
 
-Run `ShutterSix-Setup-v0.1.0.exe` (built with Inno Setup 6, zero telemetry, no admin rights required). The wizard:
-- Auto-detects common GTA VI folders (with a Browse button for custom paths).
-- Lets you choose **Auto-detect**, **VODKA (`mods\`)**, or **VISE (`plugins\`)**.
-- Provides component checkboxes: **Core** (required), **ReShade 6.8+ Pipe & Optics Shader** (on by default), **Starter LUTs (5)** (on by default), and **ShutterSixPLUS — 40 Curated GTA VI LUTs (Free Forever)** (on by default).
-- Registers a clean Windows uninstaller (`unins000.exe`) under **Settings -> Apps**.
-
-### PowerShell Installer (Optional)
-
-You can also use `install_shuttersix.ps1` (PowerShell 5.1+, offline, zero telemetry) from either a release archive or the repository root:
-
+### Option 2 — ZIP / PowerShell Installer
+Extract `ShutterSix-v0.4.0-Full-With-ShutterSixPLUS.zip` (or `Core.zip`) and run:
 ```powershell
-# Interactive (prompts for game folder; ShutterSixPLUS defaults to [Y/n])
 .\install_shuttersix.ps1
-
-# Non-interactive install (auto-detects VODKA vs VISE, includes ShutterSixPLUS)
-.\install_shuttersix.ps1 -GameDir "C:\Games\GTA_VI" -Mode Auto
-
-# Core install without ShutterSixPLUS
-.\install_shuttersix.ps1 -GameDir "C:\Games\GTA_VI" -SkipShutterSixPlus
-
-# Preview changes without modifying disk
-.\install_shuttersix.ps1 -GameDir "C:\Games\GTA_VI" -DryRun
-
-# Remove installed binaries, shader, and LUT packs
-.\install_shuttersix.ps1 -GameDir "C:\Games\GTA_VI" -Uninstall
+# Or non-interactive:
+.\install_shuttersix.ps1 -GameDir "E:\Games\VODKA" -Mode Auto
 ```
 
-Installed layout:
-- `ShutterSix.asi` -> `<GameDir>\mods\` (VODKA) or `<GameDir>\plugins\` (VISE)
-- `ShutterSix_Pipe.addon64` -> `<GameDir>\` (when ReShade is detected)
-- `ShutterSix_Optics.fx` -> `<GameDir>\reshade-shaders\Shaders\`
-- Starter LUTs (5 `.cube`) -> `%LOCALAPPDATA%\ShutterSix\luts\starter\`
-- ShutterSixPLUS (40 `.cube` + `manifest.json`) -> `%LOCALAPPDATA%\ShutterSix\luts\ShutterSixPLUS\`
-
----
-
-## Building from Source
-
-Requires Windows, Visual Studio 2022 or newer (C++ x64 workload), and CMake 3.20+. Release builds use C++20, static CRT (`/MT`), and `/W4 /permissive- /WX` (warnings as errors).
-
+### Build from Source
+Windows + Visual Studio 2022+ (C++ x64) + CMake 3.20+. Release builds use C++20, static CRT (`/MT`), and `/W4 /permissive- /WX`:
 ```powershell
 cmake -S . -B build -G "Visual Studio 17 2022" -A x64
 cmake --build build --config Release --parallel
 ctest --test-dir build -C Release --output-on-failure
 .\package_release.ps1
 ```
-
-`package_release.ps1` produces two archives plus `SHA256SUMS.txt` in `dist/`:
-- `ShutterSix-<version>-Full-With-ShutterSixPLUS.zip`
-- `ShutterSix-<version>-Core.zip`
-
-Architecture details are documented in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the internals.
 
 ---
 
-## License & Credits
+## Tech Stack, Resources & Credits
 
-ShutterSix is licensed under the GNU GPL v3 (see [LICENSE](LICENSE)).
+ShutterSix is open-source under **GNU GPL v3** ([LICENSE](LICENSE)) and stands on the shoulders of awesome open-source work (full license texts in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)):
 
-- Upstream base: **[PEVsufferer/ViceCam](https://github.com/PEVsufferer/ViceCam)** (GPL-3.0-or-later).
-- Scripted-camera lifecycle and flight math derived from **[CaullenOmdahl/vi-spectator-cam](https://github.com/CaullenOmdahl/vi-spectator-cam)** (MIT).
-- Native bridge, invoker, fault guard, and SDK headers derived from **[letilav0/VISE](https://github.com/letilav0/VISE)** (MIT).
-- Third-party headers: Dear ImGui, MinHook, `crosire/reshade` (`v6.8.0`), `syoyo/tinyexr` (`v1.0.13`) + `miniz`, `nothings/stb` (`stb_image_write.h`), `nlohmann/json` (`v3.12.0`). Full notices in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+| Resource | Role in ShutterSix | License |
+| :--- | :--- | :--- |
+| **[PEVsufferer/ViceCam](https://github.com/PEVsufferer/ViceCam)** | Upstream fork base (v1.2.1 `bd33776`) | GPL-3.0-or-later |
+| **[letilav0/VISE](https://github.com/letilav0/VISE)** | Standalone native bridge, `.pdata` discovery, invoker & fault guard | MIT |
+| **[CaullenOmdahl/vi-spectator-cam](https://github.com/CaullenOmdahl/vi-spectator-cam)** | Scripted-camera lifecycle, Z-up flight math & damping | MIT |
+| **[crosire/reshade](https://github.com/crosire/reshade)** | Add-on API `v6.8.0` (ABI 20) & bundled `v6.9.1.2251` Add-on Support runtime + `ReShade.fxh` | BSD-3-Clause |
+| **[ocornut/imgui](https://github.com/ocornut/imgui)** | Rangefinder UI, drawer, telemetry strip & toasts (`v1.93.1`) | MIT |
+| **[TsudaKageyu/minhook](https://github.com/TsudaKageyu/minhook)** | User-mode x64 DXGI/D3D12, XInput & `_nvngx.dll` detours (`v1.3.4`) | BSD-2-Clause |
+| **[syoyo/tinyexr](https://github.com/syoyo/tinyexr)** + **miniz** | 16-bit half-float `FP16` OpenEXR writer (`v1.0.13`) | BSD-3-Clause / MIT |
+| **[nothings/stb](https://github.com/nothings/stb)** | `stb_image_write.h` lossless PNG & mask encoding | MIT / Public Domain |
+| **[nlohmann/json](https://github.com/nlohmann/json)** | Sidecar metadata, camera paths & light rig JSON (`v3.12.0`) | MIT |
+| **[skuza-oss/vodka](https://github.com/skuza-oss/vodka)** | Runtime compatibility layer & DLSS 5 NR host for GTA VI PC | Community |
+| **DLSS 5 Community Presets** | Clean-room filter & multi-pass inspirations credited to **`ghostinthecamera/GITC-Uplift`**, **`wilsjo2/OptiScaler-DLSSNR-PreSR-Multipass`**, **`Dagherbou/OptiScaler_DLSSNR`**, **`janblade/OptiScaler-F5-DLSSNR-Multipass`**, and **`zmodelerlover/OpenNR-ReShade`** | Community Credit |
+
+---
+
+## Support ShutterSix
+
+ShutterSix and the 40-LUT **ShutterSixPLUS** pack are open-source (GPL v3) and free forever. If ShutterSix helped you nail your favorite Leonida shots, you can leave an optional tip of any amount:
+
+- **[Support / Tip any amount on Streamlabs](https://streamlabs.com/t12lve/tip)**
+

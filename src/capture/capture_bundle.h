@@ -30,6 +30,14 @@ struct ShotDlss5NrMetadata {
     std::string mode = "off"; // "off", "live", "capture_only"
     bool activeForShot = false;
     float intensity = 1.0f;
+    std::string preset = "standard";
+    int passes = 1;
+    std::string style = "standard";
+    float localStructure = 1.0f;
+    float localTone = 1.0f;
+    float skinStructure = -1.0f;
+    bool useAutoMask = true;
+    bool multipassCaptureOnly = false;
 };
 
 struct ShotLutMetadata {
@@ -70,6 +78,7 @@ struct ShotMetadata {
     ShotAtmosphereMetadata atmosphere;
 
     std::vector<std::string> filesWritten;
+    std::vector<std::string> missing; // requested outputs that this shot could not give, with the reason
 };
 
 std::string SerializeShotMetadataJson(const ShotMetadata& meta);
@@ -107,7 +116,7 @@ struct CaptureJob {
     bool writeDepthTiff = true;
     bool writeBeautyTiff = false;
     bool writeSdrPng = false;
-    TonemapMode sdrTonemap = TonemapMode::AcesFilmic;
+    TonemapMode sdrTonemap = TonemapMode::AcesFilmic; // PNG and 16-bit TIFF; ClampSrgb keeps an SDR frame as it was
     float sdrExposure = 1.0f;
     bool writeMaskPng = true;
     bool embedMaskInExrAlpha = true;
@@ -122,6 +131,7 @@ struct CaptureResult {
     std::string baseName;
     std::filesystem::path directory;
     std::vector<std::string> filesWritten;
+    std::vector<std::string> missing;
     std::string error;
 };
 
@@ -151,7 +161,7 @@ public:
     // Reserves the next sequential shot number (useful for pairing _NR_OFF / _NR_ON shots).
     uint32_t ReserveShotNumber();
 
-    // Sets a custom root folder (updates session folder if not explicitly overridden).
+    // Sets a custom root folder. A new session folder starts only when the root changes.
     void SetCustomRootDir(const std::filesystem::path& rootDir);
     void SetSessionDir(const std::filesystem::path& sessionDir);
     std::filesystem::path SessionDir() const;

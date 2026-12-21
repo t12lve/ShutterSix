@@ -104,6 +104,8 @@ void CacheOpticsUniforms(reshade::api::effect_runtime* runtime, OpticsUniforms& 
     out.grainIntensity = runtime->find_uniform_variable(kEffectName, "S6_GrainIntensity");
     out.vignetteIntensity = runtime->find_uniform_variable(kEffectName, "S6_VignetteIntensity");
     out.lutTex = runtime->find_texture_variable(kEffectName, "S6_LutTex");
+    out.depthTex = runtime->find_texture_variable(kEffectName, "S6_DepthTex");
+    out.depthSourceTex = runtime->find_texture_variable(kEffectName, "DepthBufferTex");
 
     FindTechCtx techCtx{};
     runtime->enumerate_techniques(kEffectName, &FindOpticsTechCallback, &techCtx);
@@ -161,7 +163,11 @@ void PushOpticsUniforms(reshade::api::effect_runtime* runtime,
         runtime->set_uniform_value_bool(u.dofUseClickFocus, &useClickFocus, 1);
     }
     if (u.dofMaxBlur.handle) {
-        const float maxBlur = std::clamp(8.0f / std::max(ipc.dofApertureFStop, 1.2f), 0.5f, 16.0f);
+        // The shader applies thin-lens f-stop scaling (1.2 / aperture). 18 px at 1080p (36 px at 4K)
+        // gives creamy f/1.4 bokeh, balanced f/2.8 separation, crisp f/8, and razor-sharp f/22.
+        uint32_t w = 0u, h = 0u;
+        runtime->get_screenshot_width_and_height(&w, &h);
+        const float maxBlur = 18.0f * std::max(static_cast<float>(h) / 1080.0f, 0.5f);
         runtime->set_uniform_value_float(u.dofMaxBlur, &maxBlur, 1);
     }
     if (u.lutEnabled.handle) {
@@ -229,48 +235,14 @@ bool LoadAndUploadLut(reshade::api::effect_runtime* runtime,
         return false;
     }
 
-    reshade::api::resource_view srv{};
-    reshade::api::resource_view srvSrgb{};
-    runtime->get_texture_binding(uniforms.lutTex, &srv, &srvSrgb);
-    if (srv.handle == 0u) {
-        if (outError) *outError = "S6_LutTex resource view is null";
-        return false;
-    }
-
-    reshade::api::device* device = runtime->get_device();
-    if (!device) {
-        if (outError) *outError = "ReShade device is null";
-        return false;
-    }
-
-    const reshade::api::resource texRes = device->get_resource_from_view(srv);
-    if (texRes.handle == 0u) {
-        if (outError) *outError = "S6_LutTex backing resource is null";
-        return false;
-    }
-
-    const reshade::api::resource_desc desc = device->get_resource_desc(texRes);
-    const bool isHalf = (desc.texture.format == reshade::api::format::r16g16b16a16_float);
-
-    if (isHalf) {
-        const auto pixels16 = parsed.lut.PackTo2DStripRGBA16F(
-            shuttersix::lut::kShaderLutTexWidth,
-            shuttersix::lut::kShaderLutTexHeight);
-        reshade::api::subresource_data data{};
-        data.data = const_cast<uint16_t*>(pixels16.data());
-        data.row_pitch = static_cast<uint32_t>(shuttersix::lut::kShaderLutTexWidth * 4 * sizeof(uint16_t));
-        data.slice_pitch = data.row_pitch * static_cast<uint32_t>(shuttersix::lut::kShaderLutTexHeight);
-        device->update_texture_region(data, texRes, 0u, nullptr);
-    } else {
-        const auto pixels8 = parsed.lut.PackTo2DStripRGBA8(
-            shuttersix::lut::kShaderLutTexWidth,
-            shuttersix::lut::kShaderLutTexHeight);
-        reshade::api::subresource_data data{};
-        data.data = const_cast<uint8_t*>(pixels8.data());
-        data.row_pitch = static_cast<uint32_t>(shuttersix::lut::kShaderLutTexWidth * 4);
-        data.slice_pitch = data.row_pitch * static_cast<uint32_t>(shuttersix::lut::kShaderLutTexHeight);
-        device->update_texture_region(data, texRes, 0u, nullptr);
-    }
+    // S6_LutTex is declared RGBA16F in ShutterSix_Optics.fx.
+    const auto pixels16 = parsed.lut.PackTo2DStripRGBA16F(
+        shuttersix::lut::kShaderLutTexWidth,
+        shuttersix::lut::kShaderLutTexHeight);
+    runtime->update_texture(uniforms.lutTex,
+                            static_cast<uint32_t>(shuttersix::lut::kShaderLutTexWidth),
+                            static_cast<uint32_t>(shuttersix::lut::kShaderLutTexHeight),
+                            pixels16.data());
 
     outLutSize = parsed.lut.size;
     return true;

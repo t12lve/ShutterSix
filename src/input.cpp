@@ -26,12 +26,14 @@ using SetCursorPosFn = BOOL(WINAPI*)(int, int);
 using ClipCursorFn = BOOL(WINAPI*)(const RECT*);
 using XInputGetStateFn = DWORD(WINAPI*)(DWORD, XINPUT_STATE*);
 
-constexpr WORD kToggleCombo = XINPUT_GAMEPAD_LEFT_THUMB | XINPUT_GAMEPAD_RIGHT_THUMB;
+constexpr WORD kChordMods = XINPUT_GAMEPAD_LEFT_SHOULDER | XINPUT_GAMEPAD_RIGHT_SHOULDER;
 constexpr USHORT kMouseUpFlags = RI_MOUSE_LEFT_BUTTON_UP | RI_MOUSE_RIGHT_BUTTON_UP |
     RI_MOUSE_MIDDLE_BUTTON_UP | RI_MOUSE_BUTTON_4_UP | RI_MOUSE_BUTTON_5_UP;
 constexpr ULONGLONG kRescanMs = 2000;
 
 std::atomic<bool> g_captured{ false };
+std::atomic<WORD> g_padChordMods{ 0 };
+std::atomic<WORD> g_padFreecam{ 0 };
 std::atomic<bool> g_uiOpen{ false };
 std::atomic<bool> g_focusLossGuard{ true };
 std::atomic<bool> g_shutdown{ false };
@@ -238,12 +240,12 @@ void FilterPadForGame(DWORD result, XINPUT_STATE* s) {
         // packets), and stay "connected" so no disconnect/pause screen appears.
         s->Gamepad = {};
         s->dwPacketNumber = 0x80000000u | g_fakePacket.load(std::memory_order_relaxed);
-    } else if ((s->Gamepad.wButtons & kToggleCombo) == kToggleCombo) {
-        s->Gamepad.wButtons &= static_cast<WORD>(~kToggleCombo);  // the toggle chord is ours
-    } else if ((s->Gamepad.wButtons & (XINPUT_GAMEPAD_LEFT_SHOULDER | XINPUT_GAMEPAD_RIGHT_SHOULDER)) ==
-               (XINPUT_GAMEPAD_LEFT_SHOULDER | XINPUT_GAMEPAD_RIGHT_SHOULDER)) {
-        constexpr WORD kChordMask = XINPUT_GAMEPAD_A | XINPUT_GAMEPAD_X | XINPUT_GAMEPAD_Y;
-        s->Gamepad.wButtons &= static_cast<WORD>(~kChordMask);
+        return;
+    }
+    // The game uses every pad button: only a FreeCam chord that the user bound is taken from it.
+    const WORD mods = g_padChordMods.load(std::memory_order_relaxed);
+    if (mods != 0 && (s->Gamepad.wButtons & mods) == mods) {
+        s->Gamepad.wButtons &= static_cast<WORD>(~g_padFreecam.load(std::memory_order_relaxed));
     }
 }
 
@@ -533,6 +535,8 @@ void SetHotkeys(const Config& cfg) {
     g_hkMods[2].store(0);
     g_hkVk[3].store(cfg.cornerVk);
     g_hkMods[3].store(vicesuite::kModCtrl);
+    g_padChordMods.store(static_cast<WORD>((cfg.controls.padChordMod1 | cfg.controls.padChordMod2) & 0xFFFFu));
+    g_padFreecam.store(static_cast<WORD>(cfg.controls.padToggleFreecam & 0xFFFFu));
     g_focusLossGuard.store(cfg.focusLossGuard, std::memory_order_relaxed);
 }
 
@@ -607,7 +611,6 @@ CamInput Poll(const Config& cfg, float dt, bool focused, bool textInputActive) {
     const WORD buttons = hasPad ? pad.Gamepad.wButtons : 0;
     const WORD pressed = static_cast<WORD>(buttons & ~g_prevButtons);
     g_prevButtons = buttons;
-    in.toggleCam = (buttons & kToggleCombo) == kToggleCombo && (pressed & kToggleCombo) != 0;
 
     const FlightKeys& k = cfg.keys;
     const ControlsConfig& ctrl = cfg.controls;
@@ -698,11 +701,20 @@ CamInput Poll(const Config& cfg, float dt, bool focused, bool textInputActive) {
         auto held = [&g](WORD b) { return (g.wButtons & b) ? 1.0f : 0.0f; };
         in.lookDeg[2] += (held(XINPUT_GAMEPAD_RIGHT_SHOULDER) - held(XINPUT_GAMEPAD_LEFT_SHOULDER)) * cfg.rollRate * safeDt;
         if (!uiOpen) {
-            in.fovDeltaDeg += (held(XINPUT_GAMEPAD_DPAD_RIGHT) - held(XINPUT_GAMEPAD_DPAD_LEFT)) * cfg.fovRate * safeDt;
-            in.speedSteps += ((pressed & XINPUT_GAMEPAD_DPAD_UP) ? 1 : 0) - ((pressed & XINPUT_GAMEPAD_DPAD_DOWN) ? 1 : 0);
-            // R3 alone resets; R3 as part of L3+R3 is the toggle chord.
-            const bool r3Reset = (pressed & XINPUT_GAMEPAD_RIGHT_THUMB) && !(buttons & XINPUT_GAMEPAD_LEFT_THUMB);
-            in.reset = in.reset || (pressed & XINPUT_GAMEPAD_Y) || r3Reset;
+            // D-pad Up zooms IN (longer focal length), D-pad Down zooms OUT smoothly across 12mm..600mm.
+            const float padZoomDir = held(XINPUT_GAMEPAD_DPAD_UP) - held(XINPUT_GAMEPAD_DPAD_DOWN);
+            if (padZoomDir != 0.0f) {
+                in.wheelNotches += padZoomDir * (cfg.fovRate / 3.0f) * safeDt;
+            }
+            in.speedSteps += ((pressed & XINPUT_GAMEPAD_DPAD_RIGHT) ? 1 : 0) - ((pressed & XINPUT_GAMEPAD_DPAD_LEFT) ? 1 : 0);
+            const WORD chordMask = static_cast<WORD>((ctrl.padChordMod1 & 0xFFFFu) | (ctrl.padChordMod2 & 0xFFFFu));
+            const bool chordHeld = (chordMask != 0) && ((buttons & chordMask) == chordMask);
+            // Bare A (not LB + RB + A teleport chord) triggers ShutterSix capture while FreeCam is active.
+            const bool aShutter = (pressed & XINPUT_GAMEPAD_A) && !chordHeld;
+            in.shutter = in.shutter || aShutter;
+            // LB + RB + Y is the drawer chord, not a reset.
+            const bool yReset = (pressed & XINPUT_GAMEPAD_Y) && (buttons & kChordMods) != kChordMods;
+            in.reset = in.reset || yReset || (pressed & XINPUT_GAMEPAD_RIGHT_THUMB);
         }
     }
 
@@ -746,7 +758,9 @@ GlobalChords PollGlobalChords(const ControlsConfig& ctrl, bool focused) {
     const WORD modMask = static_cast<WORD>((ctrl.padChordMod1 & 0xFFFFu) | (ctrl.padChordMod2 & 0xFFFFu));
     if (modMask != 0 && (buttons & modMask) == modMask) {
         out.toggleCam = (pressed & static_cast<WORD>(ctrl.padToggleFreecam & 0xFFFFu)) != 0;
-        out.toggleMenu = (pressed & static_cast<WORD>(ctrl.padToggleMenu & 0xFFFFu)) != 0;
+        // Outside FreeCam the game owns the pad, so the drawer chord stays off.
+        const bool ours = g_captured.load(std::memory_order_relaxed) || g_uiOpen.load(std::memory_order_relaxed);
+        out.toggleMenu = ours && (pressed & static_cast<WORD>(ctrl.padToggleMenu & 0xFFFFu)) != 0;
         out.teleport = (pressed & static_cast<WORD>(ctrl.padTeleport & 0xFFFFu)) != 0;
     }
     return out;

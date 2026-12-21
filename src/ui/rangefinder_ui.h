@@ -5,7 +5,7 @@
 // Zero DX12 / Win32 / VISE coupling so BOTH:
 //   - ShutterSix.asi (Standalone DX12 fallback: PIPE: STANDALONE)
 //   - ShutterSix_Pipe.addon64 (ReShade 6.8+ overlay: PIPE: RESHADE)
-// render the exact same 320px Right Drawer (Tab) and 28px Minimal Telemetry Strip (H).
+// render the exact same 320px Right Drawer and 28px Minimal Telemetry Strip.
 
 #include "../ipc/shuttersix_ipc.h"
 #include "../keybinds.h"
@@ -40,6 +40,7 @@ struct RangefinderViewModel {
     bool freecamActive = false;
     bool drawerOpen = true;
     bool telemetryVisible = true;
+    int hudCorner = 3;                      // telemetry strip: vc::HudCorner (3 = bottom left)
     bool keyCapture = false;                // Keys tab is waiting for a key (UI-owned, sent to the ASI)
     std::filesystem::path dataDir;          // folder of ShutterSix.ini
     float uiScale = 1.0f;
@@ -59,6 +60,9 @@ struct RangefinderViewModel {
     float nearClip = 0.05f;
     float speed = 1.0f;
     float damping = 8.0f;
+    float padLookRate = 120.0f;  // gamepad right-stick look speed (deg/s)
+    float responseExpo = 0.6f;   // gamepad stick curve (0=linear .. 1=cubic)
+    float mouseSens = 0.08f;     // mouse look sensitivity (deg/count)
     bool freezePlayer = true;
     bool foliageLodPersist = false;
     bool nativeDofDisabled = false;
@@ -72,7 +76,7 @@ struct RangefinderViewModel {
 
     // Atmosphere & world
     float timeOfDayHours = 12.0f;
-    int weatherIndex = 0; // 0=SUN,1=RAIN,2=THUNDER,3=FOG,4=HAIL,5=SNOW,6=WIND
+    int weatherIndex = -1; // -1=game, 0=SUN,1=RAIN,2=THUNDER,3=FOG,4=HAIL,5=SNOW,6=WIND
     float wetness = 0.0f;
     float puddles = 0.0f;
 
@@ -91,10 +95,24 @@ struct RangefinderViewModel {
     bool bypassAllShaders = false;
 
     // DLSS 5 Neural Rendering
-    bool nrDetected = false;
+    bool nrDetected = false;       // Neural Rendering available (VODKA live, ReShade tech, or Standalone ready)
+    bool nrModuleLoaded = false;   // the DLSS 5 file is loaded, but the game does not run it
+    bool nrStandaloneMode = false; // true when running Standalone ReShade NR (VODKA NR is off)
     int nrMode = 0; // 0=Off, 1=Live, 2=CaptureOnly
     int nrWarmupFrames = 8;
     float nrIntensity = 1.0f;
+    int nrFilterPreset = 0;           // s6::optics::NrFilterPreset (0=Standard .. 6=Custom)
+    int nrPasses = 1;                 // 1..3 user-selected passes
+    int nrStyle = 0;                  // 0=Standard, 1=Natural, 2=Cinematic
+    float nrLocalStructure = 1.0f;    // 0.0..2.0
+    float nrLocalTone = 1.0f;         // 0.0..2.0
+    float nrSkinStructure = -1.0f;    // -1.0 = auto, or 0.0..2.0
+    bool nrUseAutoMask = true;
+    bool nrMultipassCaptureOnly = false;
+    bool nrOverrideTuning = false;
+    bool nrAllowStandalone = true;
+    int nrActivePasses = 0;           // live feedback from pipe (0..3)
+    uint8_t nrHookState = 0u;         // live capability bits from pipe
 
     // 3D LUT library
     std::vector<std::string> lutNames;
@@ -179,8 +197,9 @@ struct RangefinderCallbacks {
     std::function<void(int slotIndex)> onSaveSlot;
     std::function<void(int slotIndex)> onRecallSlot;
 
-    // Color / LUT
+    // Color / LUT / DLSS 5
     std::function<void()> onReloadLuts;
+    std::function<void()> onNrFilterChanged;
 
     // Capture / Hotsampling / Time
     std::function<void()> onCaptureShutter;
@@ -189,9 +208,11 @@ struct RangefinderCallbacks {
     std::function<void()> onRestoreNativeRes;
     std::function<void(int frames)> onFrameSkip;
     std::function<void()> onToggleTelemetry;
-    // ReShade drawer only: ShutterSix.asi owns these two states, the drawer asks it to flip them.
+    // ShutterSix.asi owns these two states, the drawer asks it to flip them.
     std::function<void()> onToggleTimestop;
     std::function<void()> onToggleGameHud;
+    // Gives time of day, weather, wetness and puddles back to the game.
+    std::function<void()> onReleaseWorld;
 
     // Paths / Dolly Cam
     std::function<void(const std::string& name)> onPathCreate;
@@ -230,6 +251,7 @@ struct RangefinderUiState {
     int keyListening = -1;                  // row waiting for a key, -1 = none
     bool keyArmed = false;                  // true once all keys were released after the click
     bool keyHold = false;                   // a key was just bound: keep hotkeys blocked until it is released
+    bool nrTuningExpanded = false;          // DLSS 5 Fine Tuning & Custom Filter section
 };
 
 enum class ToastTone : uint8_t {
@@ -251,12 +273,12 @@ void RenderToasts(bool drawerOpen,
                   uint32_t viewportW = 0u,
                   ImFont* monoFont = nullptr);
 
-// Render the 320px docked Right Drawer (Tab).
+// Render the 320px docked Right Drawer.
 void RenderRangefinderDrawer(RangefinderViewModel& vm,
                              const RangefinderCallbacks& cb,
                              RangefinderUiState& state);
 
-// Render the 28px Minimal Telemetry Strip (H).
+// Render the 28px Minimal Telemetry Strip.
 void RenderTelemetryStrip(const RangefinderViewModel& vm,
                           ImFont* monoFont = nullptr);
 

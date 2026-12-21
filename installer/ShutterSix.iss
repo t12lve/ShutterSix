@@ -1,5 +1,5 @@
 #ifndef AppVersion
-  #define AppVersion "0.3.0"
+  #define AppVersion "0.4.0"
 #endif
 
 #define AppName "ShutterSix"
@@ -83,6 +83,10 @@ Source: "..\docs\GUIDE.html"; DestDir: "{app}\ShutterSix_Docs"; Components: Core
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\ShutterSix_Docs"
 
+[Run]
+Filename: "{app}\ShutterSix_Docs\GUIDE.html"; Description: "Open the ShutterSix User Guide (HTML)"; Flags: postinstall shellexec nowait skipifsilent
+Filename: "https://streamlabs.com/t12lve/tip"; Description: "Support ShutterSix - open optional donation page (any amount)"; Flags: postinstall shellexec nowait skipifsilent unchecked
+
 [Code]
 var
   ModePage: TWizardPage;
@@ -90,6 +94,7 @@ var
   RadioVodka: TNewRadioButton;
   RadioVise: TNewRadioButton;
   ReShadeWarnShown: Boolean;
+  ForeignDxgiWarnShown: Boolean;
   AutoDetectedDir: string;
   AutoDetectedMode: string;
   DetectionDone: Boolean;
@@ -355,6 +360,7 @@ var
   NoteLabel: TNewStaticText;
 begin
   ReShadeWarnShown := False;
+  ForeignDxgiWarnShown := False;
   RunAutoDetection();
 
   { Ensure sidebar & header images scale and stay centered at all DPIs }
@@ -476,6 +482,23 @@ begin
       'ShutterSix_Pipe.addon64 and ShutterSix_Optics.fx can still be installed safely; ' +
       'they remain inactive until ReShade 6.8+ is installed. Without ReShade, ShutterSix ' +
       'automatically uses its built-in Standalone DX12 interface.',
+      mbInformation,
+      MB_OK
+    );
+  end;
+
+  if (CurPageID = wpSelectComponents) and
+     WizardIsComponentSelected('ReShadeRuntime') and
+     FileExists(AddBackslash(WizardDirValue) + 'dxgi.dll') and
+     (not CanInstallReShadeDxgi()) and
+     (not ForeignDxgiWarnShown) then
+  begin
+    ForeignDxgiWarnShown := True;
+    MsgBox(
+      'An existing dxgi.dll was found in the selected game folder, and it does not appear to be ReShade.' + #13#10 + #13#10 +
+      'To keep that dxgi.dll safe, Setup will NOT overwrite it and will skip the bundled ReShade 6.9.1 runtime (dxgi.dll). ' +
+      'ShutterSix still works without ReShade via its built-in Standalone DX12 interface.' + #13#10 + #13#10 +
+      'To enable ReShade 6.9.1 Add-on Support, back up or remove the existing dxgi.dll, then run Setup again.',
       mbInformation,
       MB_OK
     );

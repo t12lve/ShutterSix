@@ -6,10 +6,14 @@
 // NO second MinHook on DXGI Present (100% Streamline / DLSS Frame Generation safe).
 
 #include "pipe_state.h"
+#include "../ui/drawer_state.h"
 
 #include <cstdint>
 
 namespace s6::pipe::dx12_ui {
+
+// ShutterSix.asi removes the wheel and typed text from the game before the add-on sees them: this export hands them over.
+void SetMessageSource(s6::drawer::DrainMessagesFn drain);
 
 using RenderCallback = void (*)(uint32_t viewportW, uint32_t viewportH, void* userData);
 

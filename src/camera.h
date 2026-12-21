@@ -24,6 +24,7 @@ struct CamInput {
     bool reset = false;       // roll -> 0, FOV -> baseline
     bool toggleCam = false;
     bool teleportHere = false;
+    bool shutter = false;     // gamepad A shutter trigger (freecam only)
     bool padConnected = false;
 };
 

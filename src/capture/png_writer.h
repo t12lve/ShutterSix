@@ -25,6 +25,15 @@ bool TonemapFloatToSdrU8(const float* rgba,
                          float exposure = 1.0f,
                          std::string* error = nullptr);
 
+// Same curve as TonemapFloatToSdrU8, as 16-bit sRGB RGB (for the beauty TIFF).
+bool TonemapFloatToSrgbU16Rgb(const float* rgba,
+                              uint32_t width,
+                              uint32_t height,
+                              TonemapMode mode,
+                              std::vector<uint16_t>& outRgb,
+                              float exposure = 1.0f,
+                              std::string* error = nullptr);
+
 // Lossless 8-bit PNG writers via stb_image_write (handles Windows Unicode paths).
 bool WritePngGray8(const std::filesystem::path& path,
                    const uint8_t* gray,

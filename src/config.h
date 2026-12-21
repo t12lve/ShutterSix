@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include "optics/dlss_nr_presets.h"
+
 #include <Windows.h>
 
 #include <array>
@@ -18,6 +20,8 @@ enum class HudCorner : uint8_t { TopLeft = 0, TopRight = 1, BottomRight = 2, Bot
 constexpr float kSpeedMin = 0.05f;
 constexpr float kSpeedMax = 50.0f;
 constexpr size_t kNumCameraSlots = 5;
+// F5 belongs to VODKA, so slot 5 uses Numpad 5. The bare key recalls, Ctrl + key saves.
+constexpr uint32_t kSlotKeys[kNumCameraSlots] = { VK_F1, VK_F2, VK_F3, VK_F4, VK_NUMPAD5 };
 
 constexpr uint32_t kPadTriggerRT = 0xFF01u;
 constexpr uint32_t kPadTriggerLT = 0xFF02u;
@@ -37,11 +41,11 @@ struct ControlsConfig {
     uint32_t keyToggleFreecam = VK_END;     // End (conflict-free)
     uint32_t keyToggleFreecamAlt = 'P';     // Secondary: Ctrl+Shift+P
     int keyToggleFreecamAltMods = 3;        // Ctrl (1) + Shift (2)
-    uint32_t keyToggleMenu = VK_TAB;        // Tab (Right Drawer)
+    uint32_t keyToggleMenu = VK_INSERT;     // Right Drawer (Tab is LB in the game)
     uint32_t keyTeleport = 'T';             // Ctrl+T, freecam only
     int keyTeleportMods = 1;                // exact modifiers: 1 Ctrl + 2 Shift + 4 Alt
-    uint32_t keyShutter = VK_SPACE;         // Shutter capture
-    uint32_t keyShutterAlt = VK_F11;        // Alternate shutter capture
+    uint32_t keyShutter = VK_F12;           // Shutter capture
+    uint32_t keyShutterAlt = VK_NUMPAD1;    // Alternate shutter capture
     uint32_t keyTimestop = 'P';             // Freeze / timestop
     uint32_t keyTimestopAlt = VK_NUMPAD0;   // Alternate freeze / timestop
     uint32_t keyFrameSkip = VK_OEM_PERIOD;  // '.' frame advance
@@ -51,15 +55,15 @@ struct ControlsConfig {
     uint32_t keyMoveBack = 'S';
     uint32_t keyMoveLeft = 'A';             // Auto-switched to Q on AZERTY
     uint32_t keyMoveRight = 'D';
-    uint32_t keyMoveUp = VK_SPACE;
-    uint32_t keyMoveDown = 'C';
+    uint32_t keyMoveUp = '6';
+    uint32_t keyMoveDown = '5';
     uint32_t keySpeedFast = VK_LSHIFT;      // Shift = fast
     uint32_t keySpeedSlow = VK_LCONTROL;    // Ctrl = micro-precision
     // Controller bindings (XINPUT_GAMEPAD_* bitmasks + virtual trigger codes)
     uint32_t padChordMod1 = 0x0100;         // LB
     uint32_t padChordMod2 = 0x0200;         // RB
-    uint32_t padToggleFreecam = 0;          // off: L3 + R3 toggles freecam
-    uint32_t padToggleMenu = 0x8000;        // Y (LB + RB + Y)
+    uint32_t padToggleFreecam = 0;          // off: the game uses every pad button
+    uint32_t padToggleMenu = 0x8000;        // Y (LB + RB + Y, only while FreeCam or the drawer is on)
     uint32_t padTeleport = 0x1000;          // A
     uint32_t padMoveUp = kPadTriggerRT;     // RT
     uint32_t padMoveDown = kPadTriggerLT;   // LT
@@ -71,15 +75,15 @@ struct FlightKeys {
     uint32_t back = 'S';
     uint32_t left = 'A';
     uint32_t right = 'D';
-    uint32_t up = VK_SPACE;
-    uint32_t down = 'C';
-    uint32_t rollLeft = 'Q';
-    uint32_t rollRight = 'E';
+    uint32_t up = '6';
+    uint32_t down = '5';
+    uint32_t rollLeft = '1';
+    uint32_t rollRight = '2';
     uint32_t boost = VK_SHIFT;
     uint32_t slow = VK_CONTROL;
-    uint32_t fovIn = 'Z';
-    uint32_t fovOut = 'X';
-    uint32_t reset = 'R';
+    uint32_t fovIn = '3';
+    uint32_t fovOut = '4';
+    uint32_t reset = 'B';
     uint32_t teleport = 'T';
     uint32_t speedUp = VK_OEM_PLUS;     // numpad + also works
     uint32_t speedDown = VK_OEM_MINUS;  // numpad - also works
@@ -87,14 +91,14 @@ struct FlightKeys {
 
 struct Config {
     // [hotkeys]
-    bool requireCtrl = false;     // Bare H toggles Telemetry Strip by default
+    bool requireCtrl = false;     // exact modifiers for toggleHudVk
     bool requireShift = false;
     bool requireAlt = false;
-    uint32_t toggleHudVk = 'H';   // Minimal Telemetry Strip toggle
-    uint32_t cornerVk = VK_F4;    // Corner cycle (used with Ctrl)
+    uint32_t toggleHudVk = VK_PRIOR; // Minimal Telemetry Strip toggle
+    uint32_t cornerVk = VK_PRIOR; // Corner cycle (used with Ctrl)
     // [hud]
     HudMode hudMode = HudMode::Minimal;
-    HudCorner hudCorner = HudCorner::TopRight;
+    HudCorner hudCorner = HudCorner::BottomLeft;
     float hudOpacity = 0.85f;
     float menuScale = 1.00f;      // 0.75 - 1.75 drawer & strip UI scale
     // [mouse]
@@ -111,12 +115,12 @@ struct Config {
     // [camera]
     float baseSpeed = 18.0f;      // meters/s at 1.0x
     float speedDefault = 1.0f;
-    float speedStep = 1.25f;      // multiplier per +- press / D-pad press
+    float speedStep = 1.25f;      // multiplier per +- press / D-pad left/right
     float boostMult = 4.0f;
     float slowMult = 0.15f;       // Micro-precision crawl (Ctrl)
     float moveDamping = 8.0f;     // exponential smoothing rate (0 = instant)
     float rollRate = 45.0f;       // degrees/s
-    float fovRate = 30.0f;        // degrees/s (Z/X, D-pad left/right)
+    float fovRate = 30.0f;        // degrees/s (3/4 keys, scales D-pad up/down smooth zoom)
     float fovDefault = 50.0f;     // fallback FOV in degrees
     float fovMin = 1.0f;          // Decoupled optics range [1.0..145.0]
     float fovMax = 145.0f;
@@ -155,7 +159,10 @@ Config LoadOrCreateConfig(const std::filesystem::path& moduleDir);
 void SaveHudMode(const std::filesystem::path& moduleDir, HudMode mode);
 void SaveHudCorner(const std::filesystem::path& moduleDir, HudCorner corner);
 void SaveMenuScale(const std::filesystem::path& moduleDir, float scale);
+void SaveControlTuning(const std::filesystem::path& moduleDir, float padLookRate, float responseExpo, float mouseSens);
 void SaveCameraSlots(const std::filesystem::path& moduleDir, const std::array<CameraSlot, kNumCameraSlots>& slots);
+s6::optics::NrFilterSettings LoadDlssNrFilter(const std::filesystem::path& moduleDir);
+void SaveDlssNrFilter(const std::filesystem::path& moduleDir, const s6::optics::NrFilterSettings& settings);
 
 // "W", "f2", "Space", "Insert", "Plus", "0x41" ... -> virtual-key code; 0 when unknown.
 uint32_t ParseKey(std::wstring_view name);

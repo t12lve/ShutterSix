@@ -21,4 +21,7 @@ bool RestoreNativeResolution();
 // Shows or hides the Telemetry Strip and remembers the choice in ShutterSix.ini ([hud] mode).
 void ToggleTelemetryStrip();
 
+// Updates gamepad stick look speed/curve and mouse sensitivity live and persists to ShutterSix.ini.
+void SetControlTuning(float padLookRate, float responseExpo, float mouseSens);
+
 } // namespace vc::DxgiHook

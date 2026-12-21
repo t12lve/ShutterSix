@@ -92,6 +92,7 @@ void RenderOverlay(const PillStatus& st, const Config& config, uint32_t backbuff
     vm.freecamActive = st.freeCam;
     vm.drawerOpen = Inspector::IsOpen();
     vm.telemetryVisible = true;
+    vm.hudCorner = static_cast<int>(config.hudCorner);
     vm.uiScale = uiScale;
     vm.viewportW = backbufferWidth;
     vm.viewportH = backbufferHeight;

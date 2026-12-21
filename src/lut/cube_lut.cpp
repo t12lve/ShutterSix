@@ -651,9 +651,12 @@ std::vector<LutEntryInfo> ScanLutDirectory(
         }
 
         const auto [headerTitle, headerSize] = PeekCubeHeader(entry.path());
+        (void)headerTitle;
         LutEntryInfo info;
         info.path = entry.path();
-        info.displayName = headerTitle.empty() ? entry.path().stem().string() : headerTitle;
+        // Always use the filename stem: many third-party .cube packs (e.g. 3D LUT Creator /
+        // ColorFinale exports in ShutterSixPLUS) embed identical generator banners in TITLE.
+        info.displayName = entry.path().stem().string();
         info.size = headerSize;
         info.sourceTag = std::string(sourceTag);
         results.push_back(std::move(info));

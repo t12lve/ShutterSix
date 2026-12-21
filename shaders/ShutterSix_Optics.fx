@@ -118,9 +118,9 @@ uniform float S6_DofMaxBlur <
     ui_label = "Max Bokeh Radius (px)";
     ui_type = "slider";
     ui_min = 0.0;
-    ui_max = 16.0;
+    ui_max = 48.0;
     ui_step = 0.1;
-> = 6.0;
+> = 12.0;
 
 // --- 3D .cube LUT Color Grading ---
 uniform bool S6_LutEnabled <
@@ -178,6 +178,14 @@ texture S6_LutTex < pooled = false; >
     Width  = S6_LUT_TEX_WIDTH;
     Height = S6_LUT_TEX_HEIGHT;
     Format = RGBA16F;
+};
+
+// Linear depth (0 = camera, 1 = far plane) of the frame, read back by ShutterSix_Pipe for the depth TIFF and masks.
+texture S6_DepthTex < pooled = false; >
+{
+    Width  = BUFFER_WIDTH;
+    Height = BUFFER_HEIGHT;
+    Format = R32F;
 };
 
 sampler S6_LutSampler
@@ -238,29 +246,18 @@ bool S6_DistortFisheyeUV(float2 uv, int mode, float strength, bool circular, out
     if (circular && r > 1.0)
         return false;
 
-    // Map strength (0..1.5) to angular distortion coefficient k
-    float k = strength * 1.15;
-    float theta = r * k;
-    float srcR = r;
+    // Half angle at the edge of the image: strength 0..1.5 gives 0..1.2 rad (the game frame is rectilinear).
+    float k = max(strength * 0.8, 1e-3);
+    float theta; // angle from the lens axis for this output radius
 
     if (mode == 1)
-    {
-        // Stereographic: r_d = 2 * tan(theta / 2)
-        float denom = max(2.0 * tan(0.5 * k), 1e-4);
-        srcR = (2.0 * tan(0.5 * theta)) / denom;
-    }
+        theta = 2.0 * atan(r * tan(0.5 * k));        // Stereographic: r = 2 tan(theta / 2)
     else if (mode == 2)
-    {
-        // Equidistant: r_d = theta
-        srcR = theta / max(k, 1e-4);
-    }
-    else // mode == 3
-    {
-        // Equisolid: r_d = 2 * sin(theta / 2)
-        float halfTheta = clamp(0.5 * theta, 0.0, 0.49 * S6_PI);
-        float denom = max(2.0 * sin(clamp(0.5 * k, 0.0, 0.49 * S6_PI)), 1e-4);
-        srcR = (2.0 * sin(halfTheta)) / denom;
-    }
+        theta = r * k;                               // Equidistant:   r = theta
+    else
+        theta = 2.0 * asin(saturate(r * sin(0.5 * k))); // Equisolid:  r = 2 sin(theta / 2)
+
+    float srcR = tan(theta) / tan(k);
 
     float scale = (r > 1e-5) ? (srcR / r) : 1.0;
 
@@ -296,22 +293,27 @@ float3 S6_SampleFisheyeChromatic(float2 uv, int mode, float strength, bool circu
     return float3(r, g, b);
 }
 
-// Compute signed Circle of Confusion radius in pixels.
+// Compute thin-lens bounded Circle of Confusion radius in pixels.
+// Calibrated on real RAGE 9 / GTA VI linearized depth (0..1):
+//   - Subject at focusDist -> 0 px (razor sharp)
+//   - Background (depth -> 1.0) -> bounded asymptotically at 1.0 (never diverges)
+//   - f/1.4 -> ~0.86 * maxBlur, f/2.8 -> ~0.43 * maxBlur, f/8 -> ~0.15 * maxBlur, f/22 -> ~0.055 * maxBlur
 float S6_ComputeCoC(float depth, float focusDist, float aperture, float maxBlur)
 {
     if (maxBlur <= 1e-4)
         return 0.0;
 
-    float delta = depth - focusDist;
-    // Normalize aperture so f/1.2 yields wide bokeh and f/22 yields near-infinite DoF
-    float fScale = clamp(2.8 / max(aperture, 1.2), 0.05, 2.5);
-    float denom = max(depth, 0.002) * max(focusDist, 0.002);
-    float coc = (abs(delta) / (sqrt(denom) + 0.02)) * fScale * maxBlur;
+    float safeDepth = max(depth, 0.001);
+    float safeFocus = max(focusDist, 0.001);
+    float distFactor = saturate(abs(safeDepth - safeFocus) / (safeDepth + safeFocus * 0.20));
+    float focusGain = lerp(1.0, 0.35, saturate(safeFocus * 1.5));
+    float fScale = 1.2 / max(aperture, 1.2);
+    float coc = distFactor * focusGain * fScale * maxBlur;
     return clamp(coc, 0.0, maxBlur);
 }
 
 // 6-blade hexagonal ShutterSix iris gather filter
-float3 S6_ApplyHexDof(float2 uv, float3 centerColor)
+float3 S6_ApplyHexDof(float2 uv, float2 vpos, float3 centerColor)
 {
     float depth = ReShade::GetLinearizedDepth(uv);
     float focusDist = S6_DofUseClickFocus
@@ -329,21 +331,24 @@ float3 S6_ApplyHexDof(float2 uv, float3 centerColor)
 
     // 6 iris vertices aligned with ShutterSix 6-blade aperture motif
     static const int kBlades = 6;
-    static const int kRings = 3;
+    static const int kRings = 6;
+
+    // Interleaved gradient noise per pixel prevents ring banding without temporal flicker.
+    float jitter = frac(52.9829189 * frac(dot(vpos, float2(0.06711056, 0.00583715)))) - 0.5;
 
     float2 verts[kBlades];
     [unroll]
     for (int i = 0; i < kBlades; ++i)
     {
-        float ang = (float(i) / float(kBlades)) * (2.0 * S6_PI) + (S6_PI / 6.0);
+        float ang = (float(i) / float(kBlades)) * (2.0 * S6_PI) + (S6_PI / 6.0) + jitter * (S6_PI / 18.0);
         verts[i] = float2(cos(ang), sin(ang));
     }
 
-    // Ring sampling along hexagonal perimeter + midpoint edges
+    // Concentric hexagonal perimeter lattice sampling
     [unroll]
     for (int ring = 1; ring <= kRings; ++ring)
     {
-        float ringT = float(ring) / float(kRings);
+        float ringT = saturate((float(ring) + jitter * 0.45) / float(kRings));
         float radiusPx = centerCoC * ringT;
         int stepsPerEdge = ring;
 
@@ -355,22 +360,23 @@ float3 S6_ApplyHexDof(float2 uv, float3 centerColor)
 
             for (int s = 0; s < stepsPerEdge; ++s)
             {
-                float t = float(s) / float(stepsPerEdge);
+                float t = (float(s) + 0.5) / float(stepsPerEdge);
                 float2 dir = lerp(v0, v1, t);
                 float2 sampleUV = saturate(uv + dir * texel * radiusPx);
 
                 float sampleDepth = ReShade::GetLinearizedDepth(sampleUV);
                 float sampleCoC = S6_ComputeCoC(sampleDepth, focusDist, S6_DofAperture, S6_DofMaxBlur);
 
-                // Prevent sharp foreground from bleeding onto blurred background incorrectly
-                float w = (sampleDepth > depth)
-                    ? 1.0
-                    : smoothstep(0.0, max(radiusPx, 0.5), sampleCoC + 0.5);
+                // Prevent sharp foreground leaking onto blurred background and prevent sharp subject
+                // leaking into blurred foreground.
+                float cocMatch = smoothstep(0.0, max(radiusPx, 0.5), sampleCoC + 0.5);
+                float w = (sampleDepth >= depth && depth >= focusDist) ? 1.0 : cocMatch;
 
                 float3 sampleCol = tex2Dlod(S6_BackBufferLinear, float4(sampleUV, 0.0, 0.0)).rgb;
 
-                // Subtle specular bokeh highlight energy preservation
-                float lumaWeight = 1.0 + max(0.0, S6_Luma(sampleCol) - 0.75) * 0.6;
+                // Specular highlight energy preservation for crisp 6-blade hexagonal bokeh discs
+                float spec = smoothstep(0.65, 1.0, S6_Luma(sampleCol));
+                float lumaWeight = 1.0 + (spec * spec) * 3.5;
                 float finalW = w * lumaWeight;
 
                 accum += sampleCol * finalW;
@@ -476,7 +482,7 @@ float4 PS_ShutterSixOptics(float4 vpos : SV_Position, float2 texcoord : TexCoord
     // 2. 6-blade hexagonal optical Depth of Field
     if (S6_DofEnabled && S6_DofMaxBlur > 0.05)
     {
-        color = S6_ApplyHexDof(workUV, color);
+        color = S6_ApplyHexDof(workUV, vpos.xy, color);
     }
 
     // 3. 3D .cube LUT grading
@@ -495,6 +501,11 @@ float4 PS_ShutterSixOptics(float4 vpos : SV_Position, float2 texcoord : TexCoord
     return float4(color, 1.0);
 }
 
+float PS_ExportDepth(float4 vpos : SV_Position, float2 texcoord : TexCoord) : SV_Target
+{
+    return ReShade::GetLinearizedDepth(texcoord);
+}
+
 // ============================================================================
 // Technique
 // ============================================================================
@@ -508,5 +519,11 @@ technique ShutterSix_Optics <
     {
         VertexShader = PostProcessVS;
         PixelShader  = PS_ShutterSixOptics;
+    }
+    pass
+    {
+        VertexShader = PostProcessVS;
+        PixelShader  = PS_ExportDepth;
+        RenderTarget = S6_DepthTex;
     }
 }

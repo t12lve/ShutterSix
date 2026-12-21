@@ -38,14 +38,21 @@ struct OpticsUniforms {
     reshade::api::effect_uniform_variable grainIntensity{};
     reshade::api::effect_uniform_variable vignetteIntensity{};
     reshade::api::effect_texture_variable lutTex{};
+    reshade::api::effect_texture_variable depthTex{};       // R32F, linear 0..1, written by the shader
+    reshade::api::effect_texture_variable depthSourceTex{}; // ReShade DEPTH binding
     reshade::api::effect_technique opticsTechnique{};
 };
 
 struct NrStatus {
-    bool detected = false;
-    bool moduleDetected = false;
+    bool detected = false;         // Neural Rendering available (VODKA live, ReShade technique, or Standalone ready)
+    bool moduleDetected = false;   // nvngx_dlssnr.dll loaded or present in game/dlss folder
     bool techniqueDetected = false;
+    bool evaluating = false;       // VODKA evaluated the NGX feature less than one second ago
+    bool standaloneReady = false;  // _nvngx.dll ready to run DLSS 5 NR directly when VODKA NR is off
+    bool standaloneActive = false; // Standalone DLSS 5 NR ran on the most recent active frame
     bool enabledNow = false;
+    uint8_t activePasses = 0u; // effective pass count last executed (0..3)
+    uint8_t hookState = 0u;    // bit0=tuning, bit1=multipass, bit2=dedicatedHandles, bit3=standaloneReady, bit4=standaloneActive
     std::string backendName;
     reshade::api::effect_technique nrTechnique{};
 };
@@ -75,6 +82,7 @@ struct PipeContext {
     bool depthAvailable = false;
     bool lutLoaded = false;
     bool shaderActive = false;
+    bool standaloneModeAdjusted = false;
 
     OpticsUniforms uniforms{};
     NrStatus nr{};
@@ -86,9 +94,19 @@ struct PipeContext {
     uint32_t lastCaptureReqSeq = 0u;
     CapturePhase capturePhase = CapturePhase::Idle;
     uint32_t captureWaitFrames = 0u;
+    uint64_t captureWaitUntilEval = 0u; // NGX evaluation count to reach before the shot
+    uint64_t captureDeadlineMs = 0u;    // a wait never lasts longer than this
+    uint64_t captureHiddenAtMs = 0u;    // when the ASI confirmed that the mask target is hidden
+    bool asiAck = false;                // the ASI publishes maskAck
+    uint32_t maskAck = 0u;              // last mask phase that the ASI carried out
+    std::string captureNote;            // requested output that this shot cannot give
+    std::string weather;                // atmosphere for the JSON file
+    float wetness = 0.0f;
+    float puddles = 0.0f;
     uint32_t dualNrPassIndex = 0u;
     uint32_t reservedShotNumber = 0u;
     std::vector<float> frameABeautyRgba;
+    bool frameAIsHdr = false;
     std::vector<float> frameADepth;
     std::vector<float> frameBDepth;
     uint32_t frameAWidth = 0u;

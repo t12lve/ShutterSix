@@ -1,0 +1,878 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ShutterSix: Full-Frame Virtual Photography Suite for GTA VI PC</title>
+  <meta name="description" content="16-bit RAW EXR captures, 35mm optics, 45 free 3D LUTs, 1-3 pass DLSS 5 filters, and native Photo Mode takeover for offline GTA VI PC.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&family=Rethink+Sans:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./landing.css">
+</head>
+<body>
+  <header class="site-nav">
+    <div class="container nav-inner">
+      <a class="wordmark" href="#top">
+        <svg class="wordmark-iris" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+          <circle cx="32" cy="32" r="27" stroke="currentColor" stroke-width="2.2" />
+          <polygon points="32,14 47.6,23 47.6,41 32,50 16.4,41 16.4,23" stroke="currentColor" stroke-opacity="0.55" stroke-width="1.5" />
+          <line x1="32" y1="5" x2="40" y2="23" stroke="currentColor" stroke-width="1.8" />
+          <line x1="55.4" y1="18.5" x2="41.5" y2="31.5" stroke="currentColor" stroke-width="1.8" />
+          <line x1="55.4" y1="45.5" x2="34.5" y2="41" stroke="currentColor" stroke-width="1.8" />
+          <line x1="32" y1="59" x2="24" y2="41" stroke="currentColor" stroke-width="1.8" />
+          <line x1="8.6" y1="45.5" x2="22.5" y2="32.5" stroke="currentColor" stroke-width="1.8" />
+          <line x1="8.6" y1="18.5" x2="29.5" y2="23" stroke="currentColor" stroke-width="1.8" />
+          <circle cx="52" cy="12" r="3.6" fill="var(--color-accent)" />
+        </svg>
+        <span>ShutterSix</span>
+      </a>
+
+      <nav aria-label="Primary">
+        <ul class="nav-links">
+          <li><a href="#capture" data-i18n="nav_capture">RAW and depth</a></li>
+          <li><a href="#dlss5" data-i18n="nav_dlss5">Live UI and DLSS 5</a></li>
+          <li><a href="#gallery" data-i18n="nav_gallery">Shots</a></li>
+          <li><a href="#install" data-i18n="nav_install">Install</a></li>
+        </ul>
+      </nav>
+
+      <div class="nav-controls">
+        <button type="button" class="ghost-btn" id="motion-toggle" aria-pressed="false" data-i18n="btn_pause">Pause backdrop</button>
+        <button type="button" class="ghost-btn" id="lang-toggle" aria-pressed="false">Français</button>
+      </div>
+    </div>
+  </header>
+
+  <main id="top">
+    <section class="hero">
+      <canvas class="optics-canvas" id="optics-canvas" aria-hidden="true"></canvas>
+      <div class="hero-scrim" aria-hidden="true"></div>
+
+      <div class="container hero-grid">
+        <div class="hero-copy">
+          <h1 class="hero-title" data-i18n="hero_title">Turn GTA VI into a full-frame camera.</h1>
+          <p class="hero-lede" data-i18n="hero_lede">16-bit EXR captures, 45 LUTs, multi-pass DLSS 5, and Photo Mode FreeCam.</p>
+          <div class="hero-actions">
+            <a class="btn-primary" href="#install" data-i18n="hero_cta">Download v0.4.0</a>
+            <a class="btn-secondary" href="./GUIDE.html" data-i18n="hero_guide">Offline guide</a>
+          </div>
+
+          <div class="focal-dock" aria-label="Interactive 35mm optical preview">
+            <div class="vf-readout">
+              <span class="vf-focal-big" id="vf-focal-readout">50 mm</span>
+              <span class="vf-meta" id="vf-fov-readout">vFOV 27.0° / f/2.8</span>
+              <div class="aperture-group" role="group" aria-label="Iris aperture">
+                <button type="button" class="aperture-btn" data-fstop="1.4" aria-pressed="false">f/1.4</button>
+                <button type="button" class="aperture-btn" data-fstop="2.8" aria-pressed="true">f/2.8</button>
+                <button type="button" class="aperture-btn" data-fstop="8.0" aria-pressed="false">f/8</button>
+              </div>
+            </div>
+
+            <div class="focal-rail" role="group" aria-label="35mm focal stops">
+              <button type="button" class="focal-btn" data-mm="12" aria-pressed="false">12mm</button>
+              <button type="button" class="focal-btn" data-mm="24" aria-pressed="false">24mm</button>
+              <button type="button" class="focal-btn" data-mm="35" aria-pressed="false">35mm</button>
+              <button type="button" class="focal-btn" data-mm="50" aria-pressed="true">50mm</button>
+              <button type="button" class="focal-btn" data-mm="85" aria-pressed="false">85mm</button>
+              <button type="button" class="focal-btn" data-mm="135" aria-pressed="false">135mm</button>
+              <button type="button" class="focal-btn" data-mm="300" aria-pressed="false">300mm</button>
+              <button type="button" class="focal-btn" data-mm="600" aria-pressed="false">600mm</button>
+            </div>
+          </div>
+        </div>
+
+        <figure class="hero-stage">
+          <button type="button" class="frame-trigger" data-lightbox="hero-lucia" aria-label="View Lucia dusk capture fullscreen">
+            <img src="./media/hero-lucia.jpg" width="1280" height="1280" fetchpriority="high" decoding="async" alt="Lucia leaning from a pickup truck at dusk in GTA VI, captured in-game with ShutterSix">
+          </button>
+          <figcaption class="frame-caption" data-i18n="hero_cap">Captured live in GTA VI with ShutterSix optics and shallow iris bokeh.</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="band" id="capture">
+      <div class="container section-split">
+        <div class="section-head">
+          <h2 class="section-title" data-i18n="cap_title">One shutter press, six files.</h2>
+          <p class="section-note" data-i18n="cap_note">Hit F12, Numpad 1, or A on gamepad. UI auto-hides and files write off-thread.</p>
+
+          <div class="spec-ledger">
+            <div class="spec-row">
+              <span class="spec-file">shot_0001.exr</span>
+              <span class="spec-desc" data-i18n="cap_exr">16-bit FP16 linear HDR off DX12.</span>
+            </div>
+            <div class="spec-row">
+              <span class="spec-file">shot_0001.tif</span>
+              <span class="spec-desc" data-i18n="cap_tif">Uncompressed 16-bit RGB TIFF.</span>
+            </div>
+            <div class="spec-row">
+              <span class="spec-file">shot_0001.png</span>
+              <span class="spec-desc" data-i18n="cap_png">Lossless 8-bit still (sRGB or ACES).</span>
+            </div>
+            <div class="spec-row">
+              <span class="spec-file">shot_0001_depth.tif</span>
+              <span class="spec-desc" data-i18n="cap_depth">16-bit linear R32F depth map.</span>
+            </div>
+            <div class="spec-row">
+              <span class="spec-file">shot_0001_mask.png</span>
+              <span class="spec-desc" data-i18n="cap_mask">2-frame cutout mask (Player, Car, NPCs).</span>
+            </div>
+            <div class="spec-row">
+              <span class="spec-file">shot_0001.json</span>
+              <span class="spec-desc" data-i18n="cap_json">Sidecar EXIF (focal, DoF, LUT, DLSS 5).</span>
+            </div>
+          </div>
+        </div>
+
+        <figure class="depth-compare" id="depth-compare">
+          <div class="compare-stage">
+            <img class="compare-base" src="./media/shot-portrait.jpg" width="1280" height="1280" loading="lazy" decoding="async" alt="GTA VI portrait captured with ShutterSix showing shallow palm bokeh">
+            <img class="compare-overlay" src="./media/shot-depth.jpg" width="1280" height="1280" loading="lazy" decoding="async" alt="Matching 16-bit linear depth buffer exported by ShutterSix">
+            <div class="compare-divider" aria-hidden="true"></div>
+            <input class="compare-range" id="depth-slider" type="range" min="0" max="100" value="50" aria-label="Compare beauty capture and 16-bit depth map">
+          </div>
+
+          <div class="compare-bar">
+            <div class="compare-modes" role="group" aria-label="Depth view mode">
+              <button type="button" class="chip-btn" data-split="100" aria-pressed="false" data-i18n="cmp_beauty">Beauty</button>
+              <button type="button" class="chip-btn" data-split="50" aria-pressed="true" data-i18n="cmp_split">Split 50%</button>
+              <button type="button" class="chip-btn" data-split="0" aria-pressed="false" data-i18n="cmp_depth">16-bit depth</button>
+              <button type="button" class="chip-btn" id="depth-fullscreen" data-i18n="btn_full">Fullscreen</button>
+            </div>
+            <figcaption class="frame-caption" data-i18n="cmp_cap">Drag across the frame to inspect the paired R32F depth pass.</figcaption>
+          </div>
+        </figure>
+      </div>
+    </section>
+
+    <section class="band band-elevated" id="dlss5">
+      <div class="container dlss-layout">
+        <div class="section-head">
+          <h2 class="section-title" data-i18n="dlss_title">DLSS 5 filters, 1 to 3 passes.</h2>
+          <p class="section-note" data-i18n="dlss_note">Clean _nvngx.dll bridge keeping VODKA presets and Frame Gen intact. Frame at 1 pass, capture in 2 or 3.</p>
+
+          <div class="preset-list" role="group" aria-label="DLSS 5 presets">
+            <button type="button" class="preset-btn" data-preset="0" aria-pressed="false">
+              <span class="preset-name">Standard</span>
+              <span class="preset-sub">1 pass</span>
+            </button>
+            <button type="button" class="preset-btn" data-preset="1" aria-pressed="false">
+              <span class="preset-name">Natural Faithful</span>
+              <span class="preset-sub">1 pass</span>
+            </button>
+            <button type="button" class="preset-btn" data-preset="2" aria-pressed="false">
+              <span class="preset-name">Cinematic Clean</span>
+              <span class="preset-sub">1 pass</span>
+            </button>
+            <button type="button" class="preset-btn" data-preset="3" aria-pressed="false">
+              <span class="preset-name">Keep Faces</span>
+              <span class="preset-sub">1 pass</span>
+            </button>
+            <button type="button" class="preset-btn" data-preset="4" aria-pressed="true">
+              <span class="preset-name">Photoreal Mix</span>
+              <span class="preset-sub">2 passes</span>
+            </button>
+            <button type="button" class="preset-btn" data-preset="5" aria-pressed="false">
+              <span class="preset-name">Heavy Editorial</span>
+              <span class="preset-sub">3 passes</span>
+            </button>
+          </div>
+
+          <div class="dlss-telemetry" aria-live="polite">
+            <div class="pass-bar" role="group" aria-label="DLSS 5 pass count">
+              <button type="button" class="focal-btn" data-pass="1" aria-pressed="false">1 pass</button>
+              <button type="button" class="focal-btn" data-pass="2" aria-pressed="true">2 passes</button>
+              <button type="button" class="focal-btn" data-pass="3" aria-pressed="false">3 passes</button>
+            </div>
+
+            <div class="pass-metrics">
+              <div class="metric-item">
+                <span class="metric-key" data-i18n="m_style">NGX chain</span>
+                <span class="metric-val" id="dlss-style">Natural -> Cinematic</span>
+              </div>
+              <div class="metric-item">
+                <span class="metric-key" data-i18n="m_struct">Structure / Tone</span>
+                <span class="metric-val" id="dlss-struct">0.65 / 0.50</span>
+              </div>
+            </div>
+            <p class="dlss-credit" id="dlss-credit">Inspired by GITC-Uplift and OptiScaler-DLSSNR-PreSR-Multipass.</p>
+          </div>
+        </div>
+
+        <figure class="ui-proof">
+          <div class="ui-tabs" role="group" aria-label="In-game Rangefinder UI captures">
+            <button type="button" class="chip-btn" data-ui="2x" aria-pressed="true" data-i18n="ui_t1">2x passes</button>
+            <button type="button" class="chip-btn" data-ui="3x" aria-pressed="false" data-i18n="ui_t2">3x passes</button>
+            <button type="button" class="chip-btn" data-ui="presets" aria-pressed="false" data-i18n="ui_t3">7 presets</button>
+            <button type="button" class="chip-btn" data-ui="luts" aria-pressed="false" data-i18n="ui_t4">45 LUTs</button>
+          </div>
+          <button type="button" class="frame-trigger" id="ui-proof-trigger" aria-label="View live Rangefinder UI capture fullscreen">
+            <img id="ui-proof-img" src="./media/ui-dlss5-2x.jpg" width="1280" height="1280" loading="lazy" decoding="async" alt="Live in-game ShutterSix Rangefinder drawer running DLSS 5 in 2-pass mode with on-screen toast">
+          </button>
+          <figcaption class="frame-caption" id="ui-proof-cap" data-i18n="ui_c1">Live in-game Rangefinder drawer with 2-pass DLSS 5 active and status toast.</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="band" id="gallery">
+      <div class="container">
+        <div class="gallery-head">
+          <h2 class="section-title" data-i18n="gal_title">Shot live in GTA VI.</h2>
+          <p class="section-note" data-i18n="gal_note">Unlocked 6-DoF FreeCam, native Photo Mode takeover, and zero HUD clutter.</p>
+        </div>
+
+        <div class="gallery-stack">
+          <figure class="shot-figure">
+            <button type="button" class="frame-trigger" data-lightbox="shot-freecam" aria-label="View FreeCam dock capture fullscreen">
+              <img src="./media/shot-freecam.jpg" width="1600" height="900" loading="lazy" decoding="async" alt="High-angle GTA VI FreeCam shot through sunlit foliage branches looking down at Jason on a dock">
+            </button>
+            <figcaption class="frame-caption" data-i18n="gal_c1">Volumetric no-clip FreeCam framing through foreground leaves onto the dock.</figcaption>
+          </figure>
+
+          <figure class="shot-figure">
+            <button type="button" class="frame-trigger" data-lightbox="shot-jason" aria-label="View golden hour portrait fullscreen">
+              <img src="./media/shot-jason.jpg" width="1600" height="900" loading="lazy" decoding="async" alt="Golden hour widescreen portrait of Jason between twin palm trunks in GTA VI">
+            </button>
+            <figcaption class="frame-caption" data-i18n="gal_c2">Golden hour 16:9 portrait with ShutterSix optics and 3D .cube LUTs.</figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <section class="band band-elevated" id="rig">
+      <div class="container controls-grid">
+        <div>
+          <h2 class="section-title" data-i18n="lut_title">45 free LUTs and a full rig.</h2>
+          <ul class="lut-list">
+            <li><span data-i18n="lut_r1">Starter Pack (Kodak, Portra, Noir, Neon, Log)</span><span class="lut-count">5 LUTs</span></li>
+            <li><span data-i18n="lut_r2">ShutterSixPLUS (8 Leonida moods, free forever)</span><span class="lut-count">40 LUTs</span></li>
+            <li><span data-i18n="lut_r3">Custom .cube hot-reload (17³, 33³, 65³)</span><span class="lut-count">GPU 16F</span></li>
+            <li><span data-i18n="lut_r4">Hotsampling presets plus native restore</span><span class="lut-count">4:5 to 8K</span></li>
+            <li><span data-i18n="lut_r5">Studio Point and Spot rigs (JSON)</span><span class="lut-count">1800-12000K</span></li>
+          </ul>
+        </div>
+
+        <div>
+          <h2 class="section-title" data-i18n="keys_title">Keyboard and controller.</h2>
+          <table class="keys-table">
+            <thead>
+              <tr>
+                <th data-i18n="th_act">Action</th>
+                <th data-i18n="th_kbd">Keyboard</th>
+                <th data-i18n="th_pad">Gamepad</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td data-i18n="k_free">FreeCam and Photo Mode</td>
+                <td><span class="kbd">End</span></td>
+                <td><span class="kbd">Optics</span></td>
+              </tr>
+              <tr>
+                <td data-i18n="k_drawer">Rangefinder drawer</td>
+                <td><span class="kbd">Insert</span></td>
+                <td><span class="kbd">Bumpers + Y</span></td>
+              </tr>
+              <tr>
+                <td data-i18n="k_shutter">Shutter RAW capture</td>
+                <td><span class="kbd">F12</span> / <span class="kbd">Num1</span></td>
+                <td><span class="kbd">A</span></td>
+              </tr>
+              <tr>
+                <td data-i18n="k_zoom">Smooth 35mm zoom</td>
+                <td><span class="kbd">Wheel</span> / <span class="kbd">3</span> <span class="kbd">4</span></td>
+                <td><span class="kbd">D-pad Up/Dn</span></td>
+              </tr>
+              <tr>
+                <td data-i18n="k_time">Timestop and Frame-Skip</td>
+                <td><span class="kbd">P</span> / <span class="kbd">.</span></td>
+                <td><span class="kbd">Capture</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="install-band" id="install">
+      <div class="container install-grid">
+        <div class="section-head">
+          <h2 class="section-title" data-i18n="inst_title">One installer for VODKA and VISE.</h2>
+          <p class="section-note" data-i18n="inst_note">Includes ReShade 6.9.1 Add-on Support pre-wired, or runs standalone without ReShade. Offline only, zero telemetry, GPL v3.</p>
+          <ul class="install-points">
+            <li data-i18n="inst_p1">Auto-detects VODKA mods\ and VISE plugins\.</li>
+            <li data-i18n="inst_p2">Smart Handoff avoids double DX12 hooks under Frame Gen.</li>
+            <li data-i18n="inst_p3">Ships with offline HTML guide and Windows uninstaller.</li>
+          </ul>
+        </div>
+
+        <div class="install-box">
+          <span class="install-filename">ShutterSix-Setup-v0.4.0.exe</span>
+          <a class="btn-primary" href="https://github.com/t12lve/ShutterSix/releases" data-i18n="inst_btn">Download v0.4.0</a>
+          <a class="btn-secondary" href="./GUIDE.html" data-i18n="inst_guide">Open HTML guide</a>
+          <a class="tip-link" href="https://streamlabs.com/t12lve/tip" target="_blank" rel="noopener noreferrer" data-i18n="inst_tip">Tip any amount</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <p class="footer-credits" data-i18n="foot_credits">ShutterSix v0.4.0 (GPL v3), forked from PEVsufferer/ViceCam. Credits: letilav0/VISE, CaullenOmdahl/vi-spectator-cam, ReShade 6.9.1, Dear ImGui, MinHook, tinyexr, stb_image_write, nlohmann/json, GITC-Uplift, OptiScaler-DLSSNR, OpenNR-ReShade, VODKA.</p>
+      <div class="footer-links">
+        <a href="https://github.com/t12lve/ShutterSix">GitHub</a>
+        <a href="../README.md">English readme</a>
+        <a href="../README.fr.md">French readme</a>
+        <a href="../THIRD_PARTY_NOTICES.md">Notices</a>
+        <a href="https://streamlabs.com/t12lve/tip" target="_blank" rel="noopener noreferrer" data-i18n="foot_tip">Donate</a>
+      </div>
+    </div>
+  </footer>
+
+  <dialog class="lightbox" id="lightbox" aria-label="Fullscreen image viewer">
+    <div class="lightbox-bar">
+      <span class="lightbox-counter" id="lb-counter">1 / 9</span>
+      <p class="lightbox-caption" id="lb-caption"></p>
+      <div class="lightbox-actions">
+        <button type="button" class="ghost-btn" id="lb-prev" aria-label="Previous image" data-i18n="lb_prev">Prev</button>
+        <button type="button" class="ghost-btn" id="lb-next" aria-label="Next image" data-i18n="lb_next">Next</button>
+        <button type="button" class="ghost-btn" id="lb-screen" aria-pressed="false" data-i18n="lb_screen">Screen</button>
+        <button type="button" class="ghost-btn" id="lb-close" aria-label="Close viewer" data-i18n="lb_close">Close</button>
+      </div>
+    </div>
+    <div class="lightbox-stage" id="lb-stage">
+      <img id="lb-img" src="./media/hero-lucia.jpg" alt="">
+    </div>
+  </dialog>
+
+  <script>
+    (function () {
+      const i18n = {
+        en: {
+          nav_capture: "RAW and depth",
+          nav_dlss5: "Live UI and DLSS 5",
+          nav_gallery: "Shots",
+          nav_install: "Install",
+          btn_pause: "Pause backdrop",
+          btn_play: "Resume backdrop",
+          hero_title: "Turn GTA VI into a full-frame camera.",
+          hero_lede: "16-bit EXR captures, 45 LUTs, multi-pass DLSS 5, and Photo Mode FreeCam.",
+          hero_cta: "Download v0.4.0",
+          hero_guide: "Offline guide",
+          hero_cap: "Captured live in GTA VI with ShutterSix optics and shallow iris bokeh.",
+          cap_title: "One shutter press, six files.",
+          cap_note: "Hit F12, Numpad 1, or A on gamepad. UI auto-hides and files write off-thread.",
+          cap_exr: "16-bit FP16 linear HDR off DX12.",
+          cap_tif: "Uncompressed 16-bit RGB TIFF.",
+          cap_png: "Lossless 8-bit still (sRGB or ACES).",
+          cap_depth: "16-bit linear R32F depth map.",
+          cap_mask: "2-frame cutout mask (Player, Car, NPCs).",
+          cap_json: "Sidecar EXIF (focal, DoF, LUT, DLSS 5).",
+          cmp_beauty: "Beauty",
+          cmp_split: "Split 50%",
+          cmp_depth: "16-bit depth",
+          btn_full: "Fullscreen",
+          lb_prev: "Prev",
+          lb_next: "Next",
+          lb_screen: "Screen",
+          lb_exit: "Exit",
+          lb_close: "Close",
+          lb_portrait: "Portrait captured in GTA VI with ShutterSix optical depth of field.",
+          lb_depth: "Paired 16-bit linear R32F depth buffer exported alongside the portrait.",
+          cmp_cap: "Drag across the frame to inspect the paired R32F depth pass.",
+          dlss_title: "DLSS 5 filters, 1 to 3 passes.",
+          dlss_note: "Clean _nvngx.dll bridge keeping VODKA presets and Frame Gen intact. Frame at 1 pass, capture in 2 or 3.",
+          m_style: "NGX chain",
+          m_struct: "Structure / Tone",
+          ui_t1: "2x passes",
+          ui_t2: "3x passes",
+          ui_t3: "7 presets",
+          ui_t4: "45 LUTs",
+          ui_c1: "Live in-game Rangefinder drawer with 2-pass DLSS 5 active and status toast.",
+          ui_c2: "Live 3-pass DLSS 5 pipeline with ShutterSix capture toast at top-right.",
+          ui_c3: "Seven community-inspired DLSS 5 filter presets selectable live in-game.",
+          ui_c4: "45 .cube LUTs (Starter + ShutterSixPLUS) hot-loaded inside the Color tab.",
+          gal_title: "Shot live in GTA VI.",
+          gal_note: "Unlocked 6-DoF FreeCam, native Photo Mode takeover, and zero HUD clutter.",
+          gal_c1: "Volumetric no-clip FreeCam framing through foreground leaves onto the dock.",
+          gal_c2: "Golden hour 16:9 portrait with ShutterSix optics and 3D .cube LUTs.",
+          lut_title: "45 free LUTs and a full rig.",
+          lut_r1: "Starter Pack (Kodak, Portra, Noir, Neon, Log)",
+          lut_r2: "ShutterSixPLUS (8 Leonida moods, free forever)",
+          lut_r3: "Custom .cube hot-reload (17³, 33³, 65³)",
+          lut_r4: "Hotsampling presets plus native restore",
+          lut_r5: "Studio Point and Spot rigs (JSON)",
+          keys_title: "Keyboard and controller.",
+          th_act: "Action",
+          th_kbd: "Keyboard",
+          th_pad: "Gamepad",
+          k_free: "FreeCam and Photo Mode",
+          k_drawer: "Rangefinder drawer",
+          k_shutter: "Shutter RAW capture",
+          k_zoom: "Smooth 35mm zoom",
+          k_time: "Timestop and Frame-Skip",
+          inst_title: "One installer for VODKA and VISE.",
+          inst_note: "Includes ReShade 6.9.1 Add-on Support pre-wired, or runs standalone without ReShade. Offline only, zero telemetry, GPL v3.",
+          inst_p1: "Auto-detects VODKA mods\\ and VISE plugins\\.",
+          inst_p2: "Smart Handoff avoids double DX12 hooks under Frame Gen.",
+          inst_p3: "Ships with offline HTML guide and Windows uninstaller.",
+          inst_btn: "Download v0.4.0",
+          inst_guide: "Open HTML guide",
+          inst_tip: "Tip any amount",
+          foot_tip: "Donate",
+          foot_credits: "ShutterSix v0.4.0 (GPL v3), forked from PEVsufferer/ViceCam. Credits: letilav0/VISE, CaullenOmdahl/vi-spectator-cam, ReShade 6.9.1, Dear ImGui, MinHook, tinyexr, stb_image_write, nlohmann/json, GITC-Uplift, OptiScaler-DLSSNR, OpenNR-ReShade, VODKA."
+        },
+        fr: {
+          nav_capture: "RAW et depth",
+          nav_dlss5: "UI live et DLSS 5",
+          nav_gallery: "Captures",
+          nav_install: "Installer",
+          btn_pause: "Pause fond",
+          btn_play: "Reprendre fond",
+          hero_title: "Transforme GTA VI en boîtier plein format.",
+          hero_lede: "EXR 16-bit, 45 LUTs gratuites, DLSS 5 multi-passes et FreeCam en Mode Photo.",
+          hero_cta: "Télécharger v0.4.0",
+          hero_guide: "Guide hors-ligne",
+          hero_cap: "Capturé en jeu dans GTA VI avec les optiques et le bokeh ShutterSix.",
+          cap_title: "Un clic, six fichiers prêts.",
+          cap_note: "Appuie sur F12, Numpad 1 ou A à la manette. L'UI disparaît seule, écriture sans saccade.",
+          cap_exr: "HDR linéaire 16-bit FP16 sur DX12 avant clipping SDR.",
+          cap_tif: "TIFF 16-bit RGB non compressé pour Lightroom et Photoshop.",
+          cap_png: "PNG 8-bit sans perte avec tonemap sRGB ou ACES Filmic.",
+          cap_depth: "Profondeur 16-bit R32F pour Flou d'objectif et Atmosphere AI.",
+          cap_mask: "Masque cutout 2 frames auto pour Joueur, Véhicule ou PNJ.",
+          cap_json: "Sidecar EXIF complet : focale, pose, DoF, LUT, DLSS 5 et météo.",
+          cmp_beauty: "Image",
+          cmp_split: "Comparatif 50%",
+          cmp_depth: "Depth 16-bit",
+          btn_full: "Plein écran",
+          lb_prev: "Préc.",
+          lb_next: "Suiv.",
+          lb_screen: "Écran",
+          lb_exit: "Quitter",
+          lb_close: "Fermer",
+          lb_portrait: "Portrait capturé dans GTA VI avec la profondeur de champ ShutterSix.",
+          lb_depth: "Depth map linéaire 16-bit R32F exportée avec le portrait.",
+          cmp_cap: "Glisse sur l'image pour révéler la depth map R32F associée.",
+          dlss_title: "Filtres DLSS 5, 1 à 3 passes.",
+          dlss_note: "Hook _nvngx.dll propre compatible VODKA et Frame Gen. Cadre à 1 passe, capture en 2 ou 3.",
+          m_style: "Chaîne NGX",
+          m_struct: "Structure / Tone",
+          ui_t1: "2x passes",
+          ui_t2: "3x passes",
+          ui_t3: "7 presets",
+          ui_t4: "45 LUTs",
+          ui_c1: "Tiroir Rangefinder en jeu avec DLSS 5 en 2 passes et toast actif.",
+          ui_c2: "Pipeline DLSS 5 en 3 passes avec toast de capture en haut à droite.",
+          ui_c3: "Sept presets de filtres DLSS 5 sélectionnables en direct dans l'onglet Color.",
+          ui_c4: "45 LUTs .cube (Starter + ShutterSixPLUS) chargées à chaud en jeu.",
+          gal_title: "Capturé en direct dans GTA VI.",
+          gal_note: "FreeCam 6-DoF débridée, Mode Photo natif et zéro HUD à l'écran.",
+          gal_c1: "FreeCam no-clip volumétrique à travers le feuillage vers le ponton.",
+          gal_c2: "Portrait 16:9 golden hour étalonné avec les optiques et LUTs 3D ShutterSix.",
+          lut_title: "45 LUTs gratuites et rig complet.",
+          lut_r1: "Pack Starter (Kodak, Portra, Noir, Neon, Log)",
+          lut_r2: "ShutterSixPLUS (8 ambiances Leonida, gratuit)",
+          lut_r3: "Dossier custom à chaud (.cube 17³, 33³, 65³)",
+          lut_r4: "Presets Hotsampling et retour natif",
+          lut_r5: "Lumières studio Point et Spot (JSON)",
+          keys_title: "Clavier et manette.",
+          th_act: "Action",
+          th_kbd: "Clavier",
+          th_pad: "Manette",
+          k_free: "FreeCam et Mode Photo",
+          k_drawer: "Tiroir Rangefinder",
+          k_shutter: "Capture RAW ShutterSix",
+          k_zoom: "Zoom 35 mm fluide",
+          k_time: "Timestop et Frame-Skip",
+          inst_title: "Un installeur VODKA et VISE.",
+          inst_note: "Inclut ReShade 6.9.1 pré-réglé, ou tourne seul en DX12 sans ReShade. Hors-ligne, zéro télémétrie, GPL v3.",
+          inst_p1: "Détecte VODKA mods\\ et VISE plugins\\ automatiquement.",
+          inst_p2: "Smart Handoff sans double hook DX12 avec la Frame Gen.",
+          inst_p3: "Guide HTML hors-ligne et désinstalleur Windows inclus.",
+          inst_btn: "Télécharger v0.4.0",
+          inst_guide: "Ouvrir le guide HTML",
+          inst_tip: "Don libre (soutenir)",
+          foot_tip: "Faire un don",
+          foot_credits: "ShutterSix v0.4.0 (GPL v3), fork de PEVsufferer/ViceCam. Crédits : letilav0/VISE, CaullenOmdahl/vi-spectator-cam, ReShade 6.9.1, Dear ImGui, MinHook, tinyexr, stb_image_write, nlohmann/json, GITC-Uplift, OptiScaler-DLSSNR, OpenNR-ReShade, VODKA."
+        }
+      };
+
+      const presets = [
+        { passes: 1, style: ["Standard", "Standard x2", "Standard x3"], structTone: "1.00 / 1.00", credit: "Native VODKA / NVIDIA NGX baseline passthrough." },
+        { passes: 1, style: ["Natural", "Natural x2", "Natural x3"], structTone: "0.75 / 0.45", credit: "Inspired by OpenNR-ReShade and OptiScaler community defaults." },
+        { passes: 1, style: ["Cinematic", "Cinematic x2", "Cinematic x3"], structTone: "0.55 / 0.80", credit: "Inspired by OptiScaler-DLSSNR edge-clean cinematic tuning." },
+        { passes: 1, style: ["Natural (AutoMask)", "Natural x2 (Mask)", "Natural x3 (Mask)"], structTone: "0.60 / 0.35", credit: "Inspired by GITC-Uplift Keep Faces portrait tuning." },
+        { passes: 2, style: ["Natural", "Natural -> Cinematic", "Natural -> Cinematic x2"], structTone: "0.65 / 0.50", credit: "Inspired by GITC-Uplift and OptiScaler-DLSSNR-PreSR-Multipass." },
+        { passes: 3, style: ["Natural", "Natural x2", "Natural x2 -> Cinematic"], structTone: "0.60 / 0.45", credit: "Inspired by OptiScaler-F5-DLSSNR-Multipass 3-pass VP workflow." }
+      ];
+
+      const uiShots = {
+        "2x": { src: "./media/ui-dlss5-2x.jpg", capKey: "ui_c1", alt: "Live in-game ShutterSix Rangefinder drawer running DLSS 5 in 2-pass mode with on-screen toast" },
+        "3x": { src: "./media/ui-dlss5-3x.jpg", capKey: "ui_c2", alt: "Live in-game ShutterSix Rangefinder drawer running DLSS 5 in 3-pass mode with shutter toast" },
+        "presets": { src: "./media/ui-dlss5-presets.jpg", capKey: "ui_c3", alt: "ShutterSix Color tab open in GTA VI showing all seven DLSS 5 filter presets" },
+        "luts": { src: "./media/ui-luts-45.jpg", capKey: "ui_c4", alt: "ShutterSix Color tab open in GTA VI listing 45 hot-loaded 3D LUTs" }
+      };
+
+      const galleryItems = [
+        { id: "hero-lucia", src: "./media/hero-lucia.jpg", capKey: "hero_cap", alt: "Lucia leaning from a pickup truck at dusk in GTA VI, captured in-game with ShutterSix" },
+        { id: "shot-portrait", src: "./media/shot-portrait.jpg", capKey: "lb_portrait", alt: "GTA VI portrait captured with ShutterSix showing shallow palm bokeh" },
+        { id: "shot-depth", src: "./media/shot-depth.jpg", capKey: "lb_depth", alt: "Matching 16-bit linear depth buffer exported by ShutterSix" },
+        { id: "ui-2x", src: "./media/ui-dlss5-2x.jpg", capKey: "ui_c1", alt: uiShots["2x"].alt },
+        { id: "ui-3x", src: "./media/ui-dlss5-3x.jpg", capKey: "ui_c2", alt: uiShots["3x"].alt },
+        { id: "ui-presets", src: "./media/ui-dlss5-presets.jpg", capKey: "ui_c3", alt: uiShots["presets"].alt },
+        { id: "ui-luts", src: "./media/ui-luts-45.jpg", capKey: "ui_c4", alt: uiShots["luts"].alt },
+        { id: "shot-freecam", src: "./media/shot-freecam.jpg", capKey: "gal_c1", alt: "High-angle GTA VI FreeCam shot through sunlit foliage branches looking down at Jason on a dock" },
+        { id: "shot-jason", src: "./media/shot-jason.jpg", capKey: "gal_c2", alt: "Golden hour widescreen portrait of Jason between twin palm trunks in GTA VI" }
+      ];
+
+      let lang = "en";
+      let focalMm = 50;
+      let targetMm = 50;
+      let fstop = 2.8;
+      let activePreset = 4;
+      let activePasses = 2;
+      let activeUi = "2x";
+      let currentSplit = 50;
+      let lbIndex = 0;
+      let paused = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+      const langBtn = document.getElementById("lang-toggle");
+      const motionBtn = document.getElementById("motion-toggle");
+      const focalReadout = document.getElementById("vf-focal-readout");
+      const fovReadout = document.getElementById("vf-fov-readout");
+      const depthCompare = document.getElementById("depth-compare");
+      const depthSlider = document.getElementById("depth-slider");
+      const depthFullBtn = document.getElementById("depth-fullscreen");
+      const uiProofTrigger = document.getElementById("ui-proof-trigger");
+      const uiProofImg = document.getElementById("ui-proof-img");
+      const uiProofCap = document.getElementById("ui-proof-cap");
+      const lightbox = document.getElementById("lightbox");
+      const lbImg = document.getElementById("lb-img");
+      const lbCounter = document.getElementById("lb-counter");
+      const lbCaption = document.getElementById("lb-caption");
+      const lbPrev = document.getElementById("lb-prev");
+      const lbNext = document.getElementById("lb-next");
+      const lbScreen = document.getElementById("lb-screen");
+      const lbClose = document.getElementById("lb-close");
+      const lbStage = document.getElementById("lb-stage");
+
+      if (!document.fullscreenEnabled) {
+        lbScreen.hidden = true;
+      }
+
+      function renderLightbox() {
+        const item = galleryItems[lbIndex];
+        lbImg.src = item.src;
+        lbImg.alt = item.alt;
+        lbCounter.textContent = (lbIndex + 1) + " / " + galleryItems.length;
+        lbCaption.textContent = i18n[lang][item.capKey] || "";
+        const inFs = document.fullscreenElement === lightbox;
+        lbScreen.setAttribute("aria-pressed", inFs ? "true" : "false");
+        lbScreen.textContent = inFs ? i18n[lang].lb_exit : i18n[lang].lb_screen;
+      }
+
+      function openLightbox(id) {
+        const found = galleryItems.findIndex((g) => g.id === id);
+        lbIndex = found >= 0 ? found : 0;
+        renderLightbox();
+        if (!lightbox.open) lightbox.showModal();
+      }
+
+      function closeLightbox() {
+        if (document.fullscreenElement === lightbox && document.exitFullscreen) {
+          document.exitFullscreen().catch(() => {});
+        }
+        if (lightbox.open) lightbox.close();
+      }
+
+      function stepLightbox(delta) {
+        lbIndex = (lbIndex + delta + galleryItems.length) % galleryItems.length;
+        renderLightbox();
+      }
+
+      function toggleNativeFullscreen() {
+        if (!document.fullscreenEnabled) return;
+        if (document.fullscreenElement === lightbox) {
+          document.exitFullscreen().catch(() => {});
+        } else if (lightbox.requestFullscreen) {
+          lightbox.requestFullscreen().catch(() => {});
+        }
+      }
+
+      function updateReadout() {
+        const vfov = (2 * Math.atan(24 / (2 * targetMm)) * 180) / Math.PI;
+        focalReadout.textContent = targetMm + " mm";
+        fovReadout.textContent = "vFOV " + vfov.toFixed(1) + "° / f/" + (fstop === 8 ? "8" : fstop.toFixed(1));
+      }
+
+      function setSplit(val) {
+        const clamped = Math.max(0, Math.min(100, Number(val)));
+        currentSplit = clamped;
+        depthCompare.style.setProperty("--split", clamped + "%");
+        depthSlider.value = String(clamped);
+        document.querySelectorAll("[data-split]").forEach((b) => {
+          b.setAttribute("aria-pressed", Number(b.dataset.split) === clamped ? "true" : "false");
+        });
+      }
+
+      function setUiShot(key) {
+        const item = uiShots[key];
+        if (!item) return;
+        activeUi = key;
+        uiProofImg.src = item.src;
+        uiProofImg.alt = item.alt;
+        uiProofCap.setAttribute("data-i18n", item.capKey);
+        uiProofCap.textContent = i18n[lang][item.capKey];
+        document.querySelectorAll("[data-ui]").forEach((b) => {
+          b.setAttribute("aria-pressed", b.dataset.ui === key ? "true" : "false");
+        });
+      }
+
+      function applyLang(next) {
+        lang = next;
+        document.documentElement.lang = lang;
+        const dict = i18n[lang];
+        document.querySelectorAll("[data-i18n]").forEach((el) => {
+          const key = el.getAttribute("data-i18n");
+          if (dict[key]) el.textContent = dict[key];
+        });
+        langBtn.textContent = lang === "en" ? "Français" : "English";
+        langBtn.setAttribute("aria-pressed", lang === "fr" ? "true" : "false");
+        motionBtn.textContent = paused ? dict.btn_play : dict.btn_pause;
+        if (lightbox.open) renderLightbox();
+      }
+
+      function renderDlss() {
+        const p = presets[activePreset];
+        document.querySelectorAll(".preset-btn").forEach((b) => {
+          b.setAttribute("aria-pressed", Number(b.dataset.preset) === activePreset ? "true" : "false");
+        });
+        document.querySelectorAll("[data-pass]").forEach((b) => {
+          b.setAttribute("aria-pressed", Number(b.dataset.pass) === activePasses ? "true" : "false");
+        });
+        document.getElementById("dlss-style").textContent = p.style[activePasses - 1];
+        document.getElementById("dlss-struct").textContent = p.structTone;
+        document.getElementById("dlss-credit").textContent = p.credit;
+      }
+
+      document.querySelectorAll(".focal-btn[data-mm]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          targetMm = Number(btn.dataset.mm);
+          document.querySelectorAll(".focal-btn[data-mm]").forEach((b) => b.setAttribute("aria-pressed", b === btn ? "true" : "false"));
+          updateReadout();
+        });
+      });
+
+      document.querySelectorAll(".aperture-btn[data-fstop]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          fstop = Number(btn.dataset.fstop);
+          document.querySelectorAll(".aperture-btn[data-fstop]").forEach((b) => b.setAttribute("aria-pressed", b === btn ? "true" : "false"));
+          updateReadout();
+        });
+      });
+
+      depthSlider.addEventListener("input", () => setSplit(depthSlider.value));
+      document.querySelectorAll("[data-split]").forEach((btn) => {
+        btn.addEventListener("click", () => setSplit(btn.dataset.split));
+      });
+
+      document.querySelectorAll("[data-ui]").forEach((btn) => {
+        btn.addEventListener("click", () => setUiShot(btn.dataset.ui));
+      });
+
+      document.querySelectorAll("[data-lightbox]").forEach((btn) => {
+        btn.addEventListener("click", () => openLightbox(btn.dataset.lightbox));
+      });
+
+      uiProofTrigger.addEventListener("click", () => openLightbox("ui-" + activeUi));
+      depthFullBtn.addEventListener("click", () => {
+        openLightbox(currentSplit < 25 ? "shot-depth" : "shot-portrait");
+      });
+
+      lbPrev.addEventListener("click", () => stepLightbox(-1));
+      lbNext.addEventListener("click", () => stepLightbox(1));
+      lbScreen.addEventListener("click", toggleNativeFullscreen);
+      lbClose.addEventListener("click", closeLightbox);
+      lbStage.addEventListener("click", (e) => {
+        if (e.target === lbStage) closeLightbox();
+      });
+      lbImg.addEventListener("dblclick", toggleNativeFullscreen);
+      document.addEventListener("fullscreenchange", () => {
+        if (lightbox.open) renderLightbox();
+      });
+      lightbox.addEventListener("keydown", (e) => {
+        if (e.key === "ArrowLeft") { e.preventDefault(); stepLightbox(-1); }
+        else if (e.key === "ArrowRight") { e.preventDefault(); stepLightbox(1); }
+        else if (e.key === "f" || e.key === "F") { e.preventDefault(); toggleNativeFullscreen(); }
+      });
+
+      document.querySelectorAll(".preset-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          activePreset = Number(btn.dataset.preset);
+          activePasses = presets[activePreset].passes;
+          renderDlss();
+          if (activePasses === 3) setUiShot("3x");
+          else if (activePasses === 2) setUiShot("2x");
+          else setUiShot("presets");
+        });
+      });
+
+      document.querySelectorAll("[data-pass]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          activePasses = Number(btn.dataset.pass);
+          renderDlss();
+          if (activePasses === 3) setUiShot("3x");
+          else if (activePasses === 2) setUiShot("2x");
+          else setUiShot("presets");
+        });
+      });
+
+      langBtn.addEventListener("click", () => applyLang(lang === "en" ? "fr" : "en"));
+
+      motionBtn.addEventListener("click", () => {
+        paused = !paused;
+        motionBtn.setAttribute("aria-pressed", paused ? "true" : "false");
+        motionBtn.textContent = paused ? i18n[lang].btn_play : i18n[lang].btn_pause;
+      });
+
+      // Animated 6-blade hexagonal optical bokeh canvas
+      const canvas = document.getElementById("optics-canvas");
+      const ctx = canvas.getContext("2d");
+      const rootStyle = getComputedStyle(document.documentElement);
+      const colPaper = rootStyle.getPropertyValue("--color-paper").trim();
+      const colWarm = rootStyle.getPropertyValue("--color-canvas-warm").trim();
+      const colCool = rootStyle.getPropertyValue("--color-canvas-cool").trim();
+      const colAccent = rootStyle.getPropertyValue("--color-accent").trim();
+      const colRule = rootStyle.getPropertyValue("--color-rule").trim();
+
+      let width = 0;
+      let height = 0;
+      let pointerX = 0;
+      let pointerY = 0;
+      let smoothX = 0;
+      let smoothY = 0;
+
+      const discs = Array.from({ length: 28 }, (_, i) => {
+        const s1 = Math.sin(i * 12.9898) * 43758.5453;
+        const s2 = Math.sin(i * 78.233 + 1.7) * 24634.6345;
+        const s3 = Math.sin(i * 39.425 + 4.1) * 19283.1234;
+        const r1 = s1 - Math.floor(s1);
+        const r2 = s2 - Math.floor(s2);
+        const r3 = s3 - Math.floor(s3);
+        return {
+          x: r1 * 1.4 - 0.2,
+          y: r2 * 1.2 - 0.1,
+          z: 0.25 + r3 * 0.75,
+          baseR: 12 + r3 * 46,
+          vx: (r2 - 0.5) * 0.009,
+          vy: (r1 - 0.5) * 0.006,
+          tone: i % 7 === 0 ? "accent" : (i % 3 === 0 ? "cool" : "warm"),
+          phase: r1 * Math.PI * 2
+        };
+      });
+
+      function resize() {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        width = canvas.clientWidth;
+        height = canvas.clientHeight;
+        canvas.width = Math.max(1, Math.floor(width * dpr));
+        canvas.height = Math.max(1, Math.floor(height * dpr));
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+
+      window.addEventListener("resize", resize);
+      window.addEventListener("pointermove", (e) => {
+        if (!width || !height) return;
+        pointerX = (e.clientX / width - 0.5) * 2;
+        pointerY = (e.clientY / height - 0.5) * 2;
+      }, { passive: true });
+
+      function drawHex(cx, cy, radius, rotation) {
+        ctx.beginPath();
+        for (let k = 0; k < 6; k++) {
+          const a = rotation + (k * Math.PI) / 3;
+          const px = cx + Math.cos(a) * radius;
+          const py = cy + Math.sin(a) * radius;
+          if (k === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+      }
+
+      let t = 0;
+      function frame(now) {
+        if (!paused) {
+          t = now * 0.001;
+          focalMm += (targetMm - focalMm) * 0.08;
+          smoothX += (pointerX - smoothX) * 0.05;
+          smoothY += (pointerY - smoothY) * 0.05;
+        } else {
+          focalMm = targetMm;
+        }
+
+        ctx.fillStyle = colPaper;
+        ctx.fillRect(0, 0, width, height);
+
+        const zoomScale = 0.68 + Math.log(focalMm / 12) * 0.24;
+        const bokehScale = 2.6 / fstop;
+
+        const frameRatio = Math.max(0.32, Math.min(0.86, 0.88 - Math.log(focalMm / 12) * 0.13));
+        const fw = width * frameRatio;
+        const fh = height * frameRatio;
+        const fx = (width - fw) * 0.5;
+        const fy = (height - fh) * 0.5;
+        const corner = Math.min(26, Math.max(14, fw * 0.025));
+
+        ctx.save();
+        ctx.strokeStyle = colRule;
+        ctx.globalAlpha = 0.45;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(fx, fy + corner); ctx.lineTo(fx, fy); ctx.lineTo(fx + corner, fy);
+        ctx.moveTo(fx + fw - corner, fy); ctx.lineTo(fx + fw, fy); ctx.lineTo(fx + fw, fy + corner);
+        ctx.moveTo(fx, fy + fh - corner); ctx.lineTo(fx, fy + fh); ctx.lineTo(fx + corner, fy + fh);
+        ctx.moveTo(fx + fw - corner, fy + fh); ctx.lineTo(fx + fw, fy + fh); ctx.lineTo(fx + fw, fy + fh - corner);
+        ctx.stroke();
+        ctx.restore();
+
+        for (let i = 0; i < discs.length; i++) {
+          const d = discs[i];
+          const nx = ((d.x + d.vx * t) % 1.4 + 1.4) % 1.4 - 0.2;
+          const ny = ((d.y + d.vy * t) % 1.2 + 1.2) % 1.2 - 0.1;
+          const dx = (nx - 0.5) * zoomScale + 0.5;
+          const dy = (ny - 0.5) * zoomScale + 0.5;
+          const px = dx * width - smoothX * 26 * d.z;
+          const py = dy * height - smoothY * 18 * d.z;
+          const pulse = 0.92 + 0.08 * Math.sin(t * 0.8 + d.phase);
+          const rad = Math.max(4, d.baseR * bokehScale * (0.65 + 0.35 * zoomScale) * pulse);
+          const alpha = (0.04 + 0.09 * d.z) * Math.min(1.2, bokehScale * 0.85);
+
+          ctx.save();
+          drawHex(px, py, rad, d.phase + t * 0.04 * (i % 2 === 0 ? 1 : -1));
+          ctx.fillStyle = d.tone === "accent" ? colAccent : (d.tone === "cool" ? colCool : colWarm);
+          ctx.globalAlpha = d.tone === "accent" ? alpha * 1.15 : alpha;
+          ctx.fill();
+          ctx.strokeStyle = d.tone === "accent" ? colAccent : colWarm;
+          ctx.globalAlpha = alpha * 1.35;
+          ctx.lineWidth = 1;
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        requestAnimationFrame(frame);
+      }
+
+      resize();
+      updateReadout();
+      setSplit(50);
+      renderDlss();
+      setUiShot("2x");
+      motionBtn.setAttribute("aria-pressed", paused ? "true" : "false");
+      motionBtn.textContent = paused ? i18n[lang].btn_play : i18n[lang].btn_pause;
+      requestAnimationFrame(frame);
+    })();
+  </script>
+</body>
+</html>
