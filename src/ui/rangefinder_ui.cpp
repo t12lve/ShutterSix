@@ -1,0 +1,976 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "rangefinder_ui.h"
+#include "rangefinder_style.h"
+
+#include "../optics/focal_math.h"
+#include "version.h"
+
+#include <imgui.h>
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+
+namespace s6::ui {
+
+namespace {
+
+struct HotsamplePreset {
+    const char* label;
+    uint32_t w;
+    uint32_t h;
+};
+
+constexpr HotsamplePreset kHotsamplePresets[] = {
+    { "4:5 IG",     1728u, 2160u },
+    { "2:3 Poster", 1440u, 2160u },
+    { "1:1 Square", 2160u, 2160u },
+    { "21:9 Scope", 3840u, 1646u },
+    { "4K UHD",     3840u, 2160u },
+    { "6K",         5760u, 3240u },
+    { "8K",         7680u, 4320u },
+};
+
+constexpr const char* kFisheyeModes[] = {
+    "Off (Rectilinear)",
+    "Stereographic",
+    "Equidistant",
+    "Equisolid"
+};
+
+constexpr const char* kNrModes[] = {
+    "OFF",
+    "LIVE",
+    "CAPTURE ONLY"
+};
+
+constexpr const char* kMaskTargets[] = {
+    "None",
+    "Player",
+    "Vehicle",
+    "NPCs"
+};
+
+constexpr const char* kWeatherPresets[] = {
+    "Sun", "Rain", "Thunder", "Fog", "Hail", "Snow", "Wind"
+};
+
+constexpr const char* kLightAttachModes[] = {
+    "World", "Camera Relative", "Subject Relative"
+};
+
+void RenderNrBadge(const RangefinderViewModel& vm, float scale) {
+    if (!vm.nrDetected) {
+        DrawStatusChip("NR: NOT DETECTED", Palette::kU32InkMuted, false, 0, scale);
+    } else if (vm.nrMode == 1) {
+        DrawStatusChip("NR: LIVE", Palette::kU32InkPrimary, true, Palette::kU32StateLive, scale);
+    } else if (vm.nrMode == 2) {
+        DrawStatusChip("NR: CAPTURE ONLY", Palette::kU32InkPrimary, true, Palette::kU32StateWarn, scale);
+    } else {
+        DrawStatusChip("NR: OFF", Palette::kU32InkSecondary, true, Palette::kU32InkMuted, scale);
+    }
+}
+
+void RenderPipeBadge(const RangefinderViewModel& vm, float scale) {
+    if (vm.isReshadePipe) {
+        DrawStatusChip("PIPE: RESHADE", Palette::kU32InkPrimary, false, 0, scale);
+    } else {
+        DrawStatusChip("PIPE: STANDALONE", Palette::kU32InkSecondary, false, 0, scale);
+    }
+}
+
+bool DrawUnderlineTabs(DrawerTab& activeTab, float width, float scale) {
+    constexpr const char* kLabels[4] = { "Optics", "Color", "Capture", "Rig" };
+    const float tabW = width * 0.25f;
+    const float tabH = std::round(30.0f * scale);
+    const ImVec2 origin = ImGui::GetCursorScreenPos();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    ImFont* font = ImGui::GetFont();
+    const float fontSize = std::max(11.0f, ImGui::GetFontSize() * 0.92f);
+
+    bool changed = false;
+    for (int i = 0; i < 4; ++i) {
+        const bool isSelected = (static_cast<int>(activeTab) == i);
+        const ImVec2 tMin(origin.x + std::round(tabW * static_cast<float>(i)), origin.y);
+        const ImVec2 tMax(origin.x + std::round(tabW * static_cast<float>(i + 1)), origin.y + tabH);
+
+        ImGui::SetCursorScreenPos(tMin);
+        ImGui::PushID(i);
+        if (ImGui::InvisibleButton("##tab", ImVec2(tMax.x - tMin.x, tabH))) {
+            activeTab = static_cast<DrawerTab>(i);
+            changed = true;
+        }
+        const bool hovered = ImGui::IsItemHovered();
+        ImGui::PopID();
+
+        if (hovered && !isSelected) {
+            dl->AddRectFilled(tMin, tMax, Palette::kU32BgHover);
+        }
+
+        const ImVec2 sz = font->CalcTextSizeA(fontSize, FLT_MAX, 0.0f, kLabels[i]);
+        dl->AddText(font, fontSize,
+                    ImVec2(tMin.x + (tMax.x - tMin.x - sz.x) * 0.5f, tMin.y + (tabH - sz.y) * 0.5f),
+                    isSelected ? Palette::kU32InkPrimary : (hovered ? Palette::kU32InkPrimary : Palette::kU32InkSecondary),
+                    kLabels[i]);
+
+        if (isSelected) {
+            dl->AddRectFilled(ImVec2(tMin.x + 6.0f, tMax.y - 2.0f), ImVec2(tMax.x - 6.0f, tMax.y), Palette::kU32AccentRange);
+        }
+    }
+
+    dl->AddLine(ImVec2(origin.x, origin.y + tabH), ImVec2(origin.x + width, origin.y + tabH), Palette::kU32BorderHair, 1.0f);
+    ImGui::SetCursorScreenPos(ImVec2(origin.x, origin.y + tabH + std::round(6.0f * scale)));
+    return changed;
+}
+
+void MarkDirty(const RangefinderCallbacks& cb) {
+    if (cb.onStateDirty) {
+        cb.onStateDirty();
+    }
+}
+
+void RenderOpticsTab(RangefinderViewModel& vm, const RangefinderCallbacks& cb, float scale) {
+    const float availW = ImGui::GetContentRegionAvail().x;
+    const float halfW = (availW - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
+
+    // Camera state bar
+    if (ToggleChip(vm.freecamActive ? "FreeCam: ON" : "FreeCam: OFF", vm.freecamActive, ImVec2(halfW, 0.0f))) {
+        vm.freecamActive = !vm.freecamActive;
+        if (cb.onToggleFreecam) {
+            cb.onToggleFreecam();
+        }
+        MarkDirty(cb);
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Reset Camera", ImVec2(halfW, 0.0f))) {
+        if (cb.onResetCamera) {
+            cb.onResetCamera();
+        }
+    }
+
+    DrawSectionHeader("Focal Length (35mm eq.)", scale);
+    if (DrawFocalStopRail(vm.focalMm, vm.vFovDeg, availW, scale)) {
+        if (cb.onFocalChanged) {
+            cb.onFocalChanged(vm.focalMm);
+        }
+        if (cb.onVFovChanged) {
+            cb.onVFovChanged(vm.vFovDeg);
+        }
+        MarkDirty(cb);
+    }
+
+    char readout[48]{};
+    std::snprintf(readout, sizeof(readout), "%.1f mm  |  %.1f deg", vm.focalMm, vm.vFovDeg);
+    DrawKeyValueRow("Active Lens", readout, Palette::kU32InkPrimary);
+
+    ImGui::SetNextItemWidth(availW);
+    if (ImGui::SliderFloat("##vfov", &vm.vFovDeg, s6::optics::kMinVFovDeg, s6::optics::kMaxVFovDeg, "vFOV %.1f deg")) {
+        vm.focalMm = s6::optics::VFovDegToFocalMm(vm.vFovDeg);
+        if (cb.onVFovChanged) {
+            cb.onVFovChanged(vm.vFovDeg);
+        }
+        MarkDirty(cb);
+    }
+
+    ImGui::SetNextItemWidth(availW);
+    if (ImGui::SliderFloat("##roll", &vm.rot[2], -90.0f, 90.0f, "Roll %.1f deg")) {
+        if (cb.onRollChanged) {
+            cb.onRollChanged(vm.rot[2]);
+        }
+        MarkDirty(cb);
+    }
+
+    ImGui::SetNextItemWidth(availW);
+    if (ImGui::SliderFloat("##speed", &vm.speed, 0.05f, 40.0f, "Flight Speed %.2fx", ImGuiSliderFlags_Logarithmic)) {
+        if (cb.onSpeedChanged) {
+            cb.onSpeedChanged(vm.speed);
+        }
+    }
+
+    ImGui::SetNextItemWidth(availW);
+    if (ImGui::SliderFloat("##damp", &vm.damping, 0.0f, 30.0f, "Damping %.1f")) {
+        if (cb.onDampingChanged) {
+            cb.onDampingChanged(vm.damping);
+        }
+    }
+
+    DrawSectionHeader("Near Clip & Streaming", scale);
+    ImGui::SetNextItemWidth(availW);
+    if (ImGui::SliderFloat("##nearclip", &vm.nearClip, 0.01f, 5.0f, "Near Clip %.2f m", ImGuiSliderFlags_Logarithmic)) {
+        if (cb.onNearClipChanged) {
+            cb.onNearClipChanged(vm.nearClip);
+        }
+        MarkDirty(cb);
+    }
+    if (ImGui::Checkbox("Foliage / LOD Persistence", &vm.foliageLodPersist)) {
+        MarkDirty(cb);
+    }
+
+    DrawSectionHeader("Lens Projection & Fisheye", scale);
+    ImGui::SetNextItemWidth(availW);
+    if (ImGui::Combo("##fisheye_mode", &vm.fisheyeMode, kFisheyeModes, IM_ARRAYSIZE(kFisheyeModes))) {
+        if (vm.fisheyeMode > 0 && vm.fisheyeStrength <= 0.0f) {
+            vm.fisheyeStrength = 0.65f;
+        }
+        MarkDirty(cb);
+    }
+    if (vm.fisheyeMode > 0) {
+        ImGui::SetNextItemWidth(availW);
+        if (ImGui::SliderFloat("##fisheye_str", &vm.fisheyeStrength, 0.0f, 1.5f, "Strength %.2f")) {
+            MarkDirty(cb);
+        }
+        if (ToggleChip(vm.fisheyeCircular ? "Circular Frame" : "Auto-Crop Frame", vm.fisheyeCircular, ImVec2(halfW, 0.0f))) {
+            vm.fisheyeCircular = !vm.fisheyeCircular;
+            MarkDirty(cb);
+        }
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(halfW);
+        if (ImGui::SliderFloat("##fisheye_ca", &vm.fisheyeChromatic, 0.0f, 0.05f, "CA %.3f")) {
+            MarkDirty(cb);
+        }
+    }
+
+    DrawSectionHeader("Depth of Field", scale);
+    if (ImGui::Checkbox("Disable Native Game DoF", &vm.nativeDofDisabled)) {
+        MarkDirty(cb);
+    }
+    if (ImGui::Checkbox("Optical DoF (6-Blade Iris)", &vm.opticalDofEnabled)) {
+        MarkDirty(cb);
+    }
+    if (vm.opticalDofEnabled) {
+        ImGui::SetNextItemWidth(availW);
+        if (ImGui::SliderFloat("##dof_dist", &vm.dofFocusDist, 0.001f, 1.0f, "Focus Dist %.3f", ImGuiSliderFlags_Logarithmic)) {
+            MarkDirty(cb);
+        }
+        ImGui::SetNextItemWidth(availW);
+        if (ImGui::SliderFloat("##dof_ap", &vm.dofApertureFStop, 1.2f, 22.0f, "Aperture f/%.1f")) {
+            MarkDirty(cb);
+        }
+        if (ToggleChip(vm.clickToFocusActive ? "Click-to-Focus: Armed" : "Click-to-Focus", vm.clickToFocusActive, ImVec2(availW, 0.0f))) {
+            vm.clickToFocusActive = !vm.clickToFocusActive;
+            MarkDirty(cb);
+        }
+    }
+
+    DrawSectionHeader("Camera Save Slots", scale);
+    const float slotW = (availW - ImGui::GetStyle().ItemSpacing.x * 4.0f) / 5.0f;
+    for (int i = 0; i < 5; ++i) {
+        if (i > 0) {
+            ImGui::SameLine();
+        }
+        char lbl[16]{};
+        std::snprintf(lbl, sizeof(lbl), "%d", i + 1);
+        ImGui::PushID(i);
+        if (ToggleChip(lbl, vm.slots[i].valid, ImVec2(slotW, 0.0f))) {
+            if (ImGui::GetIO().KeyCtrl) {
+                if (cb.onSaveSlot) {
+                    cb.onSaveSlot(i);
+                }
+            } else {
+                if (cb.onRecallSlot) {
+                    cb.onRecallSlot(i);
+                }
+            }
+        }
+        if (ImGui::IsItemHovered()) {
+            ImGui::SetTooltip(vm.slots[i].valid
+                                  ? "Slot %d: %.0f mm (Click recall / Ctrl+Click overwrite)"
+                                  : "Slot %d: Empty (Ctrl+Click save current)",
+                              i + 1, vm.slots[i].focalMm);
+        }
+        ImGui::PopID();
+    }
+}
+
+void RenderColorTab(RangefinderViewModel& vm, const RangefinderCallbacks& cb, float scale) {
+    const float availW = ImGui::GetContentRegionAvail().x;
+
+    DrawSectionHeader("DLSS 5 Neural Rendering", scale);
+    RenderNrBadge(vm, scale);
+    ImGui::SetNextItemWidth(availW);
+    if (ImGui::Combo("##nr_mode", &vm.nrMode, kNrModes, IM_ARRAYSIZE(kNrModes))) {
+        MarkDirty(cb);
+    }
+    if (vm.nrMode == 2) {
+        ImGui::SetNextItemWidth(availW);
+        if (ImGui::SliderInt("##nr_warmup", &vm.nrWarmupFrames, 1, 32, "Warm-up Frames %d")) {
+            MarkDirty(cb);
+        }
+    }
+    ImGui::SetNextItemWidth(availW);
+    if (ImGui::SliderFloat("##nr_int", &vm.nrIntensity, 0.0f, 1.5f, "NR Intensity %.2f")) {
+        MarkDirty(cb);
+    }
+
+    DrawSectionHeader("3D LUT (.cube)", scale);
+    const char* currentLutLabel = "(None)";
+    if (vm.selectedLutIndex >= 0 && static_cast<std::size_t>(vm.selectedLutIndex) < vm.lutNames.size()) {
+        currentLutLabel = vm.lutNames[static_cast<std::size_t>(vm.selectedLutIndex)].c_str();
+    } else if (!vm.activeLutName.empty()) {
+        currentLutLabel = vm.activeLutName.c_str();
+    }
+
+    ImGui::SetNextItemWidth(availW - 72.0f * scale);
+    if (ImGui::BeginCombo("##lut_combo", currentLutLabel)) {
+        if (ImGui::Selectable("(None)", vm.selectedLutIndex < 0)) {
+            vm.selectedLutIndex = -1;
+            vm.activeLutName.clear();
+            MarkDirty(cb);
+        }
+        for (std::size_t i = 0; i < vm.lutNames.size(); ++i) {
+            const bool selected = (vm.selectedLutIndex == static_cast<int>(i));
+            std::string entry = vm.lutNames[i];
+            if (i < vm.lutCategories.size() && !vm.lutCategories[i].empty()) {
+                entry += "  [" + vm.lutCategories[i] + "]";
+            }
+            if (ImGui::Selectable(entry.c_str(), selected)) {
+                vm.selectedLutIndex = static_cast<int>(i);
+                vm.activeLutName = vm.lutNames[i];
+                MarkDirty(cb);
+            }
+        }
+        ImGui::EndCombo();
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Reload", ImVec2(availW - (availW - 72.0f * scale) - ImGui::GetStyle().ItemSpacing.x, 0.0f))) {
+        if (cb.onReloadLuts) {
+            cb.onReloadLuts();
+        }
+        MarkDirty(cb);
+    }
+
+    ImGui::SetNextItemWidth(availW);
+    if (ImGui::SliderFloat("##lut_int", &vm.lutIntensity, 0.0f, 1.0f, "LUT Intensity %.2f")) {
+        MarkDirty(cb);
+    }
+
+    DrawSectionHeader("Optical Finish", scale);
+    ImGui::SetNextItemWidth(availW);
+    if (ImGui::SliderFloat("##grain", &vm.grainIntensity, 0.0f, 0.25f, "Film Grain %.3f")) {
+        MarkDirty(cb);
+    }
+    ImGui::SetNextItemWidth(availW);
+    if (ImGui::SliderFloat("##vignette", &vm.vignetteIntensity, 0.0f, 1.0f, "Vignette %.2f")) {
+        MarkDirty(cb);
+    }
+    if (ImGui::Checkbox("Bypass All Shaders", &vm.bypassAllShaders)) {
+        MarkDirty(cb);
+    }
+}
+
+void RenderCaptureTab(RangefinderViewModel& vm,
+                      const RangefinderCallbacks& cb,
+                      RangefinderUiState& state,
+                      float scale) {
+    const float availW = ImGui::GetContentRegionAvail().x;
+    const float halfW = (availW - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
+
+    DrawSectionHeader("Multi-Pass Outputs", scale);
+    if (ImGui::Checkbox("FP16 Linear EXR", &vm.captureExr)) { MarkDirty(cb); }
+    ImGui::SameLine(availW * 0.52f);
+    if (ImGui::Checkbox("16-bit TIFF", &vm.captureTiff)) { MarkDirty(cb); }
+
+    if (ImGui::Checkbox("Lossless PNG", &vm.capturePng)) { MarkDirty(cb); }
+    ImGui::SameLine(availW * 0.52f);
+    if (ImGui::Checkbox("16-bit Depth TIF", &vm.captureDepth)) { MarkDirty(cb); }
+
+    if (ImGui::Checkbox("2-Frame Cutout Mask", &vm.captureMask)) { MarkDirty(cb); }
+    ImGui::SameLine(availW * 0.52f);
+    if (ImGui::Checkbox("JSON Sidecar", &vm.captureMetadataJson)) { MarkDirty(cb); }
+
+    if (vm.captureMask) {
+        ImGui::SetNextItemWidth(availW);
+        if (ImGui::Combo("Mask Target", &vm.maskTarget, kMaskTargets, IM_ARRAYSIZE(kMaskTargets))) {
+            MarkDirty(cb);
+        }
+    }
+    if (ImGui::Checkbox("Dual NR (_NR_OFF + _NR_ON)", &vm.captureDualNr)) { MarkDirty(cb); }
+
+    if (!vm.captureDir.empty()) {
+        ImGui::TextDisabled("%s", vm.captureDir.c_str());
+    }
+    if (ImGui::Button("Open Capture Folder", ImVec2(availW, 0.0f))) {
+        if (cb.onOpenCaptureFolder) {
+            cb.onOpenCaptureFolder();
+        }
+    }
+
+    DrawSectionHeader("Hotsampling Resolution", scale);
+    ImGui::SetNextItemWidth(availW);
+    if (ImGui::BeginCombo("##hs_preset", kHotsamplePresets[state.selectedHotsamplePreset].label)) {
+        for (int i = 0; i < IM_ARRAYSIZE(kHotsamplePresets); ++i) {
+            char line[48]{};
+            std::snprintf(line, sizeof(line), "%s (%ux%u)",
+                          kHotsamplePresets[i].label,
+                          kHotsamplePresets[i].w,
+                          kHotsamplePresets[i].h);
+            if (ImGui::Selectable(line, state.selectedHotsamplePreset == i)) {
+                state.selectedHotsamplePreset = i;
+                state.customW = static_cast<int>(kHotsamplePresets[i].w);
+                state.customH = static_cast<int>(kHotsamplePresets[i].h);
+            }
+        }
+        ImGui::EndCombo();
+    }
+
+    ImGui::SetNextItemWidth(halfW);
+    ImGui::InputInt("##hs_w", &state.customW, 0, 0);
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(halfW);
+    ImGui::InputInt("##hs_h", &state.customH, 0, 0);
+
+    if (ImGui::Button("Apply Resize", ImVec2(halfW, 0.0f))) {
+        const uint32_t w = static_cast<uint32_t>(std::clamp(state.customW, 320, 16384));
+        const uint32_t h = static_cast<uint32_t>(std::clamp(state.customH, 200, 16384));
+        vm.hotsampleW = w;
+        vm.hotsampleH = h;
+        if (cb.onApplyHotsample) {
+            cb.onApplyHotsample(w, h);
+        }
+        MarkDirty(cb);
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Restore Native", ImVec2(halfW, 0.0f))) {
+        vm.hotsampleW = 0u;
+        vm.hotsampleH = 0u;
+        if (cb.onRestoreNativeRes) {
+            cb.onRestoreNativeRes();
+        }
+        MarkDirty(cb);
+    }
+
+    DrawSectionHeader("Time & Frame Control", scale);
+    if (ToggleChip(vm.timePaused ? "Timestop: PAUSED" : "Timestop: LIVE", vm.timePaused, ImVec2(halfW, 0.0f))) {
+        vm.timePaused = !vm.timePaused;
+        MarkDirty(cb);
+    }
+    ImGui::SameLine();
+    if (ToggleChip(vm.useHardPause ? "Hard Pause" : "0.0001x Fallback", vm.useHardPause, ImVec2(halfW, 0.0f))) {
+        vm.useHardPause = !vm.useHardPause;
+        MarkDirty(cb);
+    }
+
+    ImGui::SetNextItemWidth(availW);
+    if (ImGui::SliderFloat("##timescale", &vm.timeScale, 0.01f, 4.0f, "Time Scale %.2fx", ImGuiSliderFlags_Logarithmic)) {
+        MarkDirty(cb);
+    }
+    ImGui::SetNextItemWidth(halfW);
+    ImGui::SliderInt("##frameskip_n", &vm.frameSkipCount, 1, 10, "+%d frames");
+    ImGui::SameLine();
+    if (ImGui::Button("Step Frame", ImVec2(halfW, 0.0f))) {
+        if (cb.onFrameSkip) {
+            cb.onFrameSkip(vm.frameSkipCount);
+        }
+    }
+
+    DrawSectionHeader("Viewport Guards", scale);
+    if (ImGui::Checkbox("Alt-Tab Focus-Loss Guard", &vm.focusLossGuard)) { MarkDirty(cb); }
+    if (ImGui::Checkbox("Hide Game HUD / Minimap", &vm.gameHudHidden)) { MarkDirty(cb); }
+    if (ImGui::Checkbox("Remove Cutscene Black Bars", &vm.letterboxRemoved)) { MarkDirty(cb); }
+}
+
+void RenderRigTab(RangefinderViewModel& vm,
+                  const RangefinderCallbacks& cb,
+                  RangefinderUiState& state,
+                  float scale) {
+    const float availW = ImGui::GetContentRegionAvail().x;
+    const float halfW = (availW - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
+    const float thirdW = (availW - ImGui::GetStyle().ItemSpacing.x * 2.0f) / 3.0f;
+
+    // 1. Camera Paths (Dolly Cam)
+    DrawSectionHeader("Camera Paths (Catmull-Rom)", scale);
+    const char* curPath = (vm.activePathIndex >= 0 && static_cast<std::size_t>(vm.activePathIndex) < vm.pathNames.size())
+                              ? vm.pathNames[static_cast<std::size_t>(vm.activePathIndex)].c_str()
+                              : "(No Path)";
+    ImGui::SetNextItemWidth(availW);
+    if (ImGui::BeginCombo("##path_sel", curPath)) {
+        for (std::size_t i = 0; i < vm.pathNames.size(); ++i) {
+            if (ImGui::Selectable(vm.pathNames[i].c_str(), vm.activePathIndex == static_cast<int>(i))) {
+                vm.activePathIndex = static_cast<int>(i);
+            }
+        }
+        ImGui::EndCombo();
+    }
+    ImGui::SetNextItemWidth(availW - 110.0f * scale);
+    ImGui::InputTextWithHint("##new_path", "Path name", state.newPathName, sizeof(state.newPathName));
+    ImGui::SameLine();
+    if (ImGui::Button("Create", ImVec2(50.0f * scale, 0.0f))) {
+        if (cb.onPathCreate) {
+            cb.onPathCreate(state.newPathName[0] ? state.newPathName : "Path");
+        }
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Del", ImVec2(48.0f * scale, 0.0f))) {
+        if (cb.onPathDelete && vm.activePathIndex >= 0) {
+            cb.onPathDelete(vm.activePathIndex);
+        }
+    }
+
+    if (ImGui::Button("Append", ImVec2(halfW, 0.0f)) && cb.onPathAppendNode) { cb.onPathAppendNode(); }
+    ImGui::SameLine();
+    if (ImGui::Button("Insert", ImVec2(halfW, 0.0f)) && cb.onPathInsertNode) { cb.onPathInsertNode(); }
+    if (ImGui::Button("Replace", ImVec2(halfW, 0.0f)) && cb.onPathReplaceNode) { cb.onPathReplaceNode(); }
+    ImGui::SameLine();
+    if (ImGui::Button("Delete Node", ImVec2(halfW, 0.0f)) && cb.onPathDeleteNode) { cb.onPathDeleteNode(); }
+
+    if (vm.pathTotalDuration > 0.0f) {
+        ImGui::SetNextItemWidth(availW);
+        if (ImGui::SliderFloat("##scrub", &vm.pathScrubT, 0.0f, vm.pathTotalDuration, "Scrub %.2f s")) {
+            if (cb.onPathScrub) {
+                cb.onPathScrub(vm.pathScrubT);
+            }
+        }
+    }
+    if (ToggleChip(vm.pathPlaying ? "Stop Path" : "Play Path", vm.pathPlaying, ImVec2(thirdW, 0.0f))) {
+        vm.pathPlaying = !vm.pathPlaying;
+        if (cb.onPathTogglePlay) {
+            cb.onPathTogglePlay();
+        }
+    }
+    ImGui::SameLine();
+    if (ToggleChip("Loop", vm.pathLoop, ImVec2(thirdW, 0.0f))) { vm.pathLoop = !vm.pathLoop; }
+    ImGui::SameLine();
+    if (ToggleChip("Player Rel", vm.pathPlayerRelative, ImVec2(thirdW, 0.0f))) {
+        vm.pathPlayerRelative = !vm.pathPlayerRelative;
+        MarkDirty(cb);
+    }
+
+    ImGui::SetNextItemWidth(availW);
+    ImGui::SliderFloat("##shake_amp", &vm.shakeAmplitude, 0.0f, 0.5f, "Shake Amp %.3f m");
+    ImGui::SetNextItemWidth(availW);
+    ImGui::SliderFloat("##shake_freq", &vm.shakeFrequency, 0.2f, 5.0f, "Shake Freq %.2f Hz");
+
+    if (ImGui::Button("Save Paths", ImVec2(halfW, 0.0f)) && cb.onPathSaveJson) { cb.onPathSaveJson(); }
+    ImGui::SameLine();
+    if (ImGui::Button("Load Paths", ImVec2(halfW, 0.0f)) && cb.onPathLoadJson) { cb.onPathLoadJson(); }
+    if (ImGui::Button("Teleport Player Here", ImVec2(availW, 0.0f)) && cb.onTeleportPlayer) { cb.onTeleportPlayer(); }
+
+    // 2. Custom Studio Lights
+    DrawSectionHeader("Studio Lights", scale);
+    if (ImGui::Button("+ Point", ImVec2(thirdW, 0.0f)) && cb.onLightAdd) { cb.onLightAdd(0); }
+    ImGui::SameLine();
+    if (ImGui::Button("+ Spot", ImVec2(thirdW, 0.0f)) && cb.onLightAdd) { cb.onLightAdd(1); }
+    ImGui::SameLine();
+    if (ImGui::Button("Delete", ImVec2(thirdW, 0.0f)) && cb.onLightDelete && vm.selectedLightIndex >= 0) {
+        cb.onLightDelete(vm.selectedLightIndex);
+    }
+
+    const char* curLight = (vm.selectedLightIndex >= 0 && static_cast<std::size_t>(vm.selectedLightIndex) < vm.lightNames.size())
+                               ? vm.lightNames[static_cast<std::size_t>(vm.selectedLightIndex)].c_str()
+                               : "(No Light)";
+    ImGui::SetNextItemWidth(availW);
+    if (ImGui::BeginCombo("##light_sel", curLight)) {
+        for (std::size_t i = 0; i < vm.lightNames.size(); ++i) {
+            if (ImGui::Selectable(vm.lightNames[i].c_str(), vm.selectedLightIndex == static_cast<int>(i))) {
+                vm.selectedLightIndex = static_cast<int>(i);
+            }
+        }
+        ImGui::EndCombo();
+    }
+    if (vm.selectedLightIndex >= 0) {
+        ImGui::Checkbox("Light Enabled", &vm.lightEnabled);
+        ImGui::SetNextItemWidth(availW);
+        ImGui::Combo("Attach", &vm.lightAttachMode, kLightAttachModes, IM_ARRAYSIZE(kLightAttachModes));
+        ImGui::Checkbox("Use Kelvin", &vm.lightUseKelvin);
+        if (vm.lightUseKelvin) {
+            ImGui::SetNextItemWidth(availW);
+            ImGui::SliderFloat("##kelvin", &vm.lightKelvin, 1800.0f, 12000.0f, "Temp %.0f K");
+        } else {
+            ImGui::SetNextItemWidth(availW);
+            ImGui::ColorEdit3("Color", vm.lightRgb, ImGuiColorEditFlags_NoInputs);
+        }
+        ImGui::SetNextItemWidth(availW);
+        ImGui::SliderFloat("##l_int", &vm.lightIntensity, 0.0f, 20.0f, "Intensity %.2f");
+        ImGui::SetNextItemWidth(availW);
+        ImGui::SliderFloat("##l_rng", &vm.lightRange, 0.5f, 80.0f, "Range %.1f m");
+        if (vm.lightType == 1) {
+            ImGui::SetNextItemWidth(halfW);
+            ImGui::SliderFloat("##l_in", &vm.lightInnerConeDeg, 1.0f, 80.0f, "Inner %.0f");
+            ImGui::SameLine();
+            ImGui::SetNextItemWidth(halfW);
+            ImGui::SliderFloat("##l_out", &vm.lightOuterConeDeg, 5.0f, 120.0f, "Outer %.0f");
+        }
+        ImGui::Checkbox("Cast Shadows", &vm.lightCastShadows);
+    }
+    ImGui::Checkbox("Dim Ambient", &vm.dimAmbient);
+    if (vm.dimAmbient) {
+        ImGui::SetNextItemWidth(availW);
+        ImGui::SliderFloat("##amb_dim", &vm.ambientDimAmount, 0.0f, 1.0f, "Ambient Dim %.2f");
+    }
+    if (ImGui::Button("Save Rig", ImVec2(halfW, 0.0f)) && cb.onLightSaveRig) { cb.onLightSaveRig(); }
+    ImGui::SameLine();
+    if (ImGui::Button("Load Rig", ImVec2(halfW, 0.0f)) && cb.onLightLoadRig) { cb.onLightLoadRig(); }
+
+    // 3. Atmosphere & World
+    DrawSectionHeader("Atmosphere & World", scale);
+    ImGui::SetNextItemWidth(availW);
+    if (ImGui::SliderFloat("##tod", &vm.timeOfDayHours, 0.0f, 23.99f, "Time %.2f h")) { MarkDirty(cb); }
+    ImGui::SetNextItemWidth(availW);
+    ImGui::Combo("Weather", &vm.weatherIndex, kWeatherPresets, IM_ARRAYSIZE(kWeatherPresets));
+    ImGui::SetNextItemWidth(halfW);
+    ImGui::SliderFloat("##wet", &vm.wetness, 0.0f, 1.0f, "Wetness %.2f");
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(halfW);
+    ImGui::SliderFloat("##pud", &vm.puddles, 0.0f, 1.0f, "Puddles %.2f");
+
+    // 4. Actor Basics + P3 Stub
+    DrawSectionHeader("Actor Basics", scale);
+    ImGui::Checkbox("Player Visible", &vm.playerVisible);
+    ImGui::SameLine(availW * 0.52f);
+    ImGui::Checkbox("Invulnerable", &vm.playerInvincible);
+    ImGui::Checkbox("Freeze Nearby NPCs", &vm.freezeNpcs);
+
+    if (ImGui::Button("Nudge +Y", ImVec2(thirdW, 0.0f)) && cb.onActorNudge) { cb.onActorNudge(0.0f, 0.25f, 0.0f, 0.0f); }
+    ImGui::SameLine();
+    if (ImGui::Button("Nudge -Y", ImVec2(thirdW, 0.0f)) && cb.onActorNudge) { cb.onActorNudge(0.0f, -0.25f, 0.0f, 0.0f); }
+    ImGui::SameLine();
+    if (ImGui::Button("Rot +15", ImVec2(thirdW, 0.0f)) && cb.onActorNudge) { cb.onActorNudge(0.0f, 0.0f, 0.0f, 15.0f); }
+
+    ImGui::Checkbox("P3 Bone/Pose [Experimental Stub]", &vm.p3BonePoseStubEnabled);
+    if (vm.p3BonePoseStubEnabled) {
+        ImGui::TextDisabled("Opt-in stub only; no unsafe memory writes active.");
+    }
+}
+
+} // namespace
+
+void RangefinderViewModel::SyncFromIpc(const s6::ipc::ShutterSixIpcBlock& ipc) noexcept {
+    isReshadePipe = (ipc.pipeFlags & s6::ipc::PipeFlags::kReshadeActive) != 0u;
+    nrDetected = (ipc.nrDetected != 0u) || ((ipc.pipeFlags & s6::ipc::PipeFlags::kDlss5NrDetected) != 0u);
+    lutLoaded = (ipc.pipeFlags & s6::ipc::PipeFlags::kLutLoaded) != 0u;
+    captureBusy = (ipc.pipeFlags & s6::ipc::PipeFlags::kCaptureBusy) != 0u;
+
+    freecamActive = (ipc.uiFlags & s6::ipc::UiFlags::kFreecamActive) != 0u;
+    drawerOpen = (ipc.uiFlags & s6::ipc::UiFlags::kDrawerOpen) != 0u;
+    telemetryVisible = (ipc.uiFlags & s6::ipc::UiFlags::kTelemetryVisible) != 0u;
+    gameHudHidden = (ipc.uiFlags & s6::ipc::UiFlags::kGameHudHidden) != 0u;
+    nativeDofDisabled = (ipc.uiFlags & s6::ipc::UiFlags::kNativeDofDisabled) != 0u;
+    letterboxRemoved = (ipc.uiFlags & s6::ipc::UiFlags::kLetterboxRemoved) != 0u;
+    focusLossGuard = (ipc.uiFlags & s6::ipc::UiFlags::kFocusLossGuard) != 0u;
+    timePaused = (ipc.uiFlags & s6::ipc::UiFlags::kTimePaused) != 0u;
+    pathPlayerRelative = (ipc.uiFlags & s6::ipc::UiFlags::kPlayerRelativePath) != 0u;
+    bypassAllShaders = (ipc.uiFlags & s6::ipc::UiFlags::kBypassAllShaders) != 0u;
+
+    captureExr = (ipc.captureFlags & s6::ipc::CaptureFlags::kExr) != 0u;
+    captureTiff = (ipc.captureFlags & s6::ipc::CaptureFlags::kTiff) != 0u;
+    capturePng = (ipc.captureFlags & s6::ipc::CaptureFlags::kPng) != 0u;
+    captureDepth = (ipc.captureFlags & s6::ipc::CaptureFlags::kDepth) != 0u;
+    captureMask = (ipc.captureFlags & s6::ipc::CaptureFlags::kMask) != 0u;
+    captureDualNr = (ipc.captureFlags & s6::ipc::CaptureFlags::kDualNr) != 0u;
+    captureMetadataJson = (ipc.captureFlags & s6::ipc::CaptureFlags::kMetadataJson) != 0u;
+
+    pos[0] = ipc.pos[0]; pos[1] = ipc.pos[1]; pos[2] = ipc.pos[2];
+    rot[0] = ipc.rot[0]; rot[1] = ipc.rot[1]; rot[2] = ipc.rot[2];
+    vFovDeg = ipc.vFovDeg;
+    focalMm = ipc.focalMm;
+    nearClip = ipc.nearClip;
+    timeScale = ipc.timeScale;
+    timeOfDayHours = ipc.timeOfDayHours;
+    hotsampleW = ipc.hotsampleW;
+    hotsampleH = ipc.hotsampleH;
+    nativeW = ipc.nativeW;
+    nativeH = ipc.nativeH;
+
+    fisheyeMode = ipc.fisheyeMode;
+    fisheyeStrength = ipc.fisheyeStrength;
+    fisheyeCircular = ipc.fisheyeCircular != 0u;
+    fisheyeChromatic = ipc.fisheyeChromatic;
+    opticalDofEnabled = ipc.opticalDofEnabled != 0u;
+    dofFocusDist = ipc.dofFocusDist;
+    dofApertureFStop = ipc.dofApertureFStop;
+    dofFocusUv[0] = ipc.dofFocusUv[0];
+    dofFocusUv[1] = ipc.dofFocusUv[1];
+    selectedLutIndex = ipc.lutIndex;
+    lutIntensity = ipc.lutIntensity;
+    grainIntensity = ipc.grainIntensity;
+    vignetteIntensity = ipc.vignetteIntensity;
+
+    nrMode = ipc.nrMode;
+    nrWarmupFrames = static_cast<int>(ipc.nrWarmupFrames);
+    nrIntensity = ipc.nrIntensity;
+    maskTarget = static_cast<int>(ipc.maskTarget);
+
+    activeLutName = ipc.activeLutName;
+    captureDir = ipc.captureDir;
+}
+
+void RangefinderViewModel::WriteToIpc(s6::ipc::ShutterSixIpcBlock& ipc) const noexcept {
+    uint32_t ui = 0u;
+    if (freecamActive) ui |= s6::ipc::UiFlags::kFreecamActive;
+    if (drawerOpen) ui |= s6::ipc::UiFlags::kDrawerOpen;
+    if (telemetryVisible) ui |= s6::ipc::UiFlags::kTelemetryVisible;
+    if (gameHudHidden) ui |= s6::ipc::UiFlags::kGameHudHidden;
+    if (nativeDofDisabled) ui |= s6::ipc::UiFlags::kNativeDofDisabled;
+    if (letterboxRemoved) ui |= s6::ipc::UiFlags::kLetterboxRemoved;
+    if (focusLossGuard) ui |= s6::ipc::UiFlags::kFocusLossGuard;
+    if (timePaused) ui |= s6::ipc::UiFlags::kTimePaused;
+    if (pathPlayerRelative) ui |= s6::ipc::UiFlags::kPlayerRelativePath;
+    if (bypassAllShaders) ui |= s6::ipc::UiFlags::kBypassAllShaders;
+    ipc.uiFlags = ui;
+
+    uint32_t cap = 0u;
+    if (captureExr) cap |= s6::ipc::CaptureFlags::kExr;
+    if (captureTiff) cap |= s6::ipc::CaptureFlags::kTiff;
+    if (capturePng) cap |= s6::ipc::CaptureFlags::kPng;
+    if (captureDepth) cap |= s6::ipc::CaptureFlags::kDepth;
+    if (captureMask) cap |= s6::ipc::CaptureFlags::kMask;
+    if (captureDualNr) cap |= s6::ipc::CaptureFlags::kDualNr;
+    if (captureMetadataJson) cap |= s6::ipc::CaptureFlags::kMetadataJson;
+    ipc.captureFlags = cap;
+
+    ipc.pos[0] = pos[0]; ipc.pos[1] = pos[1]; ipc.pos[2] = pos[2];
+    ipc.rot[0] = rot[0]; ipc.rot[1] = rot[1]; ipc.rot[2] = rot[2];
+    ipc.vFovDeg = vFovDeg;
+    ipc.focalMm = focalMm;
+    ipc.nearClip = nearClip;
+    ipc.timeScale = timeScale;
+    ipc.timeOfDayHours = timeOfDayHours;
+    ipc.hotsampleW = hotsampleW;
+    ipc.hotsampleH = hotsampleH;
+
+    ipc.fisheyeMode = fisheyeMode;
+    ipc.fisheyeStrength = fisheyeStrength;
+    ipc.fisheyeCircular = fisheyeCircular ? 1u : 0u;
+    ipc.fisheyeChromatic = fisheyeChromatic;
+    ipc.opticalDofEnabled = opticalDofEnabled ? 1u : 0u;
+    ipc.dofFocusDist = dofFocusDist;
+    ipc.dofApertureFStop = dofApertureFStop;
+    ipc.dofFocusUv[0] = dofFocusUv[0];
+    ipc.dofFocusUv[1] = dofFocusUv[1];
+    ipc.lutIndex = selectedLutIndex;
+    ipc.lutIntensity = lutIntensity;
+    ipc.grainIntensity = grainIntensity;
+    ipc.vignetteIntensity = vignetteIntensity;
+
+    ipc.nrMode = nrMode;
+    ipc.nrWarmupFrames = static_cast<uint32_t>(std::max(1, nrWarmupFrames));
+    ipc.nrIntensity = nrIntensity;
+    ipc.maskTarget = static_cast<uint32_t>(std::clamp(maskTarget, 0, 3));
+
+    s6::ipc::SetFixedString(ipc.activeLutName, sizeof(ipc.activeLutName), activeLutName.c_str());
+    s6::ipc::SetFixedString(ipc.captureDir, sizeof(ipc.captureDir), captureDir.c_str());
+}
+
+void RenderRangefinderDrawer(RangefinderViewModel& vm,
+                             const RangefinderCallbacks& cb,
+                             RangefinderUiState& state) {
+    if (!vm.drawerOpen || vm.viewportW == 0u || vm.viewportH == 0u) {
+        return;
+    }
+
+    const float scale = std::clamp(vm.uiScale, 0.75f, 1.75f);
+    const float drawerW = std::min(static_cast<float>(vm.viewportW) - 16.0f, std::round(320.0f * scale));
+    const float drawerH = static_cast<float>(vm.viewportH);
+    const float footerH = std::round(44.0f * scale);
+
+    ImGui::SetNextWindowPos(ImVec2(static_cast<float>(vm.viewportW) - drawerW, 0.0f), ImGuiCond_Always);
+    ImGui::SetNextWindowSize(ImVec2(drawerW, drawerH), ImGuiCond_Always);
+
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 1.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(std::round(14.0f * scale), std::round(12.0f * scale)));
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, Palette::kBgDrawer);
+    ImGui::PushStyleColor(ImGuiCol_Border, Palette::kBorderHair);
+
+    const ImGuiWindowFlags winFlags =
+        ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
+        ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoScrollbar;
+
+    if (ImGui::Begin("##ShutterSixRightDrawer", nullptr, winFlags)) {
+        // 1. Header bar
+        ImGui::TextColored(Palette::kInkPrimary, "ShutterSix");
+        ImGui::SameLine();
+#ifdef SHUTTERSIX_VERSION_STRING
+        ImGui::TextColored(Palette::kInkMuted, "v" SHUTTERSIX_VERSION_STRING);
+#else
+        ImGui::TextColored(Palette::kInkMuted, "v" VICECAM_VERSION_STRING);
+#endif
+        ImGui::SameLine(ImGui::GetContentRegionAvail().x - 36.0f * scale + ImGui::GetCursorPosX() - ImGui::GetStyle().WindowPadding.x);
+        if (ImGui::SmallButton("Tab")) {
+            vm.drawerOpen = false;
+            if (cb.onCloseDrawer) {
+                cb.onCloseDrawer();
+            }
+            MarkDirty(cb);
+        }
+
+        // 2. Status chip row
+        RenderPipeBadge(vm, scale);
+        ImGui::SameLine(0.0f, std::round(6.0f * scale));
+        RenderNrBadge(vm, scale);
+        ImGui::Dummy(ImVec2(0.0f, std::round(4.0f * scale)));
+
+        // 3. Underline section tabs
+        DrawUnderlineTabs(state.activeTab, ImGui::GetContentRegionAvail().x, scale);
+
+        // 4. Scrollable body
+        const float bodyH = std::max(60.0f, ImGui::GetContentRegionAvail().y - footerH - std::round(4.0f * scale));
+        ImGui::BeginChild("##DrawerBody", ImVec2(0.0f, bodyH), false);
+        switch (state.activeTab) {
+            case DrawerTab::Optics:  RenderOpticsTab(vm, cb, scale); break;
+            case DrawerTab::Color:   RenderColorTab(vm, cb, scale); break;
+            case DrawerTab::Capture: RenderCaptureTab(vm, cb, state, scale); break;
+            case DrawerTab::Rig:     RenderRigTab(vm, cb, state, scale); break;
+        }
+        ImGui::EndChild();
+
+        // 5. Pinned footer action bar
+        const ImVec2 fPos = ImGui::GetCursorScreenPos();
+        const float fW = ImGui::GetContentRegionAvail().x;
+        ImGui::GetWindowDrawList()->AddLine(fPos, ImVec2(fPos.x + fW, fPos.y), Palette::kU32BorderHair, 1.0f);
+        ImGui::Dummy(ImVec2(0.0f, std::round(6.0f * scale)));
+
+        const char* statusStr = vm.captureBusy ? "Capturing..." : (vm.captureStatusText.empty() ? "Ready" : vm.captureStatusText.c_str());
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextColored(vm.captureBusy ? Palette::kStateWarn : Palette::kInkMuted, "%s", statusStr);
+
+        const float capBtnW = std::round(96.0f * scale);
+        ImGui::SameLine(fW - capBtnW + ImGui::GetStyle().WindowPadding.x);
+        if (AccentButton(vm.captureBusy ? "Busy" : "Capture", ImVec2(capBtnW, 0.0f)) && !vm.captureBusy) {
+            if (cb.onCaptureShutter) {
+                cb.onCaptureShutter();
+            }
+        }
+    }
+    ImGui::End();
+
+    ImGui::PopStyleColor(2);
+    ImGui::PopStyleVar(3);
+}
+
+void RenderTelemetryStrip(const RangefinderViewModel& vm, ImFont* monoFont) {
+    if (!vm.telemetryVisible || vm.viewportW == 0u || vm.viewportH == 0u) {
+        return;
+    }
+
+    const float scale = std::clamp(vm.uiScale, 0.75f, 1.75f);
+    ImFont* font = monoFont ? monoFont : ImGui::GetFont();
+    const float fontSize = std::round(12.0f * scale);
+    const float stripH = std::round(28.0f * scale);
+    const float padX = std::round(10.0f * scale);
+    const float gap = std::round(9.0f * scale);
+    const float margin = std::round(14.0f * scale);
+
+    char focalStr[24]{};
+    std::snprintf(focalStr, sizeof(focalStr), "%.0f mm", vm.focalMm);
+    char fovStr[24]{};
+    std::snprintf(fovStr, sizeof(fovStr), "%.1f\xC2\xB0", vm.vFovDeg);
+    char rollStr[24]{};
+    const float rClean = (std::fabs(vm.rot[2]) < 0.05f) ? 0.0f : vm.rot[2];
+    std::snprintf(rollStr, sizeof(rollStr), "R %.1f\xC2\xB0", rClean);
+
+    char resStr[32]{};
+    const uint32_t outW = vm.hotsampleW > 0u ? vm.hotsampleW : vm.viewportW;
+    const uint32_t outH = vm.hotsampleH > 0u ? vm.hotsampleH : vm.viewportH;
+    std::snprintf(resStr, sizeof(resStr), "%ux%u", outW, outH);
+
+    char ftStr[24]{};
+    if (vm.frametimeMs > 0.01f) {
+        std::snprintf(ftStr, sizeof(ftStr), "%.1f ms", vm.frametimeMs);
+    }
+
+    const char* pipeStr = vm.isReshadePipe ? "PIPE: RESHADE" : "PIPE: STANDALONE";
+    const char* nrStr = !vm.nrDetected ? "NR: NOT DETECTED"
+                        : (vm.nrMode == 1 ? "NR: LIVE"
+                        : (vm.nrMode == 2 ? "NR: CAPTURE ONLY" : "NR: OFF"));
+    const bool nrDot = vm.nrDetected;
+    const ImU32 nrDotCol = vm.nrMode == 1 ? Palette::kU32StateLive
+                           : (vm.nrMode == 2 ? Palette::kU32StateWarn : Palette::kU32InkMuted);
+
+    const char* sep = "|";
+    const float sepW = font->CalcTextSizeA(fontSize, FLT_MAX, 0.0f, sep).x;
+    const float dotR = std::max(2.0f, 2.5f * scale);
+
+    const char* items[] = {
+        vm.freecamActive ? "FREE" : "STBY",
+        focalStr,
+        fovStr,
+        rollStr,
+        resStr,
+        pipeStr,
+        nrStr
+    };
+    const int itemCount = 7;
+
+    float totalW = padX * 2.0f;
+    for (int i = 0; i < itemCount; ++i) {
+        if (i > 0) {
+            totalW += gap * 2.0f + sepW;
+        }
+        if (i == 6 && nrDot) {
+            totalW += dotR * 2.0f + 5.0f * scale;
+        }
+        totalW += font->CalcTextSizeA(fontSize, FLT_MAX, 0.0f, items[i]).x;
+    }
+    if (ftStr[0] != '\0') {
+        totalW += gap * 2.0f + sepW + font->CalcTextSizeA(fontSize, FLT_MAX, 0.0f, ftStr).x;
+    }
+
+    const ImVec2 p0(margin, static_cast<float>(vm.viewportH) - margin - stripH);
+    const ImVec2 p1(p0.x + totalW, p0.y + stripH);
+
+    ImDrawList* dl = ImGui::GetForegroundDrawList();
+    dl->AddRectFilled(p0, p1, Palette::kU32BgDrawer, 2.0f * scale);
+    dl->AddRect(p0, p1, Palette::kU32BorderHair, 2.0f * scale, 0, 1.0f);
+
+    float cx = p0.x + padX;
+    const float midY = p0.y + stripH * 0.5f;
+    const float textY = midY - fontSize * 0.5f;
+
+    for (int i = 0; i < itemCount; ++i) {
+        if (i > 0) {
+            cx += gap;
+            dl->AddText(font, fontSize, ImVec2(cx, textY), Palette::kU32InkMuted, sep);
+            cx += sepW + gap;
+        }
+        ImU32 col = Palette::kU32InkSecondary;
+        if (i == 0) {
+            col = vm.freecamActive ? Palette::kU32AccentRange : Palette::kU32InkMuted;
+        } else if (i == 1 || (i == 5 && vm.isReshadePipe)) {
+            col = Palette::kU32InkPrimary;
+        } else if (i == 6) {
+            col = vm.nrDetected ? Palette::kU32InkPrimary : Palette::kU32InkMuted;
+            if (nrDot) {
+                dl->AddCircleFilled(ImVec2(cx + dotR, midY), dotR, nrDotCol, 12);
+                cx += dotR * 2.0f + 5.0f * scale;
+            }
+        }
+        dl->AddText(font, fontSize, ImVec2(cx, textY), col, items[i]);
+        cx += font->CalcTextSizeA(fontSize, FLT_MAX, 0.0f, items[i]).x;
+    }
+
+    if (ftStr[0] != '\0') {
+        cx += gap;
+        dl->AddText(font, fontSize, ImVec2(cx, textY), Palette::kU32InkMuted, sep);
+        cx += sepW + gap;
+        dl->AddText(font, fontSize, ImVec2(cx, textY), Palette::kU32InkSecondary, ftStr);
+    }
+}
+
+void RenderRangefinderFromIpc(s6::ipc::ShutterSixIpcBlock& ipc,
+                              const RangefinderCallbacks& cb,
+                              RangefinderUiState& state,
+                              bool renderDrawer,
+                              bool renderTelemetry,
+                              uint32_t viewportW,
+                              uint32_t viewportH) {
+    RangefinderViewModel vm;
+    vm.SyncFromIpc(ipc);
+    vm.viewportW = viewportW;
+    vm.viewportH = viewportH;
+    vm.drawerOpen = renderDrawer;
+    vm.telemetryVisible = renderTelemetry;
+    vm.frametimeMs = ImGui::GetIO().DeltaTime * 1000.0f;
+
+    if (renderDrawer) {
+        RenderRangefinderDrawer(vm, cb, state);
+    }
+    if (renderTelemetry) {
+        RenderTelemetryStrip(vm, ImGui::GetFont());
+    }
+
+    vm.WriteToIpc(ipc);
+}
+
+} // namespace s6::ui

@@ -3,6 +3,7 @@
 
 #include "config.h"
 #include "freecam.h"
+#include "hotsample.h"
 #include "input.h"
 #include "inspector.h"
 #include "overlay.h"
@@ -135,7 +136,15 @@ struct HotkeyEdgeState {
     bool prevInspector = false;
     bool prevCorner = false;
     bool prevTeleport = false;
+    bool prevShutter = false;
+    bool prevTimestop = false;
+    bool prevFrameSkip = false;
+    bool prevGameHud = false;
+    bool prevSlots[kNumCameraSlots]{};
 };
+
+std::atomic<bool> g_pipePumpMode{ false };
+HWND g_pumpHwnd = nullptr;
 
 // Module & configuration (render thread, under g_renderMutex)
 std::filesystem::path g_dataDir;
@@ -242,14 +251,22 @@ void PollHotkeys(bool focused, bool textInputActive) {
     const auto& ctl = g_config.controls;
     const unsigned hudMods = Input::HotkeyMods(g_config);
     const bool camDown = !textInputActive && vicesuite::ChordDown(ctl.keyToggleFreecam, 0);
-    const bool camAltDown = false;
+    const bool camAltDown = !textInputActive &&
+                            vicesuite::ChordDown(ctl.keyToggleFreecamAlt, static_cast<unsigned>(ctl.keyToggleFreecamAltMods));
     const bool inspectorDown = !textInputActive && vicesuite::ChordDown(ctl.keyToggleMenu, 0);
-    const bool hudDown = vicesuite::ChordDown(g_config.toggleHudVk, hudMods);
-    const bool cornerDown = vicesuite::ChordDown(g_config.cornerVk, hudMods);
+    const bool hudDown = !textInputActive && vicesuite::ChordDown(g_config.toggleHudVk, hudMods);
+    const bool cornerDown = vicesuite::ChordDown(g_config.cornerVk, vicesuite::kModCtrl);
     const bool teleportDown = !textInputActive && FreeCam::IsActive() &&
                               vicesuite::ChordDown(ctl.keyTeleport, static_cast<unsigned>(ctl.keyTeleportMods));
+    const bool shutterDown = !textInputActive && FreeCam::IsActive() &&
+                             (vicesuite::ChordDown(ctl.keyShutter, 0) || vicesuite::ChordDown(ctl.keyShutterAlt, 0));
+    const bool timestopDown = !textInputActive &&
+                              (vicesuite::ChordDown(ctl.keyTimestop, 0) || vicesuite::ChordDown(ctl.keyTimestopAlt, 0));
+    const bool frameSkipDown = !textInputActive &&
+                               (vicesuite::ChordDown(ctl.keyFrameSkip, 0) || vicesuite::ChordDown(ctl.keyFrameSkipAlt, 0));
+    const bool gameHudDown = !textInputActive && vicesuite::ChordDown(ctl.keyGameHud, 0);
 
-    if (camDown && !g_hotkeyState.prevCam) {
+    if ((camDown && !g_hotkeyState.prevCam) || (camAltDown && !g_hotkeyState.prevCamAlt)) {
         FreeCam::Toggle();
     }
     if (inspectorDown && !g_hotkeyState.prevInspector) {
@@ -257,6 +274,18 @@ void PollHotkeys(bool focused, bool textInputActive) {
     }
     if (teleportDown && !g_hotkeyState.prevTeleport) {
         FreeCam::TeleportPlayerHere(FreeCam::TeleportGroundSnap());
+    }
+    if (shutterDown && !g_hotkeyState.prevShutter) {
+        FreeCam::TriggerShutter();
+    }
+    if (timestopDown && !g_hotkeyState.prevTimestop) {
+        FreeCam::ToggleTimestop();
+    }
+    if (frameSkipDown && !g_hotkeyState.prevFrameSkip) {
+        FreeCam::QueueFrameSkip(g_config.frameSkipCount);
+    }
+    if (gameHudDown && !g_hotkeyState.prevGameHud) {
+        FreeCam::ToggleGameHud();
     }
     if (hudDown && !g_hotkeyState.prevHud) {
         g_config.hudMode = (g_config.hudMode == HudMode::Minimal) ? HudMode::Hidden : HudMode::Minimal;
@@ -270,7 +299,32 @@ void PollHotkeys(bool focused, bool textInputActive) {
         NotifyCornerChanged(g_config.hudCorner);
     }
 
-    g_hotkeyState = { camDown, camAltDown, hudDown, inspectorDown, cornerDown, teleportDown };
+    // Camera slots 1..5: Ctrl+F1..F5 saves, bare F1..F5 recalls.
+    for (size_t i = 0; i < kNumCameraSlots; ++i) {
+        const uint32_t fvk = static_cast<uint32_t>(VK_F1 + i);
+        const bool saveDown = !textInputActive && FreeCam::IsActive() && vicesuite::ChordDown(fvk, vicesuite::kModCtrl);
+        const bool recallDown = !textInputActive && vicesuite::ChordDown(fvk, 0);
+        const bool anyDown = saveDown || recallDown;
+        if (anyDown && !g_hotkeyState.prevSlots[i]) {
+            if (saveDown) {
+                (void)FreeCam::SaveSlot(i);
+            } else {
+                (void)FreeCam::RecallSlot(i);
+            }
+        }
+        g_hotkeyState.prevSlots[i] = anyDown;
+    }
+
+    g_hotkeyState.prevCam = camDown;
+    g_hotkeyState.prevCamAlt = camAltDown;
+    g_hotkeyState.prevHud = hudDown;
+    g_hotkeyState.prevInspector = inspectorDown;
+    g_hotkeyState.prevCorner = cornerDown;
+    g_hotkeyState.prevTeleport = teleportDown;
+    g_hotkeyState.prevShutter = shutterDown;
+    g_hotkeyState.prevTimestop = timestopDown;
+    g_hotkeyState.prevFrameSkip = frameSkipDown;
+    g_hotkeyState.prevGameHud = gameHudDown;
 }
 
 void TickCamera(bool focused, bool textInputActive) {
@@ -701,6 +755,7 @@ void OnPresent(IDXGISwapChain* pSwapChain, UINT Flags) {
             g_inspectorOpen && ImGui::GetCurrentContext() != nullptr && ImGui::GetIO().WantTextInput;
         PollHotkeys(focused, textInputActive);
         TickCamera(focused, textInputActive);
+        FreeCam::SyncIpc(g_config, g_gameHwnd, g_inspectorOpen);
         if (g_config.hudMode != HudMode::Hidden || g_inspectorOpen) {
             RenderImGuiFrame();
         }
@@ -893,22 +948,79 @@ bool ResolveDummyVtableAddresses() {
     return ok;
 }
 
+BOOL CALLBACK FindMainGameWindow(HWND hwnd, LPARAM outHwnd) {
+    DWORD pid = 0;
+    GetWindowThreadProcessId(hwnd, &pid);
+    RECT rc{};
+    if (pid == GetCurrentProcessId() && IsWindowVisible(hwnd) && GetClientRect(hwnd, &rc) &&
+        rc.right >= 320 && rc.bottom >= 200) {
+        *reinterpret_cast<HWND*>(outHwnd) = hwnd;
+        return FALSE;
+    }
+    return TRUE;
+}
+
+DWORD WINAPI PipePumpThreadProc(LPVOID) {
+    // Smart Rendering Handoff: ShutterSix_Pipe.addon64 owns the DX12/ReShade overlay & capture.
+    // We skip hooking DXGI Present and run a lightweight ~120 Hz input/hotkey/IPC pump.
+    HWND hwnd = nullptr;
+    while (!hwnd && !g_shuttingDown.load(std::memory_order_acquire)) {
+        EnumWindows(&FindMainGameWindow, reinterpret_cast<LPARAM>(&hwnd));
+        if (!hwnd) {
+            Sleep(100);
+        }
+    }
+    if (g_shuttingDown.load(std::memory_order_acquire)) {
+        return 0;
+    }
+    g_pumpHwnd = hwnd;
+    g_gameHwnd = hwnd;
+
+    const vicesuite::ScopedLock hookLock(vicesuite::kD3D12HookLock);
+    (void)MH_Initialize();
+    Input::SetHotkeys(g_config);
+    Input::Install(hwnd);
+    FreeCam::Initialize(g_dataDir, g_config);
+    g_inputInstalled = true;
+
+    while (!g_shuttingDown.load(std::memory_order_acquire)) {
+        PollIniHotReload();
+        const HWND fg = GetForegroundWindow();
+        const bool focused = hwnd && ((fg == hwnd) || (GetAncestor(hwnd, GA_ROOT) == fg));
+        PollHotkeys(focused, false);
+        TickCamera(focused, false);
+        FreeCam::SyncIpc(g_config, hwnd, g_inspectorOpen);
+        Sleep(8);
+    }
+    return 0;
+}
+
 } // namespace
 
 void Install(HMODULE hModule) {
-    // Everything ViceCam writes lives in %LOCALAPPDATA%\ViceSuite\ViceCam; copies beside the .asi are only read, once.
+    // Everything ShutterSix writes lives in %LOCALAPPDATA%\ShutterSix\; legacy copies beside .asi are only read once.
     const std::filesystem::path moduleDir = GetModuleDirectory(hModule);
-    vicesuite::DataFile(moduleDir, L"ViceCam", L"ViceCamWaypoints.ini");
-    g_dataDir = vicesuite::DataFile(moduleDir, L"ViceCam", L"ViceCam.ini").parent_path();
+    vicesuite::DataFile(moduleDir, L"ShutterSix", L"ViceCamWaypoints.ini");
+    g_dataDir = vicesuite::DataFile(moduleDir, L"ShutterSix", L"ShutterSix.ini").parent_path();
     g_config = LoadOrCreateConfig(g_dataDir);
     GetIniWriteTime(g_lastIniWriteTime);
     g_lastIniCheckTick = GetTickCount64();
+
+    // Smart Rendering Handoff: when ReShade companion add-on is loaded, skip DX12 Present hooks
+    // to eliminate double-hook conflicts with DLSS/FSR Frame Generation.
+    if (GetModuleHandleW(L"ShutterSix_Pipe.addon64") != nullptr) {
+        g_pipePumpMode.store(true, std::memory_order_release);
+        if (HANDLE thread = CreateThread(nullptr, 0, PipePumpThreadProc, nullptr, 0, nullptr)) {
+            CloseHandle(thread);
+        }
+        return;
+    }
 
     if (!ResolveDummyVtableAddresses()) {
         return;
     }
 
-    // Create+enable must not interleave with another ViceSuite DLL patching the same prologues.
+    // Create+enable must not interleave with another ShutterSix DLL patching the same prologues.
     const vicesuite::ScopedLock hookLock(vicesuite::kD3D12HookLock);
     if (MH_Initialize() != MH_OK) {
         return;
@@ -934,6 +1046,21 @@ void Install(HMODULE hModule) {
     }
 
     g_hooksInstalled.store(true, std::memory_order_release);
+}
+
+bool ApplyHotsample(uint32_t width, uint32_t height) {
+    HWND hwnd = g_gameHwnd ? g_gameHwnd : g_pumpHwnd;
+    return s6::hotsample::Apply(hwnd, width, height);
+}
+
+bool ApplyHotsamplePreset(int presetIndex) {
+    HWND hwnd = g_gameHwnd ? g_gameHwnd : g_pumpHwnd;
+    return s6::hotsample::ApplyPreset(hwnd, static_cast<s6::hotsample::PresetId>(presetIndex));
+}
+
+bool RestoreNativeResolution() {
+    HWND hwnd = g_gameHwnd ? g_gameHwnd : g_pumpHwnd;
+    return s6::hotsample::RestoreNative(hwnd);
 }
 
 void ShutdownForProcessExit() {

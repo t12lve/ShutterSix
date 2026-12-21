@@ -5,6 +5,7 @@
 #include "rage_cam_session.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdio>
 
@@ -12,12 +13,34 @@ namespace vc {
 
 namespace {
 
+// Verified weather JOAAT32 hashes from vise::game::World (see rage9_natives_ref.md).
+constexpr std::array<uint32_t, 7> kWeatherHashes = {
+    0x47AE791Au, // SUN
+    0x54A69840u, // RAIN
+    0xB677829Fu, // THUNDER
+    0xD61BDE01u, // FOG
+    0x75A9E268u, // HAIL
+    0xEFB6EFF6u, // SNOW
+    0x35369828u, // WIND
+};
+
+constexpr int kMaxMaskHiddenTicks = 10; // Safety auto-restore so entities never stay invisible.
+
 inline vise::Vec3 ToVise(const float v[3]) noexcept {
     return { v[0], v[1], v[2] };
 }
 
 inline bool SameHandle(vise::NativeHandle a, vise::NativeHandle b) noexcept {
     return a.lo == b.lo && a.hi == b.hi;
+}
+
+inline bool HandleInList(const std::vector<vise::NativeHandle>& list, vise::NativeHandle h) noexcept {
+    for (const auto& item : list) {
+        if (SameHandle(item, h)) {
+            return true;
+        }
+    }
+    return false;
 }
 
 int32_t TryCreateCamWithParams(const vise_host_api_v1* host,
@@ -30,6 +53,7 @@ int32_t TryCreateCamWithParams(const vise_host_api_v1* host,
     nc.push_u32(camHash);
     nc.push_vec3(pos);
     nc.push_vec3(rotRad);
+    // Native SET_CAM_FOV / CREATE_CAMERA_WITH_PARAMS cap is [1.0, 130.0] deg.
     nc.push_f32(std::clamp(fovDeg, 1.0f, 130.0f));
     nc.push_bool(true);
     nc.push_i32(2);
@@ -57,6 +81,137 @@ bool QueryCamBool(const vise_host_api_v1* host, uint64_t hash, int32_t camHandle
         return false;
     }
     return nc.return_bool();
+}
+
+void InvokeSetCamNearClip(const vise_host_api_v1* host, int32_t camHandle, float nearClip) noexcept {
+    if (!host || !host->invoke_native || camHandle == 0) {
+        return;
+    }
+    vise::NativeCall nc{};
+    nc.push_i32(camHandle);
+    nc.push_f32(std::clamp(nearClip, 0.01f, 5.0f));
+    (void)host->invoke_native(host->ctx, vise::natives::CAMERA::SET_CAM_NEAR_CLIP, &nc.ctx);
+}
+
+void InvokeClearCamDofParams(const vise_host_api_v1* host, int32_t camHandle) noexcept {
+    if (!host || !host->invoke_native || camHandle == 0) {
+        return;
+    }
+    vise::NativeCall nc{};
+    nc.push_i32(camHandle);
+    (void)host->invoke_native(host->ctx, vise::natives::CAMERA::_CLEAR_CAM_DOF_PARAMS, &nc.ctx);
+}
+
+void InvokeOverrideLodScale(const vise_host_api_v1* host, float scale) noexcept {
+    if (!host || !host->invoke_native) {
+        return;
+    }
+    vise::NativeCall nc{};
+    nc.push_f32(scale);
+    (void)host->invoke_native(host->ctx, vise::natives::STREAMING::OVERRIDE_LODSCALE_THIS_FRAME, &nc.ctx);
+}
+
+void InvokeSetGamePaused(const vise_host_api_v1* host, bool paused) noexcept {
+    if (!host || !host->invoke_native) {
+        return;
+    }
+    vise::NativeCall nc{};
+    nc.push_bool(paused);
+    (void)host->invoke_native(host->ctx, vise::natives::MISC::SET_GAME_PAUSED, &nc.ctx);
+}
+
+void InvokeUnlockTimeScale(const vise_host_api_v1* host) noexcept {
+    if (!host || !host->invoke_native) {
+        return;
+    }
+    vise::NativeCall nc{};
+    (void)host->invoke_native(host->ctx, vise::natives::MISC::_UNLOCK_TIME_SCALE, &nc.ctx);
+}
+
+void InvokeDrawLightWithRange(const vise_host_api_v1* host,
+                              const float pos[3],
+                              const float rgb[3],
+                              float range,
+                              float intensity) noexcept {
+    if (!host || !host->invoke_native) {
+        return;
+    }
+    const int32_t r = std::clamp(static_cast<int32_t>(std::lround(rgb[0] * 255.0f)), 0, 255);
+    const int32_t g = std::clamp(static_cast<int32_t>(std::lround(rgb[1] * 255.0f)), 0, 255);
+    const int32_t b = std::clamp(static_cast<int32_t>(std::lround(rgb[2] * 255.0f)), 0, 255);
+    vise::NativeCall nc{};
+    nc.push_vec3({ pos[0], pos[1], pos[2] });
+    nc.push_i32(r);
+    nc.push_i32(g);
+    nc.push_i32(b);
+    nc.push_f32((std::max)(range, 0.1f));
+    nc.push_f32((std::max)(intensity, 0.0f));
+    (void)host->invoke_native(host->ctx, vise::natives::GRAPHICS::DRAW_LIGHT_WITH_RANGE, &nc.ctx);
+}
+
+void InvokeSetLightShadows(const vise_host_api_v1* host, bool enabled) noexcept {
+    if (!host || !host->invoke_native) {
+        return;
+    }
+    vise::NativeCall nc{};
+    nc.push_bool(enabled);
+    (void)host->invoke_native(host->ctx, vise::natives::GRAPHICS::_SET_LIGHT_SHADOWS_ENABLED, &nc.ctx);
+}
+
+void InvokeSetMinimapOverride(const vise_host_api_v1* host, bool show) noexcept {
+    if (!host || !host->invoke_native) {
+        return;
+    }
+    vise::NativeCall nc{};
+    nc.push_bool(show);
+    (void)host->invoke_native(host->ctx, vise::natives::MAP::_SET_SHOW_MINIMAP_OVERRIDE, &nc.ctx);
+}
+
+void InvokeSetWetnessOverride(const vise_host_api_v1* host, float wetness) noexcept {
+    if (!host || !host->invoke_native) {
+        return;
+    }
+    if (wetness < 0.0f) {
+        vise::NativeCall nc{};
+        (void)host->invoke_native(host->ctx, vise::natives::MISC::_CLEAR_WIND_DIRECTION, &nc.ctx);
+        return;
+    }
+    // Note: MISC::SET_WIND_DIRECTION is a verified misnomer in RAGE9 that sets surface wetness override.
+    vise::NativeCall nc{};
+    nc.push_f32(std::clamp(wetness, 0.0f, 1.0f));
+    (void)host->invoke_native(host->ctx, vise::natives::MISC::SET_WIND_DIRECTION, &nc.ctx);
+}
+
+void InvokeSetPuddleOverride(const vise_host_api_v1* host, float level) noexcept {
+    if (!host || !host->invoke_native) {
+        return;
+    }
+    if (level < 0.0f) {
+        vise::NativeCall nc{};
+        (void)host->invoke_native(host->ctx, vise::natives::MISC::_CLEAR_PUDDLE_LEVEL_OVERRIDE, &nc.ctx);
+        return;
+    }
+    vise::NativeCall nc{};
+    nc.push_f32(std::clamp(level, 0.0f, 1.0f));
+    (void)host->invoke_native(host->ctx, vise::natives::MISC::_SET_PUDDLE_LEVEL_OVERRIDE, &nc.ctx);
+}
+
+vise::NativeHandle TryGetClosestPed(const vise_host_api_v1* host, const float pos[3], float radius) noexcept {
+    if (!host || !host->invoke_native) {
+        return {};
+    }
+    vise::NativeCall nc{};
+    nc.push_vec3({ pos[0], pos[1], pos[2] });
+    nc.push_f32(radius);
+    nc.push_bool(true);
+    nc.push_bool(true);
+    nc.push_bool(false);
+    nc.push_bool(false);
+    nc.push_i32(-1);
+    if (host->invoke_native(host->ctx, vise::natives::PED::GET_CLOSEST_PED, &nc.ctx) != VISE_OK) {
+        return {};
+    }
+    return nc.return_handle();
 }
 
 } // namespace
@@ -97,6 +252,8 @@ void RageCamSession::SeedFromPlayer(const vise_host_api_v1* host, const Config& 
         : std::clamp(cfg.fovDefault, cfg.fovMin, cfg.fovMax);
     cam_.fov = validFov;
     cam_.baseFov = validFov;
+    cam_.nearClip = std::clamp(cfg.nearClipDefault, 0.01f, 5.0f);
+    cam_.foliageLodPersist = cfg.foliageLodPersist;
 }
 
 void RageCamSession::QueryCamState(const vise_host_api_v1* host) noexcept {
@@ -123,12 +280,12 @@ void RageCamSession::AssertCamActiveAndRendering(const vise_host_api_v1* host) n
     }
     {
         vise::NativeCall nc{};
-        nc.push_bool(true);   // bRender
-        nc.push_bool(false);  // bEase
-        nc.push_i32(0);       // easeTimeMs
-        nc.push_bool(true);   // bForceRelativeIfPaused
-        nc.push_bool(false);  // bUseBlendOutStruct
-        nc.push_i32(0);       // renderingOptions
+        nc.push_bool(true);
+        nc.push_bool(false);
+        nc.push_i32(0);
+        nc.push_bool(true);
+        nc.push_bool(false);
+        nc.push_i32(0);
         const vise_status_t st =
             host->invoke_native(host->ctx, vise::natives::CAMERA::RENDER_SCRIPT_CAMS, &nc.ctx);
         lastRenderStatus_ = static_cast<int32_t>(st);
@@ -148,7 +305,9 @@ void RageCamSession::ApplyPoseToCam(const vise_host_api_v1* host) noexcept {
     };
     (void)cam.set_cam_coord(camHandle_, pos, true);
     (void)cam.set_cam_rot(camHandle_, rotRad, 2, true);
-    (void)cam.set_cam_fov(camHandle_, cam_.fov);
+    // Native SET_CAM_FOV cap is 130.0 deg; values above 130 are handled by ReShade optical fisheye.
+    (void)cam.set_cam_fov(camHandle_, std::clamp(cam_.fov, 1.0f, 130.0f));
+    InvokeSetCamNearClip(host, camHandle_, cam_.nearClip);
 }
 
 bool RageCamSession::CreateAndActivateCam(const vise_host_api_v1* host) noexcept {
@@ -254,6 +413,27 @@ bool RageCamSession::Activate(const vise_host_api_v1* host, const Config& cfg) n
 
 void RageCamSession::Deactivate(const vise_host_api_v1* host, const Config& cfg) noexcept {
     CancelTeleport(host, cfg);
+    RestoreHiddenMaskEntities(host);
+
+    if (host && appliedPaused_) {
+        InvokeSetGamePaused(host, false);
+        appliedPaused_ = false;
+    }
+    if (host && appliedTimeScale_ != 1.0f) {
+        vise::game::World(host).reset_time_scale();
+        appliedTimeScale_ = 1.0f;
+    }
+    if (host && appliedHudHidden_) {
+        InvokeSetMinimapOverride(host, true);
+        appliedHudHidden_ = false;
+    }
+    if (host && !appliedPlayerVisible_) {
+        const auto ped = vise::game::Player::local(host).ped();
+        if (ped.valid()) {
+            (void)ped.set_visible(true);
+        }
+        appliedPlayerVisible_ = true;
+    }
 
     if (host && host->invoke_native && (active_ || camHandle_ != 0)) {
         vise::NativeCall nc{};
@@ -289,6 +469,14 @@ void RageCamSession::Deactivate(const vise_host_api_v1* host, const Config& cfg)
         (void)vise::game::Entity(host, frozenPed_).freeze_entity_position(false);
         frozenPed_ = {};
     }
+    for (const auto& npc : frozenNpcs_) {
+        if (host && npc.valid()) {
+            (void)vise::game::Entity(host, npc).freeze_entity_position(false);
+        }
+    }
+    frozenNpcs_.clear();
+    appliedFreezeNpcs_ = false;
+
     cam_.vel[0] = cam_.vel[1] = cam_.vel[2] = 0.0f;
     lastStatus_ = "Standby";
 }
@@ -340,6 +528,47 @@ void RageCamSession::JumpToWaypoint(const vise_host_api_v1* host,
         (void)streaming.set_focus_pos_and_vel(ToVise(cam_.pos), {});
     }
     lastStatus_ = "Jumped to " + wp.name;
+}
+
+void RageCamSession::RecallSlot(const vise_host_api_v1* host,
+                                const Config& cfg,
+                                const CameraSlot& slot) noexcept {
+    if (!host || !slot.valid) {
+        return;
+    }
+    if (!active_ && !Activate(host, cfg)) {
+        return;
+    }
+    cam_.pos[0] = slot.pos[0];
+    cam_.pos[1] = slot.pos[1];
+    cam_.pos[2] = slot.pos[2];
+    cam_.vel[0] = cam_.vel[1] = cam_.vel[2] = 0.0f;
+    cam_.pitch = ClampPitchDeg(slot.pitch);
+    cam_.yaw = WrapDeg(slot.yaw);
+    cam_.roll = WrapDeg(slot.roll);
+    cam_.fov = std::clamp(slot.vFovDeg, s6::optics::kMinVFovDeg, s6::optics::kMaxVFovDeg);
+    cam_.nearClip = std::clamp(slot.nearClip, 0.01f, 5.0f);
+    ApplyPoseToCam(host);
+    lastStatus_ = "Recalled camera slot";
+}
+
+void RageCamSession::RepositionPlayer(const vise_host_api_v1* host,
+                                      float x,
+                                      float y,
+                                      float z,
+                                      float headingDeg) noexcept {
+    if (!host || !std::isfinite(x) || !std::isfinite(y) || !std::isfinite(z)) {
+        return;
+    }
+    const auto ped = vise::game::Player::local(host).ped();
+    if (!ped.valid()) {
+        return;
+    }
+    (void)ped.set_coords_and_heading({ x, y, z }, DegToRad(WrapDeg(headingDeg)), false, false, 0.0f);
+    playerPos_[0] = x;
+    playerPos_[1] = y;
+    playerPos_[2] = z;
+    playerHeadingRad_ = DegToRad(WrapDeg(headingDeg));
 }
 
 void RageCamSession::BeginTeleport(const vise_host_api_v1* host,
@@ -513,9 +742,11 @@ void RageCamSession::SetSpeed(float speed) noexcept {
 }
 
 void RageCamSession::SetFov(const vise_host_api_v1* host, const Config& cfg, float fovDeg) noexcept {
-    cam_.fov = std::clamp(fovDeg, cfg.fovMin, cfg.fovMax);
+    const float lo = (std::max)(s6::optics::kMinVFovDeg, cfg.fovMin);
+    const float hi = (std::min)(s6::optics::kMaxVFovDeg, cfg.fovMax);
+    cam_.fov = std::clamp(fovDeg, lo, hi);
     if (active_ && host && camHandle_ != 0) {
-        (void)vise::game::Camera(host).set_cam_fov(camHandle_, cam_.fov);
+        (void)vise::game::Camera(host).set_cam_fov(camHandle_, std::clamp(cam_.fov, 1.0f, 130.0f));
     }
 }
 
@@ -524,6 +755,13 @@ void RageCamSession::SetRoll(const vise_host_api_v1* host, float rollDeg) noexce
     if (active_ && host && camHandle_ != 0) {
         (void)vise::game::Camera(host).set_cam_rot(
             camHandle_, { DegToRad(cam_.pitch), DegToRad(cam_.roll), DegToRad(cam_.yaw) }, 2, true);
+    }
+}
+
+void RageCamSession::SetNearClip(const vise_host_api_v1* host, float nearClip) noexcept {
+    cam_.nearClip = std::clamp(nearClip, 0.01f, 5.0f);
+    if (active_ && host && camHandle_ != 0) {
+        InvokeSetCamNearClip(host, camHandle_, cam_.nearClip);
     }
 }
 
@@ -545,9 +783,270 @@ void RageCamSession::ApplyFreezeSetting(const vise_host_api_v1* host, bool freez
     }
 }
 
+void RageCamSession::ApplyControls(const vise_host_api_v1* host, const SessionControls& controls) noexcept {
+    if (!host) {
+        return;
+    }
+    cam_.nearClip = std::clamp(controls.nearClip, 0.01f, 5.0f);
+    cam_.foliageLodPersist = controls.foliageLodPersist;
+    if (controls.pendingFrameSkips > 0) {
+        frameSkipRemaining_ += std::clamp(controls.pendingFrameSkips, 1, 10);
+    }
+    StepTimeAndPause(host, controls);
+    StepAtmosphere(host, controls);
+    StepActors(host, controls);
+}
+
+void RageCamSession::ApplyOpticsNatives(const vise_host_api_v1* host, const SessionControls& controls) noexcept {
+    if (!host || !active_ || camHandle_ == 0) {
+        return;
+    }
+    if (controls.foliageLodPersist) {
+        InvokeOverrideLodScale(host, 2.0f);
+    }
+    if (controls.nativeDofDisabled) {
+        InvokeClearCamDofParams(host, camHandle_);
+    }
+}
+
+void RageCamSession::StepTimeAndPause(const vise_host_api_v1* host, const SessionControls& controls) noexcept {
+    if (!host) {
+        return;
+    }
+    if (frameSkipRemaining_ > 0) {
+        // Temporarily unpause for one tick to advance simulation safely.
+        if (appliedPaused_) {
+            InvokeSetGamePaused(host, false);
+            appliedPaused_ = false;
+        }
+        vise::game::World(host).set_time_scale(1.0f, false);
+        appliedTimeScale_ = 1.0f;
+        --frameSkipRemaining_;
+        return;
+    }
+
+    if (controls.timePaused) {
+        if (controls.hardPause) {
+            if (!appliedPaused_ || !appliedHardPause_) {
+                InvokeSetGamePaused(host, true);
+                appliedPaused_ = true;
+                appliedHardPause_ = true;
+            }
+        } else {
+            if (appliedPaused_ && appliedHardPause_) {
+                InvokeSetGamePaused(host, false);
+            }
+            // CRITICAL: NEVER pass 0.0f to SET_TIME_SCALE (trips g_TimeScaleLocked).
+            InvokeUnlockTimeScale(host);
+            vise::game::World(host).set_time_scale(0.0001f, true);
+            appliedPaused_ = true;
+            appliedHardPause_ = false;
+            appliedTimeScale_ = 0.0001f;
+        }
+        return;
+    }
+
+    if (appliedPaused_) {
+        InvokeSetGamePaused(host, false);
+        appliedPaused_ = false;
+    }
+    const float desiredScale = std::clamp(controls.timeScale, 0.01f, 4.0f);
+    if (std::fabs(desiredScale - appliedTimeScale_) > 1e-4f) {
+        const bool force = desiredScale > 1.0f;
+        if (force) {
+            InvokeUnlockTimeScale(host);
+        }
+        vise::game::World(host).set_time_scale(desiredScale, force);
+        appliedTimeScale_ = desiredScale;
+    }
+}
+
+void RageCamSession::StepAtmosphere(const vise_host_api_v1* host, const SessionControls& controls) noexcept {
+    if (!host) {
+        return;
+    }
+    if (controls.pauseClock != appliedClockPaused_) {
+        vise::game::Clock(host).pause(controls.pauseClock);
+        appliedClockPaused_ = controls.pauseClock;
+    }
+    if (controls.overrideTimeOfDay) {
+        const float hWrap = std::fmod(std::fmod(controls.timeOfDayHours, 24.0f) + 24.0f, 24.0f);
+        const int32_t hour = static_cast<int32_t>(hWrap);
+        const float remMin = (hWrap - static_cast<float>(hour)) * 60.0f;
+        const int32_t minute = static_cast<int32_t>(remMin);
+        const int32_t second = static_cast<int32_t>((remMin - static_cast<float>(minute)) * 60.0f);
+        vise::game::Clock(host).set_time(hour, minute, second, false);
+    }
+    if (controls.weatherIndex != appliedWeatherIndex_) {
+        appliedWeatherIndex_ = controls.weatherIndex;
+        if (controls.weatherIndex >= 0 && static_cast<size_t>(controls.weatherIndex) < kWeatherHashes.size()) {
+            vise::NativeCall nc{};
+            nc.push_u32(kWeatherHashes[static_cast<size_t>(controls.weatherIndex)]);
+            nc.push_bool(true);
+            nc.push_bool(true);
+            nc.push_bool(false);
+            nc.push_f32(0.0f);
+            nc.push_bool(true);
+            nc.push_bool(false);
+            (void)host->invoke_native(host->ctx, vise::natives::MISC::SET_WEATHER_TYPE, &nc.ctx);
+        } else {
+            vise::NativeCall nc{};
+            (void)host->invoke_native(host->ctx, vise::natives::MISC::CLEAR_OVERRIDE_WEATHER, &nc.ctx);
+        }
+    }
+    if (std::fabs(controls.wetnessOverride - appliedWetness_) > 1e-3f) {
+        appliedWetness_ = controls.wetnessOverride;
+        InvokeSetWetnessOverride(host, controls.wetnessOverride);
+    }
+    if (std::fabs(controls.puddleOverride - appliedPuddle_) > 1e-3f) {
+        appliedPuddle_ = controls.puddleOverride;
+        InvokeSetPuddleOverride(host, controls.puddleOverride);
+    }
+    if (controls.gameHudHidden != appliedHudHidden_) {
+        appliedHudHidden_ = controls.gameHudHidden;
+        InvokeSetMinimapOverride(host, !controls.gameHudHidden);
+    }
+}
+
+void RageCamSession::StepActors(const vise_host_api_v1* host, const SessionControls& controls) noexcept {
+    if (!host) {
+        return;
+    }
+    const auto player = vise::game::Player::local(host);
+    const auto ped = player.ped();
+    if (ped.valid()) {
+        if (controls.playerVisible != appliedPlayerVisible_ && hiddenMaskEntities_.empty()) {
+            appliedPlayerVisible_ = controls.playerVisible;
+            (void)ped.set_visible(controls.playerVisible);
+        }
+        if (controls.playerInvincible != appliedPlayerInvincible_) {
+            appliedPlayerInvincible_ = controls.playerInvincible;
+            player.set_invincible(controls.playerInvincible);
+        }
+    }
+
+    if (controls.freezeNpcs) {
+        appliedFreezeNpcs_ = true;
+        const vise::NativeHandle nearPed = TryGetClosestPed(host, playerPos_, 35.0f);
+        if (nearPed.valid() && (!ped.valid() || !SameHandle(nearPed, ped.handle()))) {
+            if (!HandleInList(frozenNpcs_, nearPed) && frozenNpcs_.size() < 64) {
+                frozenNpcs_.push_back(nearPed);
+            }
+            (void)vise::game::Entity(host, nearPed).freeze_entity_position(true);
+        }
+    } else if (appliedFreezeNpcs_) {
+        for (const auto& npc : frozenNpcs_) {
+            if (npc.valid()) {
+                (void)vise::game::Entity(host, npc).freeze_entity_position(false);
+            }
+        }
+        frozenNpcs_.clear();
+        appliedFreezeNpcs_ = false;
+    }
+
+    // P3 Bone/Pose experimental stub: intentionally no-op without verified bone write natives.
+    (void)controls.p3BonePoseStubEnabled;
+}
+
+void RageCamSession::RenderStudioLights(const vise_host_api_v1* host, const SessionControls& controls) noexcept {
+    if (!host || controls.activeRig.lights.empty()) {
+        return;
+    }
+    const float camRotDeg[3] = { cam_.pitch, cam_.yaw, cam_.roll };
+    for (const auto& light : controls.activeRig.lights) {
+        if (!light.enabled || light.intensity <= 0.0f || light.range <= 0.0f) {
+            continue;
+        }
+        if (light.castShadows) {
+            InvokeSetLightShadows(host, true);
+        }
+        const auto xform = s6::lights::ResolveLightTransform(
+            light, cam_.pos, camRotDeg, playerPos_, playerHeadingRad_);
+        s6::lights::ComputeSpotCascade(light, xform.pos, xform.dir, cascadeScratch_, 6);
+        for (const auto& node : cascadeScratch_) {
+            InvokeDrawLightWithRange(host, node.pos, node.rgb, node.range, node.intensity);
+        }
+    }
+}
+
+void RageCamSession::RestoreHiddenMaskEntities(const vise_host_api_v1* host) noexcept {
+    if (hiddenMaskEntities_.empty()) {
+        maskHiddenTicks_ = 0;
+        return;
+    }
+    if (host) {
+        for (const auto& h : hiddenMaskEntities_) {
+            if (h.valid()) {
+                (void)vise::game::Entity(host, h).set_visible(true);
+            }
+        }
+    }
+    hiddenMaskEntities_.clear();
+    maskHiddenTicks_ = 0;
+}
+
+void RageCamSession::StepMaskResponder(const vise_host_api_v1* host, const SessionControls& controls) noexcept {
+    if (!host) {
+        return;
+    }
+    using s6::ipc::MaskPhase;
+    using s6::ipc::MaskTarget;
+
+    const auto phase = static_cast<MaskPhase>(controls.maskPhase);
+    const auto target = static_cast<MaskTarget>(controls.maskTarget);
+
+    if (phase == MaskPhase::HideEntity && target != MaskTarget::None) {
+        if (hiddenMaskEntities_.empty()) {
+            const auto player = vise::game::Player::local(host);
+            if (target == MaskTarget::Player) {
+                const auto ped = player.ped();
+                if (ped.valid()) {
+                    hiddenMaskEntities_.push_back(ped.handle());
+                }
+            } else if (target == MaskTarget::Vehicle) {
+                const auto veh = player.current_vehicle(false);
+                if (veh.valid()) {
+                    hiddenMaskEntities_.push_back(veh.handle());
+                }
+            } else if (target == MaskTarget::Npcs) {
+                const auto ped = player.ped();
+                const vise::NativeHandle nearPed = TryGetClosestPed(host, playerPos_, 35.0f);
+                if (nearPed.valid() && (!ped.valid() || !SameHandle(nearPed, ped.handle()))) {
+                    hiddenMaskEntities_.push_back(nearPed);
+                }
+                for (const auto& npc : frozenNpcs_) {
+                    if (npc.valid() && !HandleInList(hiddenMaskEntities_, npc)) {
+                        hiddenMaskEntities_.push_back(npc);
+                    }
+                }
+            }
+            for (const auto& h : hiddenMaskEntities_) {
+                (void)vise::game::Entity(host, h).set_visible(false);
+            }
+            maskHiddenTicks_ = 0;
+        }
+        lastAckedMaskPhase_ = static_cast<uint32_t>(MaskPhase::HideEntity);
+    } else if (phase == MaskPhase::RestoreEntity || phase == MaskPhase::Idle) {
+        if (!hiddenMaskEntities_.empty()) {
+            RestoreHiddenMaskEntities(host);
+        }
+        lastAckedMaskPhase_ = controls.maskPhase;
+    }
+
+    // Safety auto-restore: never leave entities invisible longer than kMaxMaskHiddenTicks.
+    if (!hiddenMaskEntities_.empty()) {
+        ++maskHiddenTicks_;
+        if (maskHiddenTicks_ >= kMaxMaskHiddenTicks) {
+            RestoreHiddenMaskEntities(host);
+            lastAckedMaskPhase_ = static_cast<uint32_t>(MaskPhase::RestoreEntity);
+        }
+    }
+}
+
 void RageCamSession::Tick(const vise_host_api_v1* host,
                           const CamInput& in,
                           const Config& cfg,
+                          const SessionControls& controls,
                           float dt) noexcept {
     if (!host) {
         return;
@@ -572,11 +1071,18 @@ void RageCamSession::Tick(const vise_host_api_v1* host,
             playerPos_[1] = ppos.y;
             playerPos_[2] = ppos.z;
         }
+        playerHeadingRad_ = ped.heading_rad();
         const auto veh = player.current_vehicle(false);
         inVehicle_ = veh.valid() && veh.exists();
     } else {
         inVehicle_ = false;
     }
+
+    StepTimeAndPause(host, controls);
+    StepAtmosphere(host, controls);
+    StepActors(host, controls);
+    StepMaskResponder(host, controls);
+    RenderStudioLights(host, controls);
 
     if (!active_) {
         return;
@@ -593,13 +1099,36 @@ void RageCamSession::Tick(const vise_host_api_v1* host,
         QueryCamState(host);
     }
 
-    Integrate(cam_, in, cfg, dt);
+    if (controls.pathPlaying) {
+        cam_.pos[0] = controls.pathSample.x;
+        cam_.pos[1] = controls.pathSample.y;
+        cam_.pos[2] = controls.pathSample.z;
+        cam_.pitch = ClampPitchDeg(controls.pathSample.pitch);
+        cam_.yaw = WrapDeg(controls.pathSample.yaw);
+        cam_.roll = WrapDeg(controls.pathSample.roll);
+        cam_.fov = std::clamp(controls.pathSample.vFovDeg, s6::optics::kMinVFovDeg, s6::optics::kMaxVFovDeg);
+        cam_.vel[0] = cam_.vel[1] = cam_.vel[2] = 0.0f;
+    } else {
+        Integrate(cam_, in, cfg, dt);
+    }
+    cam_.nearClip = std::clamp(controls.nearClip, 0.01f, 5.0f);
+    cam_.foliageLodPersist = controls.foliageLodPersist;
+
     ApplyPoseToCam(host);
+    ApplyOpticsNatives(host, controls);
 
     if (cfg.updateStreamingFocus && !teleport_.active) {
         vise::game::Streaming streaming(host);
         (void)streaming.set_focus_pos_and_vel(ToVise(cam_.pos), ToVise(cam_.vel));
     }
+}
+
+void RageCamSession::Tick(const vise_host_api_v1* host,
+                          const CamInput& in,
+                          const Config& cfg,
+                          float dt) noexcept {
+    const SessionControls defaults{};
+    Tick(host, in, cfg, defaults, dt);
 }
 
 SessionSnapshot RageCamSession::Snapshot() const noexcept {
@@ -608,6 +1137,10 @@ SessionSnapshot RageCamSession::Snapshot() const noexcept {
     s.playerValid = playerValid_;
     s.inVehicle = inVehicle_;
     s.teleportPending = teleport_.active;
+    s.timePaused = appliedPaused_;
+    s.gameHudHidden = appliedHudHidden_;
+    s.maskEntityHidden = !hiddenMaskEntities_.empty();
+    s.lastAckedMaskPhase = lastAckedMaskPhase_;
     s.camHandle = camHandle_;
     s.camExists = camExists_;
     s.camIsActive = camIsActive_;
@@ -619,6 +1152,7 @@ SessionSnapshot RageCamSession::Snapshot() const noexcept {
     s.playerPos[0] = playerPos_[0];
     s.playerPos[1] = playerPos_[1];
     s.playerPos[2] = playerPos_[2];
+    s.playerHeadingRad = playerHeadingRad_;
     s.lastStatus = lastStatus_;
     return s;
 }

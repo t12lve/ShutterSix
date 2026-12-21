@@ -1,13 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
-// Thread-safe FreeCam orchestration bridging DX12 render/UI thread and script thread.
+// Thread-safe FreeCam, Optics, Path, Light Rig, Capture Handshake, and IPC orchestration
+// bridging render/input thread and script thread.
 
 #include "config.h"
+#include "lights/light_rig.h"
+#include "paths/spline_path.h"
 #include "rage/rage_runtime.h"
 #include "rage_cam_session.h"
 #include "waypoints.h"
 
+#include <Windows.h>
+
+#include <array>
 #include <filesystem>
 #include <string>
 #include <vector>
@@ -17,9 +23,14 @@ namespace vc::FreeCam {
 void Initialize(const std::filesystem::path& moduleDir, const Config& cfg);
 void OnConfigReloaded(const Config& cfg);
 
-// Called each frame on the DX12 render thread: gathers input, updates benchmark tour timer,
-// pushes frame deltas + held state to the script-thread mailbox, and updates Input::SetCaptured().
+// Called each frame on the render thread (or background pump thread in ReShade Pipe mode).
 void TickRender(const Config& cfg, float dt, bool focused, bool textInputActive = false);
+
+// Synchronizes Local\ShutterSix_IPC_v1 (asiHeartbeat, telemetry, capture handshake, mask phase).
+void SyncIpc(const Config& cfg, HWND gameHwnd, bool drawerOpen);
+
+// Returns true when ShutterSix_Pipe.addon64 is loaded or actively heartbeating via IPC.
+bool IsPipeActive() noexcept;
 
 // Last sampled input snapshot for live HUD telemetry diagnostics.
 CamInput GetLastInput();
@@ -35,6 +46,7 @@ void TeleportToWaypoint(const Waypoint& wp, bool snapGround);
 void SetSpeed(float speed);
 void SetFov(float fovDeg);
 void SetRoll(float rollDeg);
+void SetNearClip(float nearClip);
 
 // Live runtime toggles (initialized from Config, editable in UI and preserved across ticks).
 void SetDamping(float damping);
@@ -46,7 +58,44 @@ bool UpdateStreamingFocus();
 void SetTeleportGroundSnap(bool enabled);
 bool TeleportGroundSnap();
 
-// Benchmark waypoints management (render thread).
+// ShutterSix extended controls (optics, timestop, atmosphere, actor basics).
+void SetFoliageLodPersist(bool enabled);
+void SetNativeDofDisabled(bool disabled);
+void SetRemoveLetterbox(bool removed);
+void ToggleTimestop();
+void SetTimestop(bool paused, bool hardPause = true);
+void SetTimeScale(float scale);
+void QueueFrameSkip(int count = 1);
+void ToggleGameHud();
+void SetGameHudHidden(bool hidden);
+void SetTimeOfDay(bool overrideEnabled, float hours);
+void SetClockPaused(bool paused);
+void SetWeatherIndex(int index);
+void SetWetnessOverride(float wetness);
+void SetPuddleOverride(float level);
+void SetPlayerVisible(bool visible);
+void SetPlayerInvincible(bool invincible);
+void SetFreezeNpcs(bool freeze);
+void RepositionPlayer(float x, float y, float z, float headingDeg);
+
+// Capture shutter trigger (bumps IPC captureReqSeq).
+void TriggerShutter();
+
+// Camera slots 1..5 (0-based index).
+bool SaveSlot(size_t slotIndex);
+bool RecallSlot(size_t slotIndex);
+std::array<CameraSlot, kNumCameraSlots> GetSlots();
+
+// Camera paths & studio lights accessors.
+s6::paths::PathManager& Paths();
+void SetPathPlaying(bool playing, size_t pathIndex = 0, bool loop = false);
+void ScrubPath(size_t pathIndex, double timeSec);
+bool IsPathPlaying();
+
+s6::lights::LightRig& ActiveRig();
+void SetActiveRig(const s6::lights::LightRig& rig);
+
+// Benchmark waypoints management (legacy ViceCam compatibility).
 const std::vector<Waypoint>& Waypoints();
 bool SaveCurrentAsWaypoint(const std::string& name);
 bool OverwriteWaypoint(size_t index);
@@ -60,8 +109,9 @@ void SetHideMenuDuringTour(bool hide);
 bool HideMenuDuringTour();
 
 SessionSnapshot GetSnapshot();
+SessionControls GetControls();
 rage::RuntimeStatus GetRuntimeStatus();
-const char* RuntimeName();  // "VISE" or "Standalone ASI"
+const char* RuntimeName(); // "VISE" or "Standalone ASI"
 bool IsActive();
 
 // DLL_PROCESS_DETACH: loader-lock safe teardown.

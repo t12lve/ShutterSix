@@ -189,6 +189,10 @@ bool IsCaptured();
 // Inspector open: suppress game input, route mouse/keyboard to ImGui, free the cursor.
 void SetUiOpen(bool open);
 bool IsUiOpen();
+// Alt-Tab Focus-Loss Guard: when enabled and FreeCam is active, swallow WM_KILLFOCUS /
+// WM_ACTIVATE(WA_INACTIVE) / WM_ACTIVATEAPP(FALSE) so Alt-Tabbing does not pause the game.
+void SetFocusLossGuard(bool enabled);
+bool IsFocusLossGuardEnabled();
 
 // While alive on a thread, the user32 hooks pass real key state through (used around
 // ImGui calls so its modifier keys and Ctrl+V keep working).

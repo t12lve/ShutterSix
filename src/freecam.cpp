@@ -2,9 +2,13 @@
 #include "freecam.h"
 
 #include "backend.h"
+#include "hotsample.h"
 #include "input.h"
+#include "ipc/ipc_channel.h"
+#include "optics/focal_math.h"
 
 #include <algorithm>
+#include <atomic>
 #include <mutex>
 #include <vector>
 
@@ -19,9 +23,12 @@ enum class CmdType : uint8_t {
     TeleportPlayerHere,
     JumpToWaypoint,
     TeleportToWaypoint,
+    RecallSlot,
+    RepositionPlayer,
     SetSpeed,
     SetFov,
     SetRoll,
+    SetNearClip,
     ApplyFreeze,
 };
 
@@ -29,7 +36,9 @@ struct Command {
     CmdType type = CmdType::Toggle;
     bool flag = false;
     float value = 0.0f;
+    float vec[4]{};
     Waypoint wp{};
+    CameraSlot slot{};
 };
 
 std::filesystem::path g_moduleDir;
@@ -43,6 +52,8 @@ bool g_hideMenuDuringTour = true;
 
 std::mutex g_mailboxMutex;
 Config g_sharedCfg{};
+SessionControls g_controls{};
+std::array<CameraSlot, kNumCameraSlots> g_slots{};
 float g_heldMove[3]{};
 float g_heldSpeedMul = 1.0f;
 CamInput g_pendingDeltas{};
@@ -50,44 +61,25 @@ CamInput g_lastInput{};
 std::vector<Command> g_pendingCmds;
 SessionSnapshot g_snapshot{};
 
+s6::paths::PathManager g_paths;
+bool g_pathPlaying = false;
+size_t g_activePathIdx = 0;
+double g_pathTimeSec = 0.0;
+
+s6::lights::LightRig g_activeRig{};
+
+s6::ipc::IpcChannel g_ipc;
+s6::ipc::ShutterSixIpcBlock g_localIpc{};
+uint64_t g_asiHeartbeat = 0;
+uint64_t g_lastSeenPipeHeartbeat = 0;
+ULONGLONG g_lastPipeBeatTick = 0;
+std::atomic<bool> g_shutterRequested{ false };
+
 RageCamSession g_scriptSession;
-IGameBackend* g_backend = nullptr;  // set once in Initialize (render thread)
+IGameBackend* g_backend = nullptr;
 
 void MergeLiveOverrides(Config& dst, const Config& incoming) {
-    dst.requireCtrl = incoming.requireCtrl;
-    dst.requireShift = incoming.requireShift;
-    dst.requireAlt = incoming.requireAlt;
-    dst.toggleHudVk = incoming.toggleHudVk;
-    dst.cornerVk = incoming.cornerVk;
-    dst.hudMode = incoming.hudMode;
-    dst.hudCorner = incoming.hudCorner;
-    dst.hudOpacity = incoming.hudOpacity;
-    dst.mouseSens = incoming.mouseSens;
-    dst.mouseInvertY = incoming.mouseInvertY;
-    dst.wheelAdjustsFov = incoming.wheelAdjustsFov;
-    dst.padLookRate = incoming.padLookRate;
-    dst.dzLeft = incoming.dzLeft;
-    dst.dzRight = incoming.dzRight;
-    dst.dzTrigger = incoming.dzTrigger;
-    dst.responseExpo = incoming.responseExpo;
-    dst.padInvertY = incoming.padInvertY;
-    dst.baseSpeed = incoming.baseSpeed;
-    dst.speedDefault = incoming.speedDefault;
-    dst.speedStep = incoming.speedStep;
-    dst.boostMult = incoming.boostMult;
-    dst.slowMult = incoming.slowMult;
-    dst.moveDamping = incoming.moveDamping;
-    dst.rollRate = incoming.rollRate;
-    dst.fovRate = incoming.fovRate;
-    dst.fovDefault = incoming.fovDefault;
-    dst.fovMin = incoming.fovMin;
-    dst.fovMax = incoming.fovMax;
-    dst.fovStep = incoming.fovStep;
-    dst.freezePlayer = incoming.freezePlayer;
-    dst.updateStreamingFocus = incoming.updateStreamingFocus;
-    dst.teleportGroundSnap = incoming.teleportGroundSnap;
-    dst.keys = incoming.keys;
-    dst.controls = incoming.controls;
+    dst = incoming;
 }
 
 void PushCommand(Command cmd) {
@@ -98,13 +90,15 @@ void PushCommand(Command cmd) {
 void VISE_CALL OnScriptTick(const vise_host_api_v1* host, float dtSeconds) {
     Config cfg{};
     CamInput in{};
+    SessionControls ctrls{};
     std::vector<Command> cmds;
     {
         std::lock_guard<std::mutex> lock(g_mailboxMutex);
         cfg = g_sharedCfg;
+        ctrls = g_controls;
+        g_controls.pendingFrameSkips = 0;
         in = g_pendingDeltas;
         g_pendingDeltas = {};
-        // Held movement axes & boost/slow multiplier stay active across script ticks until updated by TickRender.
         in.move[0] = g_heldMove[0];
         in.move[1] = g_heldMove[1];
         in.move[2] = g_heldMove[2];
@@ -140,6 +134,12 @@ void VISE_CALL OnScriptTick(const vise_host_api_v1* host, float dtSeconds) {
                 g_scriptSession.BeginTeleport(
                     host, cfg, cmd.wp.x, cmd.wp.y, cmd.wp.z, cmd.wp.yaw, cmd.flag);
                 break;
+            case CmdType::RecallSlot:
+                g_scriptSession.RecallSlot(host, cfg, cmd.slot);
+                break;
+            case CmdType::RepositionPlayer:
+                g_scriptSession.RepositionPlayer(host, cmd.vec[0], cmd.vec[1], cmd.vec[2], cmd.vec[3]);
+                break;
             case CmdType::SetSpeed:
                 g_scriptSession.SetSpeed(cmd.value);
                 break;
@@ -149,13 +149,16 @@ void VISE_CALL OnScriptTick(const vise_host_api_v1* host, float dtSeconds) {
             case CmdType::SetRoll:
                 g_scriptSession.SetRoll(host, cmd.value);
                 break;
+            case CmdType::SetNearClip:
+                g_scriptSession.SetNearClip(host, cmd.value);
+                break;
             case CmdType::ApplyFreeze:
                 g_scriptSession.ApplyFreezeSetting(host, cmd.flag);
                 break;
         }
     }
 
-    g_scriptSession.Tick(host, in, cfg, dtSeconds);
+    g_scriptSession.Tick(host, in, cfg, ctrls, dtSeconds);
     const SessionSnapshot updated = g_scriptSession.Snapshot();
     {
         std::lock_guard<std::mutex> lock(g_mailboxMutex);
@@ -171,11 +174,29 @@ void Initialize(const std::filesystem::path& moduleDir, const Config& cfg) {
     g_waypoints = LoadWaypoints(g_waypointsPath);
     g_activeWaypointIdx = g_waypoints.empty() ? -1 : 0;
 
+    // Load persisted ShutterSix paths and light rigs if present.
+    std::vector<s6::paths::CameraPath> loadedPaths;
+    if (s6::paths::LoadPathsJson(s6::paths::GetDefaultPathsJsonPath(), loadedPaths) && !loadedPaths.empty()) {
+        g_paths.GetPathsMutable() = std::move(loadedPaths);
+    }
+    std::vector<s6::lights::LightRig> loadedRigs;
+    if (s6::lights::LoadRigsJson(s6::lights::GetDefaultRigsJsonPath(), loadedRigs) && !loadedRigs.empty()) {
+        g_activeRig = std::move(loadedRigs[0]);
+    }
+
     {
         std::lock_guard<std::mutex> lock(g_mailboxMutex);
         g_sharedCfg = cfg;
+        g_slots = cfg.cameraSlots;
+        g_controls.nearClip = cfg.nearClipDefault;
+        g_controls.foliageLodPersist = cfg.foliageLodPersist;
+        g_controls.nativeDofDisabled = cfg.disableNativeDof;
+        g_controls.removeLetterbox = cfg.removeLetterbox;
+        g_controls.activeRig = g_activeRig;
         g_snapshot.cam = MakeInitialCamState(cfg);
     }
+
+    (void)g_ipc.Open(true);
 
     g_backend = &DetectRuntime();
     g_backend->Start(&OnScriptTick);
@@ -184,6 +205,10 @@ void Initialize(const std::filesystem::path& moduleDir, const Config& cfg) {
 void OnConfigReloaded(const Config& cfg) {
     std::lock_guard<std::mutex> lock(g_mailboxMutex);
     MergeLiveOverrides(g_sharedCfg, cfg);
+    g_controls.nearClip = cfg.nearClipDefault;
+    g_controls.foliageLodPersist = cfg.foliageLodPersist;
+    g_controls.nativeDofDisabled = cfg.disableNativeDof;
+    g_controls.removeLetterbox = cfg.removeLetterbox;
 }
 
 void TickRender(const Config& cfg, float dt, bool focused, bool textInputActive) {
@@ -205,9 +230,36 @@ void TickRender(const Config& cfg, float dt, bool focused, bool textInputActive)
         g_pendingDeltas.lookDeg[1] += in.lookDeg[1];
         g_pendingDeltas.lookDeg[2] += in.lookDeg[2];
         g_pendingDeltas.fovDeltaDeg += in.fovDeltaDeg;
+        g_pendingDeltas.wheelNotches += in.wheelNotches;
         g_pendingDeltas.speedSteps += in.speedSteps;
         g_pendingDeltas.reset = g_pendingDeltas.reset || in.reset;
         g_pendingDeltas.toggleCam = g_pendingDeltas.toggleCam || in.toggleCam;
+
+        // Advance spline path playback if running.
+        if (g_pathPlaying) {
+            const auto* path = g_paths.GetPath(g_activePathIdx);
+            if (path && !path->nodes.empty()) {
+                g_pathTimeSec += static_cast<double>(std::clamp(dt, 0.0f, 0.25f));
+                const auto sample = s6::paths::PathManager::Evaluate(
+                    *path, g_pathTimeSec, true, g_snapshot.playerPos, g_snapshot.playerHeadingRad);
+                g_controls.pathPlaying = true;
+                g_controls.pathSample = sample;
+                if (sample.overrideTimeOfDay) {
+                    g_controls.overrideTimeOfDay = true;
+                    g_controls.timeOfDayHours = sample.timeOfDayHours;
+                }
+                const float total = s6::paths::PathManager::TotalDuration(*path);
+                if (!path->loop && g_pathTimeSec >= static_cast<double>(total)) {
+                    g_pathPlaying = false;
+                    g_controls.pathPlaying = false;
+                }
+            } else {
+                g_pathPlaying = false;
+                g_controls.pathPlaying = false;
+            }
+        } else {
+            g_controls.pathPlaying = false;
+        }
 
         snapActive = g_snapshot.active;
         snapGround = g_sharedCfg.teleportGroundSnap;
@@ -234,9 +286,98 @@ void TickRender(const Config& cfg, float dt, bool focused, bool textInputActive)
     Input::SetCaptured(snapActive);
 }
 
-void Toggle() {
-    PushCommand(Command{ CmdType::Toggle });
+void SyncIpc(const Config& cfg, HWND gameHwnd, bool drawerOpen) {
+    if (!g_ipc.IsOpen()) {
+        (void)g_ipc.Open(true);
+        if (!g_ipc.IsOpen()) {
+            return;
+        }
+    }
+
+    s6::ipc::ShutterSixIpcBlock peer{};
+    const bool readOk = g_ipc.Read(peer);
+    if (readOk) {
+        if (peer.pipeHeartbeat != g_lastSeenPipeHeartbeat) {
+            g_lastSeenPipeHeartbeat = peer.pipeHeartbeat;
+            g_lastPipeBeatTick = GetTickCount64();
+        }
+        // Preserve pipe-owned state fields while updating ASI-owned fields.
+        g_localIpc.pipeHeartbeat = peer.pipeHeartbeat;
+        g_localIpc.pipeFlags = peer.pipeFlags;
+        g_localIpc.nrDetected = peer.nrDetected;
+        g_localIpc.captureAckSeq = peer.captureAckSeq;
+        g_localIpc.captureErrorCode = peer.captureErrorCode;
+        g_localIpc.maskTarget = peer.maskTarget;
+        g_localIpc.maskPhase = peer.maskPhase;
+    }
+
+    SessionSnapshot snap{};
+    SessionControls ctrls{};
+    {
+        std::lock_guard<std::mutex> lock(g_mailboxMutex);
+        if (readOk) {
+            // Forward 2-frame differential cutout mask phase requests into the script thread.
+            g_controls.maskTarget = peer.maskTarget;
+            g_controls.maskPhase = peer.maskPhase;
+        }
+        snap = g_snapshot;
+        ctrls = g_controls;
+    }
+
+    g_localIpc.asiHeartbeat = ++g_asiHeartbeat;
+
+    uint32_t uiFlags = 0u;
+    if (snap.active) uiFlags |= s6::ipc::UiFlags::kFreecamActive;
+    if (drawerOpen) uiFlags |= s6::ipc::UiFlags::kDrawerOpen;
+    if (cfg.hudMode != HudMode::Hidden) uiFlags |= s6::ipc::UiFlags::kTelemetryVisible;
+    if (ctrls.gameHudHidden) uiFlags |= s6::ipc::UiFlags::kGameHudHidden;
+    if (ctrls.nativeDofDisabled) uiFlags |= s6::ipc::UiFlags::kNativeDofDisabled;
+    if (ctrls.removeLetterbox) uiFlags |= s6::ipc::UiFlags::kLetterboxRemoved;
+    if (cfg.focusLossGuard) uiFlags |= s6::ipc::UiFlags::kFocusLossGuard;
+    if (ctrls.timePaused) uiFlags |= s6::ipc::UiFlags::kTimePaused;
+    g_localIpc.uiFlags = uiFlags;
+
+    g_localIpc.pos[0] = snap.cam.pos[0];
+    g_localIpc.pos[1] = snap.cam.pos[1];
+    g_localIpc.pos[2] = snap.cam.pos[2];
+    g_localIpc.rot[0] = snap.cam.pitch;
+    g_localIpc.rot[1] = snap.cam.yaw;
+    g_localIpc.rot[2] = snap.cam.roll;
+    g_localIpc.vFovDeg = snap.cam.fov;
+    g_localIpc.focalMm = s6::optics::VFovDegToFocalMm(snap.cam.fov);
+    g_localIpc.nearClip = snap.cam.nearClip;
+    g_localIpc.timeScale = ctrls.timeScale;
+    g_localIpc.timeOfDayHours = ctrls.timeOfDayHours;
+
+    const auto hs = s6::hotsample::GetState();
+    g_localIpc.nativeW = hs.nativeW;
+    g_localIpc.nativeH = hs.nativeH;
+    g_localIpc.hotsampleW = hs.active ? hs.targetW : 0u;
+    g_localIpc.hotsampleH = hs.active ? hs.targetH : 0u;
+    if (g_localIpc.nativeW == 0u && gameHwnd) {
+        s6::hotsample::GetCurrentClientSize(gameHwnd, g_localIpc.nativeW, g_localIpc.nativeH);
+    }
+
+    if (g_shutterRequested.exchange(false, std::memory_order_acq_rel)) {
+        g_localIpc.captureReqSeq = peer.captureReqSeq + 1u;
+    }
+
+    if (!cfg.captureDir.empty()) {
+        s6::ipc::SetFixedString(g_localIpc.captureDir, sizeof(g_localIpc.captureDir), cfg.captureDir.c_str());
+    }
+
+    g_ipc.Write(g_localIpc);
 }
+
+bool IsPipeActive() noexcept {
+    if (GetModuleHandleW(L"ShutterSix_Pipe.addon64") != nullptr) {
+        return true;
+    }
+    const ULONGLONG now = GetTickCount64();
+    return g_lastPipeBeatTick != 0 && (now - g_lastPipeBeatTick) < 3000;
+}
+
+void Toggle() { PushCommand(Command{ CmdType::Toggle }); }
 
 void SetActive(bool active) {
     Command cmd{};
@@ -245,9 +386,7 @@ void SetActive(bool active) {
     PushCommand(std::move(cmd));
 }
 
-void ResetToPlayer() {
-    PushCommand(Command{ CmdType::ResetToPlayer });
-}
+void ResetToPlayer() { PushCommand(Command{ CmdType::ResetToPlayer }); }
 
 void TeleportPlayerHere(bool snapGround) {
     Command cmd{};
@@ -289,6 +428,17 @@ void SetRoll(float rollDeg) {
     Command cmd{};
     cmd.type = CmdType::SetRoll;
     cmd.value = rollDeg;
+    PushCommand(std::move(cmd));
+}
+
+void SetNearClip(float nearClip) {
+    {
+        std::lock_guard<std::mutex> lock(g_mailboxMutex);
+        g_controls.nearClip = std::clamp(nearClip, 0.01f, 5.0f);
+    }
+    Command cmd{};
+    cmd.type = CmdType::SetNearClip;
+    cmd.value = std::clamp(nearClip, 0.01f, 5.0f);
     PushCommand(std::move(cmd));
 }
 
@@ -338,9 +488,198 @@ bool TeleportGroundSnap() {
     return g_sharedCfg.teleportGroundSnap;
 }
 
-const std::vector<Waypoint>& Waypoints() {
-    return g_waypoints;
+void SetFoliageLodPersist(bool enabled) {
+    std::lock_guard<std::mutex> lock(g_mailboxMutex);
+    g_controls.foliageLodPersist = enabled;
 }
+
+void SetNativeDofDisabled(bool disabled) {
+    std::lock_guard<std::mutex> lock(g_mailboxMutex);
+    g_controls.nativeDofDisabled = disabled;
+}
+
+void SetRemoveLetterbox(bool removed) {
+    std::lock_guard<std::mutex> lock(g_mailboxMutex);
+    g_controls.removeLetterbox = removed;
+}
+
+void ToggleTimestop() {
+    std::lock_guard<std::mutex> lock(g_mailboxMutex);
+    g_controls.timePaused = !g_controls.timePaused;
+}
+
+void SetTimestop(bool paused, bool hardPause) {
+    std::lock_guard<std::mutex> lock(g_mailboxMutex);
+    g_controls.timePaused = paused;
+    g_controls.hardPause = hardPause;
+}
+
+void SetTimeScale(float scale) {
+    std::lock_guard<std::mutex> lock(g_mailboxMutex);
+    g_controls.timeScale = std::clamp(scale, 0.01f, 4.0f);
+}
+
+void QueueFrameSkip(int count) {
+    std::lock_guard<std::mutex> lock(g_mailboxMutex);
+    g_controls.pendingFrameSkips += std::clamp(count, 1, 10);
+}
+
+void ToggleGameHud() {
+    std::lock_guard<std::mutex> lock(g_mailboxMutex);
+    g_controls.gameHudHidden = !g_controls.gameHudHidden;
+}
+
+void SetGameHudHidden(bool hidden) {
+    std::lock_guard<std::mutex> lock(g_mailboxMutex);
+    g_controls.gameHudHidden = hidden;
+}
+
+void SetTimeOfDay(bool overrideEnabled, float hours) {
+    std::lock_guard<std::mutex> lock(g_mailboxMutex);
+    g_controls.overrideTimeOfDay = overrideEnabled;
+    g_controls.timeOfDayHours = hours;
+}
+
+void SetClockPaused(bool paused) {
+    std::lock_guard<std::mutex> lock(g_mailboxMutex);
+    g_controls.pauseClock = paused;
+}
+
+void SetWeatherIndex(int index) {
+    std::lock_guard<std::mutex> lock(g_mailboxMutex);
+    g_controls.weatherIndex = std::clamp(index, -1, 6);
+}
+
+void SetWetnessOverride(float wetness) {
+    std::lock_guard<std::mutex> lock(g_mailboxMutex);
+    g_controls.wetnessOverride = (wetness < 0.0f) ? -1.0f : std::clamp(wetness, 0.0f, 1.0f);
+}
+
+void SetPuddleOverride(float level) {
+    std::lock_guard<std::mutex> lock(g_mailboxMutex);
+    g_controls.puddleOverride = (level < 0.0f) ? -1.0f : std::clamp(level, 0.0f, 1.0f);
+}
+
+void SetPlayerVisible(bool visible) {
+    std::lock_guard<std::mutex> lock(g_mailboxMutex);
+    g_controls.playerVisible = visible;
+}
+
+void SetPlayerInvincible(bool invincible) {
+    std::lock_guard<std::mutex> lock(g_mailboxMutex);
+    g_controls.playerInvincible = invincible;
+}
+
+void SetFreezeNpcs(bool freeze) {
+    std::lock_guard<std::mutex> lock(g_mailboxMutex);
+    g_controls.freezeNpcs = freeze;
+}
+
+void RepositionPlayer(float x, float y, float z, float headingDeg) {
+    Command cmd{};
+    cmd.type = CmdType::RepositionPlayer;
+    cmd.vec[0] = x;
+    cmd.vec[1] = y;
+    cmd.vec[2] = z;
+    cmd.vec[3] = headingDeg;
+    PushCommand(std::move(cmd));
+}
+
+void TriggerShutter() {
+    g_shutterRequested.store(true, std::memory_order_release);
+}
+
+bool SaveSlot(size_t slotIndex) {
+    if (slotIndex >= kNumCameraSlots) {
+        return false;
+    }
+    const SessionSnapshot snap = GetSnapshot();
+    CameraSlot sl{};
+    sl.valid = true;
+    sl.pos[0] = snap.cam.pos[0];
+    sl.pos[1] = snap.cam.pos[1];
+    sl.pos[2] = snap.cam.pos[2];
+    sl.pitch = snap.cam.pitch;
+    sl.yaw = snap.cam.yaw;
+    sl.roll = snap.cam.roll;
+    sl.vFovDeg = snap.cam.fov;
+    sl.nearClip = snap.cam.nearClip;
+
+    std::array<CameraSlot, kNumCameraSlots> copy{};
+    {
+        std::lock_guard<std::mutex> lock(g_mailboxMutex);
+        g_slots[slotIndex] = sl;
+        copy = g_slots;
+    }
+    SaveCameraSlots(g_moduleDir, copy);
+    return true;
+}
+
+bool RecallSlot(size_t slotIndex) {
+    if (slotIndex >= kNumCameraSlots) {
+        return false;
+    }
+    CameraSlot sl{};
+    {
+        std::lock_guard<std::mutex> lock(g_mailboxMutex);
+        sl = g_slots[slotIndex];
+    }
+    if (!sl.valid) {
+        return false;
+    }
+    Command cmd{};
+    cmd.type = CmdType::RecallSlot;
+    cmd.slot = sl;
+    PushCommand(std::move(cmd));
+    return true;
+}
+
+std::array<CameraSlot, kNumCameraSlots> GetSlots() {
+    std::lock_guard<std::mutex> lock(g_mailboxMutex);
+    return g_slots;
+}
+
+s6::paths::PathManager& Paths() { return g_paths; }
+
+void SetPathPlaying(bool playing, size_t pathIndex, bool loop) {
+    std::lock_guard<std::mutex> lock(g_mailboxMutex);
+    g_activePathIdx = pathIndex;
+    if (auto* p = g_paths.GetPathMutable(pathIndex)) {
+        p->loop = loop;
+    }
+    g_pathPlaying = playing;
+    if (playing) {
+        g_pathTimeSec = 0.0;
+    } else {
+        g_controls.pathPlaying = false;
+    }
+}
+
+void ScrubPath(size_t pathIndex, double timeSec) {
+    std::lock_guard<std::mutex> lock(g_mailboxMutex);
+    g_activePathIdx = pathIndex;
+    g_pathTimeSec = (std::max)(timeSec, 0.0);
+    if (const auto* p = g_paths.GetPath(pathIndex)) {
+        g_controls.pathSample = s6::paths::PathManager::Evaluate(
+            *p, g_pathTimeSec, true, g_snapshot.playerPos, g_snapshot.playerHeadingRad);
+        g_controls.pathPlaying = true;
+    }
+}
+
+bool IsPathPlaying() {
+    std::lock_guard<std::mutex> lock(g_mailboxMutex);
+    return g_pathPlaying;
+}
+
+s6::lights::LightRig& ActiveRig() { return g_activeRig; }
+
+void SetActiveRig(const s6::lights::LightRig& rig) {
+    std::lock_guard<std::mutex> lock(g_mailboxMutex);
+    g_activeRig = rig;
+    g_controls.activeRig = rig;
+}
+
+const std::vector<Waypoint>& Waypoints() { return g_waypoints; }
 
 bool SaveCurrentAsWaypoint(const std::string& name) {
     const SessionSnapshot snap = GetSnapshot();
@@ -412,29 +751,20 @@ void SetAutoCycle(bool enabled, float intervalSec) {
     }
 }
 
-bool IsAutoCycleEnabled() {
-    return g_autoCycle;
-}
-
-float AutoCycleInterval() {
-    return g_autoCycleIntervalSec;
-}
-
-int ActiveWaypointIndex() {
-    return g_activeWaypointIdx;
-}
-
-void SetHideMenuDuringTour(bool hide) {
-    g_hideMenuDuringTour = hide;
-}
-
-bool HideMenuDuringTour() {
-    return g_hideMenuDuringTour;
-}
+bool IsAutoCycleEnabled() { return g_autoCycle; }
+float AutoCycleInterval() { return g_autoCycleIntervalSec; }
+int ActiveWaypointIndex() { return g_activeWaypointIdx; }
+void SetHideMenuDuringTour(bool hide) { g_hideMenuDuringTour = hide; }
+bool HideMenuDuringTour() { return g_hideMenuDuringTour; }
 
 SessionSnapshot GetSnapshot() {
     std::lock_guard<std::mutex> lock(g_mailboxMutex);
     return g_snapshot;
+}
+
+SessionControls GetControls() {
+    std::lock_guard<std::mutex> lock(g_mailboxMutex);
+    return g_controls;
 }
 
 CamInput GetLastInput() {
@@ -456,6 +786,7 @@ bool IsActive() {
 }
 
 void RestoreForProcessExit() {
+    g_ipc.Close();
     if (g_backend) {
         g_backend->ShutdownForProcessExit();
     }

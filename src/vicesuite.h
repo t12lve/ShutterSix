@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Shared by every ViceSuite mod (identical copy in each repo): cross-DLL install locks,
-// the writable data directory, and an unfiltered key read.
+// Cross-DLL install locks, isolated writable data directory (%LOCALAPPDATA%\ShutterSix\),
+// and an unfiltered kernel key read.
 #pragma once
 
 #include <windows.h>
@@ -10,9 +10,9 @@
 
 namespace vicesuite {
 
-// Named mutexes that serialise installs across ViceSuite DLLs, each of which carries its own MinHook copy.
-inline constexpr wchar_t kD3D12HookLock[] = L"Local\\ViceSuite_D3D12HookInit";
-inline constexpr wchar_t kWndProcLock[] = L"Local\\ViceSuite_WndProcInit";
+// Named mutexes that serialise installs across ShutterSix DLLs, each of which may carry MinHook.
+inline constexpr wchar_t kD3D12HookLock[] = L"Local\\ShutterSix_D3D12HookInit";
+inline constexpr wchar_t kWndProcLock[] = L"Local\\ShutterSix_WndProcInit";
 
 class ScopedLock {
 public:
@@ -39,12 +39,15 @@ private:
     bool owned_ = false;
 };
 
-// %LOCALAPPDATA%\ViceSuite\<mod>\ (created). Falls back to %TEMP% when LOCALAPPDATA is unset; never the game folder.
+// %LOCALAPPDATA%\ShutterSix\ (created). Falls back to %TEMP% when LOCALAPPDATA is unset; never the game folder.
 inline std::filesystem::path DataDir(const wchar_t* mod) {
     wchar_t buf[MAX_PATH]{};
     const DWORD n = GetEnvironmentVariableW(L"LOCALAPPDATA", buf, MAX_PATH);
     std::filesystem::path root = (n > 0 && n < MAX_PATH) ? std::filesystem::path(buf) : std::filesystem::temp_directory_path();
-    std::filesystem::path dir = root / L"ViceSuite" / mod;
+    std::filesystem::path dir = root / L"ShutterSix";
+    if (mod && mod[0] != L'\0' && std::wstring_view(mod) != L"ShutterSix" && std::wstring_view(mod) != L"ViceCam") {
+        dir /= mod;
+    }
     std::error_code ec;
     std::filesystem::create_directories(dir, ec);
     return dir;

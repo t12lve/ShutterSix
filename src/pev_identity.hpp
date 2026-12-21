@@ -4,7 +4,7 @@
 // (.pevinfo) so any PE viewer can read it.
 #include "version.h"
 
-#define PEV_BANNER "ViceCam by PEVsufferer - https://github.com/PEVsufferer/ViceCam"
+#define PEV_BANNER "ShutterSix (fork of PEVsufferer/ViceCam)"
 
 namespace pev {
 
@@ -12,11 +12,10 @@ inline constexpr char kBanner[] = PEV_BANNER;
 
 #pragma section(".pevinfo", read)
 __declspec(allocate(".pevinfo")) inline const char kIdentity[] =
-    "Project: ViceCam\n"
+    "Project: ShutterSix\n"
     "Version: " VICECAM_VERSION_STRING "\n"
-    "Author: PEVsufferer\n"
-    "Repository: https://github.com/PEVsufferer/ViceCam\n"
-    "License: GPL-3.0\n";
+    "Upstream: https://github.com/PEVsufferer/ViceCam\n"
+    "License: GPL-3.0-or-later\n";
 
 // Called at startup: a volatile read the optimizer must keep, so /O2 and /OPT:REF keep kIdentity.
 inline char AnchorIdentity() noexcept {

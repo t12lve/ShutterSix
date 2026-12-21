@@ -1,61 +1,114 @@
-# ViceCam — Architecture
+# ShutterSix — Architecture
 
-A DX12 free-camera `.asi` plugin. User-facing controls and installation are in [`README.md`](../README.md).
+Technical architecture for the ShutterSix virtual photography suite (DirectX 12 / RAGE 9). User controls and installation are in [`README.md`](../README.md).
 
-## 1. Components
+## 1. Module Layout
 
-| File | Role |
-|---|---|
-| `dllmain.cpp` | `InitializeASI` export; pins the module and waits for Direct3D 12 and a window before hooking |
-| `backend.{h,cpp}` | `IGameBackend`: VISE and Standalone ASI runtimes, `DetectRuntime`, the `vise_plugin_init` / `vise_plugin_shutdown` exports |
-| `dxgi_hook.{h,cpp}` | DXGI/D3D12 hooks, ImGui render path, hotkeys, per-frame tick, device-lost recovery |
-| `input.{h,cpp}` | WndProc subclass, user32 + XInput hooks, input suppression, polling |
-| `camera.{h,cpp}` | 6-DoF flight integration (pure) |
-| `freecam.{h,cpp}` | Mailbox between the render thread and the script thread; waypoints and tours |
-| `rage_cam_session.{h,cpp}` | Scripted camera, player freeze, streaming focus and teleport, all through natives on a `vise_host_api_v1` |
-| `rage/` | Standalone runtime: image discovery, native table, chain-safe script-thread hook, fault guard |
-| `inspector.{h,cpp}`, `overlay.{h,cpp}` | Trainer menu and status pill |
-| `config.{h,cpp}`, `waypoints.{h,cpp}` | `ViceCam.ini` and `ViceCamWaypoints.ini` |
+| Area | Files | Responsibility |
+| --- | --- | --- |
+| Entry & runtime | `src/dllmain.cpp`, `src/backend.{h,cpp}`, `src/vicesuite.h` | `InitializeASI` export, VISE vs Standalone detection, `%LOCALAPPDATA%\ShutterSix\` storage isolation, cross-DLL mutexes |
+| Shared IPC | `src/ipc/shuttersix_ipc.h`, `src/ipc/ipc_channel.{h,cpp}` | 512-byte cache-line-aligned lock-free seqlock block (`Local\ShutterSix_IPC_v1`) |
+| Standalone DX12 | `src/dxgi_hook.{h,cpp}`, `src/vtable_indices.h`, `src/vtable_check.c` | MinHook vtable detours (used only when `ShutterSix_Pipe.addon64` is absent) |
+| Input & hotkeys | `src/input.{h,cpp}`, `src/config.{h,cpp}` | WndProc subclass, user32/XInput suppression, Alt-Tab Focus-Loss Guard, AZERTY/QWERTY auto-detect, `ShutterSix.ini` hot-reload |
+| Optics & camera | `src/optics/focal_math.h`, `src/camera.{h,cpp}`, `src/hotsample.{h,cpp}` | 35mm focal math (`1.0°–145.0°`), 9-stop rail, fisheye vFOV boost, 5 camera slots, borderless dynamic hotsampling |
+| Camera paths & lights | `src/paths/spline_path.{h,cpp}`, `src/lights/light_rig.{h,cpp}` | Centripetal Catmull-Rom Dolly Cam, player-relative coords, handheld shake, uncapped Kelvin/RGB Point & Spot cascade rigs |
+| Session & natives | `src/freecam.{h,cpp}`, `src/rage_cam_session.{h,cpp}`, `src/rage/*` | Render/script mailbox, RAGE 9 native calls on `vise_host_api_v1`, 2-frame mask entity toggle, PE/native scan |
+| Shared UI | `src/ui/rangefinder_style.{h,cpp}`, `src/ui/rangefinder_ui.{h,cpp}`, `src/overlay.{h,cpp}`, `src/inspector.{h,cpp}` | Precision Rangefinder Right Drawer (`Optics / Color / Capture / Rig`) and 28px Telemetry Strip, pure ImGui |
+| ReShade 6.8+ Pipe | `src/pipe/{pipe_state.h,pipe_dlss_nr.*,pipe_lut_upload.*,pipe_capture.*,pipe_main.cpp}` | Companion add-on (`ShutterSix_Pipe.addon64`, ABI 20), DLSS 5 NR bridge, LUT texture upload, HDR/depth capture, overlay handoff |
+| Shader & LUTs | `shaders/ShutterSix_Optics.fx`, `src/lut/{cube_lut.*,starter_luts.*}` | Optical fisheye, 6-blade hexagonal bokeh DoF, 2D-unwrapped 3D LUT sampling, grain/vignette, `.cube` parser & generator |
+| Capture I/O | `src/capture/{tiff_writer.*,exr_writer.*,png_writer.*,cutout_mask.*,capture_bundle.*}` | Uncompressed 16-bit TIFF, FP16 OpenEXR (ZIP), lossless PNG, 2-frame differential cutout mask, async writer & JSON sidecar |
+| Packaging & tests | `install_shuttersix.ps1`, `package_release.ps1`, `tests/*` | Offline PS 5.1 installer, Core + Full release archives, `shuttersix_tests.exe`, `ShutterSixTestHost.exe` |
 
-## 2. Startup and runtimes
+## 2. Storage Isolation
 
-`DllMain` only disables thread notifications and starts a thread that calls `InitializeASI`. ASI loaders call the same export; a `std::once_flag` makes the second call a no-op. It never blocks its caller: a separate thread waits until `d3d12.dll`, `dxgi.dll` and a visible window of at least 320×200 exist (both DLLs are delay-loaded), then installs the DXGI hooks. If `vise_core.dll` is loaded, that thread first waits up to 10 s for `vise_plugin_init`.
+All writable runtime data is isolated under `%LOCALAPPDATA%\ShutterSix\` (no files written into the game directory by the ASI):
+- `ShutterSix.ini` — bindings, layout, camera defaults, capture directory
+- `ShutterSixPaths.json` — saved Catmull-Rom camera paths
+- `ShutterSixRigs.json` — saved studio light rigs
+- `luts\starter\` — 5 built-in `33³` `.cube` starter LUTs
+- `luts\ShutterSixPLUS\` — 40 curated `33³` `.cube` LUTs + `manifest.json` (Free Forever, optional, default ON)
+- `luts\custom\` — user-supplied `.cube` files
 
-On the first frame `DetectRuntime` picks the backend:
+Captured multi-pass bundles write to `%USERPROFILE%\Pictures\ShutterSix\YYYY-MM-DD_HHMMSS\` (configurable).
 
-- **VISE:** `vise_plugin_init` registered a tick with a host that has `invoke_native`. The camera session runs on VISE's ticks and calls through VISE's host table. ViceCam installs no script hook.
-- **Standalone ASI:** `rage_runtime` finds the supported image by PE fingerprint, scans its natives and installs the script-thread hook, chaining any hook already there.
+Cross-DLL synchronization mutexes are namespaced to `Local\ShutterSix_D3D12HookInit` and `Local\ShutterSix_WndProcInit`.
 
-## 3. Hooks
+## 3. Lock-Free Shared Memory IPC (`Local\ShutterSix_IPC_v1`)
 
-| Purpose | Hook |
-|---|---|
-| Frame tick, overlay | `IDXGISwapChain::Present` / `Present1` |
-| Resize | `ResizeBuffers` / `ResizeBuffers1` |
-| Queue capture | `ID3D12CommandQueue::ExecuteCommandLists` (first DIRECT queue) |
-| Script thread (standalone) | Inline hook on `scrThread_interp` |
-| Input blocking | `GetAsyncKeyState`, `GetKeyState`, `GetKeyboardState`, raw input, `SetCursorPos`, `ClipCursor`, `XInputGetState*`, and a WndProc subclass |
+`s6::ipc::ShutterSixIpcBlock` (`src/ipc/shuttersix_ipc.h`) is `alignas(64)`, standard-layout, trivially copyable, and static-asserted to exactly **`512` bytes** (`magic = 0x50493653u`, `version = 1u`). Synchronization uses a seqlock sequence counter (`std::atomic_ref<uint32_t>`): writers increment to odd before writing and even after; readers retry if odd or changed across the copy.
 
-`vtable_check.c` statically asserts each vtable slot against the SDK headers.
+| Offset | Field Group | Contents |
+| --- | --- | --- |
+| `0x000` | Header & flags | `magic`, `version`, `seq`, `pipeFlags`, `uiFlags`, `captureFlags` |
+| `0x018` | Heartbeats | `asiHeartbeat`, `pipeHeartbeat` |
+| `0x028` | Telemetry | `pos[3]`, `rot[3]`, `vFovDeg`, `focalMm`, `nearClip`, `timeScale`, `timeOfDayHours`, `hotsampleW/H`, `nativeW/H` |
+| `0x064` | Optics & shader | `fisheyeMode/Strength/Circular/Chromatic`, `opticalDofEnabled`, `dofFocusDist`, `dofApertureFStop`, `dofFocusUv[2]`, `lutIndex`, `lutIntensity`, `grainIntensity`, `vignetteIntensity` |
+| `0x098` | DLSS 5 NR | `nrMode` (`0=OFF`, `1=LIVE`, `2=CAPTURE ONLY`), `nrWarmupFrames`, `nrIntensity`, `nrDetected` |
+| `0x0A8` | Capture & mask | `captureReqSeq`, `captureAckSeq`, `maskTarget`, `maskPhase`, `captureErrorCode`, `lutReloadSeq` |
+| `0x0C0` | Active LUT | `activeLutName[64]` (UTF-8, null-terminated) |
+| `0x100` | Capture path | `captureDir[128]` (UTF-8, null-terminated) |
+| `0x180` | Reserved | `reserved[128]` (zero-padded for future minor fields) |
 
-## 4. Threads and lifetime
+## 4. Smart Rendering Handoff
 
-- **Render thread (`Present`):** INI hot reload, hotkeys, input polling, then the pill and menu. Input and menu actions go into the `FreeCam` mailbox.
-- **Script thread:** each tick drains the mailbox, runs `RageCamSession::Tick` and publishes a snapshot.
-- **Device lost:** `ResetForDeviceLost` releases every D3D12/DXGI object and lets the next swap chain re-initialize.
-- **Exit:** the module is pinned, so `DLL_PROCESS_DETACH` happens only at process exit, under the loader lock. It disables the hooks and restores the script hook bytes. It never waits on threads or fences and never releases D3D12 objects.
+To prevent double DX12 `Present` hooks from conflicting with DLSS/FSR Frame Generation:
 
-## 5. Build and tests
+```text
+Game Process (DX12 / RAGE 9)
+  |
+  +-- ShutterSix.asi (mods/ or plugins/)
+  |     |-- Input, hotkeys, Focus-Loss Guard, hotsampling
+  |     |-- Script-thread camera, paths, lights, atmosphere, mask toggle
+  |     |-- Writes telemetry & requests -> Local\ShutterSix_IPC_v1
+  |     '-- Checks for ShutterSix_Pipe.addon64:
+  |           |-- PRESENT  -> Skip DX12 Present UI hook (pipe renders UI)
+  |           '-- ABSENT   -> Install DX12 Present hook (PIPE: STANDALONE)
+  |
+  '-- ShutterSix_Pipe.addon64 (optional, ReShade 6.8+ ABI 20)
+        |-- Reads Local\ShutterSix_IPC_v1, bumps pipeHeartbeat
+        |-- Pushes S6_* uniforms & uploads 3D LUT strip to ShutterSix_Optics.fx
+        |-- Bridges DLSS 5 NR (OFF / LIVE / CAPTURE ONLY / Dual NR)
+        |-- Renders shared s6::ui Rangefinder UI inside reshade_overlay
+        '-- Captures HDR backbuffer + generic depth -> AsyncCaptureWriter
+```
 
-C++20, static CRT, `/W4 /permissive- /utf-8`, warnings as errors. Dependencies: MinHook 1.3.4 and Dear ImGui 1.93.1 via `FetchContent`.
+## 5. `ShutterSix_Optics.fx` Shader & 2D LUT Strip Layout
 
-`vicecam_tests` (ctest) covers input curves and menu navigation, camera math, the PE and pdata parsers, the scheduler, fault guard and inline-hook chaining, the camera session against a mock native host, config and waypoint persistence, and runtime detection against a mock VISE host. `ViceCamTestHost.exe --load-asi` is a local DX12 window for live checks.
+`shaders/ShutterSix_Optics.fx` is a single ReShade 6.8+ FX shader (`technique ShutterSix_Optics`) with `S6_BypassAll` master bypass:
+- **Fisheye:** Stereographic (`1`), Equidistant (`2`), Equisolid (`3`), strength `0..1.5`, auto-crop vs circular, lateral chromatic dispersion.
+- **Optical DoF:** Uses `ReShade::GetLinearizedDepth` with a 6-blade hexagonal bokeh iris, f-stop aperture (`1.2..22.0`), focus distance (`0.001..1.0`), and click-to-focus UV picking.
+- **3D LUT Strip:** Fixed `texture S6_LutTex` of `4225 x 65` (`65*65 x 65`, `RGBA16F`). Any active `N³` LUT (`2 <= N <= 65`, standard `17³` / `33³` / `65³`) is packed into the top-left `(N*N) x N` region as `texel_x = b * N + r`, `texel_y = g`, matching `s6::lut::PackTo2DStripRGBA8` / `PackTo2DStripRGBA16F` with half-texel inset UV and manual `b0`/`b1` slice blending.
+- **Finish:** Shadow/midtone-weighted fine film grain and `cos^4` optical vignette.
 
-CI builds and tests every push, and publishes `ViceCam-v<version>-win64.zip` on `v*` tags.
+## 6. Capture Pipeline & 2-Frame Differential Cutout Mask
 
-## 6. Known limits
+`AsyncCaptureWriter` runs a bounded queue on a dedicated worker thread so disk encoding never stalls gameplay or presentation.
 
-- Standalone mode supports one game build.
-- Input routed through DirectInput, Windows.Gaming.Input, GameInput or Steam Input isn't blocked.
-- The queue capture assumes the first DIRECT queue on the device is the presenting queue.
-- Single-player only: the input hooks and engine calls would trip anti-cheat systems.
+- **HDR Beauty (`exr_writer`):** Captures backbuffer via staging copy (`gpu_to_cpu`), converting `R16G16B16A16_FLOAT` (scRGB) or `R10G10B10A2_UNORM` (ST.2084 PQ EOTF normalized to 203-nit diffuse white) directly to 16-bit half-float (`FP16`) OpenEXR (ZIP compression, optional FP32 `Z` and `A` channels) without 8-bit SDR clipping.
+- **Depth (`tiff_writer`):** Self-contained little-endian uncompressed TIFF 6.0 writer (16-bit BlackIsZero grayscale depth and optional 16-bit RGB beauty).
+- **Mask & SDR (`png_writer`):** Lossless 8-bit PNG via `stb_image_write` (Unicode path safe via callback writer), supporting `ClampSrgb`, `Reinhard`, and `AcesFilmic`.
+- **Sidecar (`capture_bundle`):** `shot_XXXX.json` via `nlohmann/json`.
+
+**2-Frame Cutout Mask State Machine:**
+1. `Pipe` receives `captureReqSeq` and hides the UI overlay for capture frames.
+2. `Pipe` captures Frame A (beauty + `depthA`). If `maskTarget == 0`, jumps straight to async submit.
+3. `Pipe` sets `maskPhase = HideEntity` and waits up to 5 frames.
+4. `ASI` script tick hides the target entity (`Player` / `Vehicle` / nearby `NPCs`) via `SET_ENTITY_VISIBLE(..., false)` and acknowledges `FrameB_Ready` trigger.
+5. `Pipe` captures Frame B (`depthB`), sets `maskPhase = RestoreEntity`, and runs `ComputeDifferentialMask` (`abs(depthA - depthB) > eps`, 3x3 majority speckle filter, optional separable box feather).
+6. `ASI` immediately restores `SET_ENTITY_VISIBLE(..., true)`. A 10-frame safety timeout guarantees entities never remain hidden if IPC stalls.
+
+## 7. Verified RAGE 9 Native Boundaries
+
+Camera, world, actor, and lighting paths strictly target natives verified in `third_party/vise/vise_natives.hpp` / `vise_game.hpp`:
+- **Timestop trap:** Passing `0.0f` to `World::set_time_scale` trips `g_TimeScaleLocked`. ShutterSix uses `MISC::SET_GAME_PAUSED` for hard pause and `0.0001f` (with `_UNLOCK_TIME_SCALE`) as the slow-mo fallback.
+- **Wetness vs rain:** `MISC::SET_RAIN` is orphaned; surface wetness uses `MISC::SET_WIND_DIRECTION` (cleared with `_CLEAR_WIND_DIRECTION`). Puddles use `_SET_PUDDLE_LEVEL_OVERRIDE`.
+- **Spot lights:** `DRAW_SPOT_LIGHT*` is absent in the native table. `s6::lights::ComputeSpotCascade` decomposes spot cones into stepped point-light nodes rendered with `GRAPHICS::DRAW_LIGHT_WITH_RANGE`, `_SET_LIGHT_SHADOWS_ENABLED`, and `PLAYER::_SET_SPOT_LIGHT_*`.
+- **Known gaps:** No legacy `FIND_FIRST_PED` / `GET_ALL_PEDS` enumerators, no native stencil cutout mask, no `DISPLAY_HUD` / `HIDE_HUD_AND_RADAR_THIS_FRAME` (uses `MAP::_SET_SHOW_MINIMAP_OVERRIDE`), no dedicated fog density or foliage density native, and no single-frame-advance native.
+
+## 8. Build, Dependencies & Verification
+
+- C++20, static CRT (`/MT`), `/W4 /permissive- /EHsc /utf-8 /WX`.
+- Dependencies: MinHook `1.3.4`, Dear ImGui `1.93.1` (FetchContent); vendored `crosire/reshade` `v6.8.0` (ABI 20), `syoyo/tinyexr` `v1.0.13` + `miniz`, `nothings/stb` (`stb_image_write.h`), `nlohmann/json` `v3.12.0`.
+- `shuttersix_tests.exe` (`ctest`) validates legacy ViceCam modules plus ShutterSix optics math, Catmull-Rom paths, studio light rigs, 512B IPC seqlock framing, `.cube` parsing & starter/ShutterSixPLUS LUTs, and multi-pass capture writers.
+- `ShutterSixTestHost.exe` provides a local DX12 window for live swapchain and overlay verification.
+- Single-player only: input/DX12 hooks and engine calls will trip anti-cheat systems.

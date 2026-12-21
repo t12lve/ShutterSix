@@ -295,9 +295,9 @@ struct Renderer {
 int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR cmdLine, int) {
     ResetCamera();
     if (cmdLine && std::wcsstr(cmdLine, L"--load-asi")) {
-        const std::wstring asi = (ExeDir() / L"ViceCam.asi").wstring();
+        const std::wstring asi = (ExeDir() / L"ShutterSix.asi").wstring();
         if (!LoadLibraryW(asi.c_str())) {
-            MessageBoxW(nullptr, (L"Could not load " + asi).c_str(), L"ViceCam Test Host", MB_ICONERROR);
+            MessageBoxW(nullptr, (L"Could not load " + asi).c_str(), L"ShutterSix Test Host", MB_ICONERROR);
         }
     }
 
@@ -306,12 +306,12 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR cmdLine, int) {
     wc.lpfnWndProc = WndProc;
     wc.hInstance = inst;
     wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
-    wc.lpszClassName = L"ViceCamTestHost";
+    wc.lpszClassName = L"ShutterSixTestHost";
     RegisterClassExW(&wc);
     const DWORD style = WS_OVERLAPPEDWINDOW & ~(WS_THICKFRAME | WS_MAXIMIZEBOX);
     RECT rc{ 0, 0, static_cast<LONG>(kWidth), static_cast<LONG>(kHeight) };
     AdjustWindowRect(&rc, style, FALSE);
-    g_hwnd = CreateWindowExW(0, wc.lpszClassName, L"ViceCam Test Host", style, CW_USEDEFAULT, CW_USEDEFAULT,
+    g_hwnd = CreateWindowExW(0, wc.lpszClassName, L"ShutterSix Test Host", style, CW_USEDEFAULT, CW_USEDEFAULT,
         rc.right - rc.left, rc.bottom - rc.top, nullptr, nullptr, inst, nullptr);
     if (!g_hwnd) {
         return 1;
@@ -351,11 +351,11 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR cmdLine, int) {
             nextTitle = GetTickCount64() + 100;
             wchar_t title[256]{};
             swprintf_s(title,
-                L"ViceCam Test Host [%s] | pos %.2f %.2f %.2f | yaw %.1f pitch %.1f roll %.1f | FOV %.1f | host input: %s | ViceCam: %s",
+                L"ShutterSix Test Host [%s] | pos %.2f %.2f %.2f | yaw %.1f pitch %.1f roll %.1f | FOV %.1f | host input: %s | ShutterSix: %s",
                 r.adapter.c_str(), static_cast<double>(cam.pos[0]), static_cast<double>(cam.pos[1]),
                 static_cast<double>(cam.pos[2]), static_cast<double>(cam.yaw), static_cast<double>(cam.pitch),
                 static_cast<double>(cam.roll), static_cast<double>(cam.fov), input.c_str(),
-                GetModuleHandleW(L"ViceCam.asi") ? L"loaded" : L"not loaded");
+                GetModuleHandleW(L"ShutterSix.asi") ? L"loaded" : L"not loaded");
             SetWindowTextW(g_hwnd, title);
         }
         r.Frame(cam, static_cast<float>(now.QuadPart - start.QuadPart) / static_cast<float>(freq.QuadPart));

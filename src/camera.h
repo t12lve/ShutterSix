@@ -6,20 +6,22 @@
 // (Copyright (c) 2026 CaullenOmdahl - MIT License).
 
 #include "config.h"
+#include "optics/focal_math.h"
 
 namespace vc {
 
-inline constexpr float kPi = 3.14159265358979323846f;
+inline constexpr float kPi = s6::optics::kPi;
 inline constexpr float kMaxPitchDeg = 89.0f;
 
 // One frame of combined KBM + gamepad input, already scaled by sensitivity.
 struct CamInput {
-    float move[3]{};       // x = strafe right, y = world up, z = forward; each axis in [-1, 1]
-    float lookDeg[3]{};    // yaw (+ = turn right), pitch (+ = look down), roll deltas in degrees
+    float move[3]{};          // x = strafe right, y = world up, z = forward; each axis in [-1, 1]
+    float lookDeg[3]{};       // yaw (+ = turn right), pitch (+ = look down), roll deltas in degrees
     float fovDeltaDeg = 0.0f;
-    int speedSteps = 0;    // speed *= speed_step ^ speedSteps
-    float speedMul = 1.0f; // boost / slow (held)
-    bool reset = false;    // roll -> 0, FOV -> baseline
+    float wheelNotches = 0.0f; // smooth logarithmic focal-length wheel notches (+ = zoom in / longer mm)
+    int speedSteps = 0;       // speed *= speed_step ^ speedSteps
+    float speedMul = 1.0f;    // boost / slow (held)
+    bool reset = false;       // roll -> 0, FOV -> baseline
     bool toggleCam = false;
     bool teleportHere = false;
     bool padConnected = false;
@@ -32,12 +34,14 @@ struct CamInput {
 struct CamState {
     float pos[3]{};
     float vel[3]{};
-    float yaw = 0.0f;      // wrapped (-180, 180]
-    float pitch = 0.0f;    // clamped [-89, 89]
-    float roll = 0.0f;     // wrapped (-180, 180]
-    float fov = 60.0f;     // degrees [fovMin..fovMax]
-    float baseFov = 60.0f; // reset target: gameplay FOV at activation
-    float speed = 1.0f;    // multiplier [kSpeedMin..kSpeedMax]
+    float yaw = 0.0f;             // wrapped (-180, 180]
+    float pitch = 0.0f;           // clamped [-89, 89]
+    float roll = 0.0f;            // wrapped (-180, 180]
+    float fov = 50.0f;            // vertical FOV degrees [s6::optics::kMinVFovDeg..kMaxVFovDeg]
+    float baseFov = 50.0f;        // reset target: gameplay FOV at activation
+    float nearClip = 0.05f;       // [0.01..5.0] meters
+    bool foliageLodPersist = true;
+    float speed = 1.0f;           // multiplier [kSpeedMin..kSpeedMax]
 };
 
 constexpr float DegToRad(float deg) noexcept {

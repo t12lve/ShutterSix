@@ -1,0 +1,381 @@
+{
+  "pack": "ShutterSixPLUS",
+  "tier": "Free Forever",
+  "default_install": true,
+  "optional_on_first_install": true,
+  "total_count": 40,
+  "total_bytes": 52728338,
+  "total_mb": 50.29,
+  "categories": {
+    "Tropical / Miami / Vice": 5,
+    "Neon Night": 5,
+    "Art / Editorial": 5,
+    "Instagram Clean / Warm": 5,
+    "Glitch / Experimental": 5,
+    "Gritty / Trash / Film Burn": 5,
+    "Classy / Luxury": 5,
+    "Monochrome / Noir": 5
+  },
+  "luts": [
+    {
+      "id": "vice_antigua",
+      "filename": "Vice_Antigua.cube",
+      "category": "Tropical / Miami / Vice",
+      "grid_size": 33,
+      "bytes": 754875,
+      "sha256": "dcb3082a729ca1e77e7aba86fbcd1859789f162cfdebb31c11fa5c5d161bc244",
+      "vibe_note": "Sunlit coastal teal-and-sand warmth inspired by tropical island daylight."
+    },
+    {
+      "id": "vice_humid",
+      "filename": "Vice_Humid.cube",
+      "category": "Tropical / Miami / Vice",
+      "grid_size": 33,
+      "bytes": 811552,
+      "sha256": "af3f7c29d181c1f479cb46c889ef11c3a90801e16c9a22d375fb84c11236304a",
+      "vibe_note": "Dense humid subtropical vibrancy tuned for golden afternoon Leonida air."
+    },
+    {
+      "id": "vice_sunkissed",
+      "filename": "Vice_Sunkissed.cube",
+      "category": "Tropical / Miami / Vice",
+      "grid_size": 33,
+      "bytes": 754875,
+      "sha256": "a254862380d5d4159a31d32feab593061e72d6304356ef34b48170401360a273",
+      "vibe_note": "Breezy sun-washed cyan highlights and warm peachy skin tones for beach frames."
+    },
+    {
+      "id": "vice_sunset_hues",
+      "filename": "Vice_Sunset_Hues.cube",
+      "category": "Tropical / Miami / Vice",
+      "grid_size": 33,
+      "bytes": 968196,
+      "sha256": "0c18f07238af039263792d145db895b061d73d5519cd89beb5060325e1867c51",
+      "vibe_note": "Rich high-chroma sunset sweep tailored for Vice Beach dusk reflections."
+    },
+    {
+      "id": "vice_caribbean_nights",
+      "filename": "Vice_Caribbean_Nights.cube",
+      "category": "Tropical / Miami / Vice",
+      "grid_size": 33,
+      "bytes": 1130470,
+      "sha256": "6cfa7c2b0c99c658a1333e93439cfa58cee97995dca0cbcf0635b066db82e741",
+      "vibe_note": "Deep tropical twilight blues with lush shadow separation for oceanfront nights."
+    },
+    {
+      "id": "neon_warm_vs_cold",
+      "filename": "Neon_Warm_Vs_Cold.cube",
+      "category": "Neon Night",
+      "grid_size": 33,
+      "bytes": 1665353,
+      "sha256": "6264fe5d6d5c7b0d94e7137540b44a62e115c3f9f683e4574aace36879d325fb",
+      "vibe_note": "High-chroma warm-amber vs cool-cyan opposition built for wet neon streets."
+    },
+    {
+      "id": "neon_teal_orange",
+      "filename": "Neon_Teal_And_Orange.cube",
+      "category": "Neon Night",
+      "grid_size": 33,
+      "bytes": 1130433,
+      "sha256": "3abed873af197f3e6b3e101323fc66e2bbafc573cc9d47dea047e26770416c33",
+      "vibe_note": "Punchy complementary cyan shadows and glowing orange neon highlights."
+    },
+    {
+      "id": "neon_green_moody",
+      "filename": "Neon_Green_Moody.cube",
+      "category": "Neon Night",
+      "grid_size": 33,
+      "bytes": 1162605,
+      "sha256": "47fb2116cdcfc73a1f93c1bb17edc2bdfd94f78a3aca814f3628603405954208",
+      "vibe_note": "Moody fluorescent-green night cinema with controlled shadow rolloff."
+    },
+    {
+      "id": "neon_acid_night",
+      "filename": "Neon_Acid_Night.cube",
+      "category": "Neon Night",
+      "grid_size": 33,
+      "bytes": 1126357,
+      "sha256": "f861dd67381de425b016c77de302e7d238c69902c46054693d3fd03b986e1752",
+      "vibe_note": "Warm-amber and toxic-emerald nocturnal tint for rain-slick alleys."
+    },
+    {
+      "id": "neon_vibrant_pop",
+      "filename": "Neon_Vibrant_Pop.cube",
+      "category": "Neon Night",
+      "grid_size": 33,
+      "bytes": 926120,
+      "sha256": "d1499e16577ded024d7b8578ad41b5853258526620cc79619dbbdd947f9783f6",
+      "vibe_note": "Electric saturated nightlife pop that makes signage and tail lights sing."
+    },
+    {
+      "id": "editorial_pastel_05",
+      "filename": "Editorial_Pastel_05.cube",
+      "category": "Art / Editorial",
+      "grid_size": 33,
+      "bytes": 1108071,
+      "sha256": "9924ade0417d8dd28324665aa06748408f4392bc7fec9539692be2a223241db1",
+      "vibe_note": "Soft art-book pastel lift with warm cream highlights and muted shadows."
+    },
+    {
+      "id": "editorial_pinky_pastel",
+      "filename": "Editorial_Pinky_Pastel.cube",
+      "category": "Art / Editorial",
+      "grid_size": 33,
+      "bytes": 1665277,
+      "sha256": "7af475ea75433d86a859afea3ac6ce0371ee54407e2ed68158c7ba2fcead9603",
+      "vibe_note": "Signature blush-pink Deco pastel cast ideal for Ocean Drive architecture."
+    },
+    {
+      "id": "editorial_blue_pastel",
+      "filename": "Editorial_Blue_Pastel.cube",
+      "category": "Art / Editorial",
+      "grid_size": 33,
+      "bytes": 1665293,
+      "sha256": "61710cb0c81e467b7cb5894f9883559a5d7f1b01a94942456c0b4693c1a41ca6",
+      "vibe_note": "Cool powder-blue editorial palette with clean sky gradients."
+    },
+    {
+      "id": "editorial_vanilla_pastel",
+      "filename": "Editorial_Vanilla_Pastel.cube",
+      "category": "Art / Editorial",
+      "grid_size": 33,
+      "bytes": 1665361,
+      "sha256": "ce986466445377d54f697fdc0175bba13b5a174c9459555676912a5fd61358bb",
+      "vibe_note": "Warm vanilla-cream magazine grade with velvety low-contrast midtones."
+    },
+    {
+      "id": "editorial_once_upon",
+      "filename": "Editorial_Once_Upon.cube",
+      "category": "Art / Editorial",
+      "grid_size": 33,
+      "bytes": 1665605,
+      "sha256": "22ed14aecc11545c7898e3b1c955f9fbe988744767ca144e87790865e1de5d34",
+      "vibe_note": "Storybook amber-gold theatrical grade with delicate filmic rolloff."
+    },
+    {
+      "id": "warm_airy_bright",
+      "filename": "Warm_Airy_Bright.cube",
+      "category": "Instagram Clean / Warm",
+      "grid_size": 33,
+      "bytes": 1724159,
+      "sha256": "058a60a4e8c199e61cceca4c805dacaf1be50e5f900392342e122757bfe871fd",
+      "vibe_note": "Luminous clean lifestyle exposure with open shadows and crisp whites."
+    },
+    {
+      "id": "warm_airy_soft",
+      "filename": "Warm_Airy_Soft.cube",
+      "category": "Instagram Clean / Warm",
+      "grid_size": 33,
+      "bytes": 1701903,
+      "sha256": "a6c4b29c9ad0d326aaa30154d5d00feecdaf08f4c92072ee090d0e7e4f40c308",
+      "vibe_note": "Gentle lifted exposure with soft airy warmth for sunlit portraits."
+    },
+    {
+      "id": "warm_clean_neutral",
+      "filename": "Warm_Clean_Neutral.cube",
+      "category": "Instagram Clean / Warm",
+      "grid_size": 33,
+      "bytes": 1665353,
+      "sha256": "91c5f7f8f9eb8581ff5aee74ad4a1a50b141d977f231c84237364c8c3a548060",
+      "vibe_note": "Polished minimal feed look with balanced cool-neutral micro-contrast."
+    },
+    {
+      "id": "warm_golden_hour_1",
+      "filename": "Warm_Golden_Hour_1.cube",
+      "category": "Instagram Clean / Warm",
+      "grid_size": 33,
+      "bytes": 965235,
+      "sha256": "e5c9a02f6d6d412c768fccb2c51e195d97d1d905d5a663b4ee80b545140ed0d3",
+      "vibe_note": "Natural honey-gold late-afternoon warmth without clipping highlights."
+    },
+    {
+      "id": "warm_clean_white",
+      "filename": "Warm_Clean_White.cube",
+      "category": "Instagram Clean / Warm",
+      "grid_size": 33,
+      "bytes": 1083318,
+      "sha256": "c00834d12f4ccc2a055a946320569201de0af3ef3b43563b223da59ce32c232f",
+      "vibe_note": "Crisp sunlit whites and clean coastal contrast for minimalist street shots."
+    },
+    {
+      "id": "exp_transcend",
+      "filename": "Exp_Transcend.cube",
+      "category": "Glitch / Experimental",
+      "grid_size": 33,
+      "bytes": 950181,
+      "sha256": "62d80cd8cf07afe3ccc67dc12849834421e9f93e40ace73957d3a60299532366",
+      "vibe_note": "Hyper-stylized chromatic push with dreamy cyan-magenta edge tension."
+    },
+    {
+      "id": "exp_orange_gamma",
+      "filename": "Exp_Orange_Gamma.cube",
+      "category": "Glitch / Experimental",
+      "grid_size": 33,
+      "bytes": 1665353,
+      "sha256": "d99e52d0a856392a31f5eac010c293f852e885b255d1d3b30f0aa90cf608a878",
+      "vibe_note": "Aggressive orange gamma skew for surreal posterized daylight moods."
+    },
+    {
+      "id": "exp_exodus",
+      "filename": "Exp_Exodus.cube",
+      "category": "Glitch / Experimental",
+      "grid_size": 33,
+      "bytes": 754875,
+      "sha256": "38817998e12c33fad3d150ff881c27f38f233be04f8f2c2d2c7e09d5c105e754",
+      "vibe_note": "High-chroma copper-and-slate shift suited for apocalyptic storm edits."
+    },
+    {
+      "id": "exp_raya",
+      "filename": "Exp_Raya.cube",
+      "category": "Glitch / Experimental",
+      "grid_size": 33,
+      "bytes": 754875,
+      "sha256": "071672102e051111e53e9643360c43fd346b194768d9e3b7a973faa68d6c3e06",
+      "vibe_note": "Bold warm-crimson stylized cast for experimental music-video stills."
+    },
+    {
+      "id": "exp_sunrise_hues",
+      "filename": "Exp_Sunrise_Hues.cube",
+      "category": "Glitch / Experimental",
+      "grid_size": 33,
+      "bytes": 982971,
+      "sha256": "256433e727a338dc9ac06b225a8298bbe9ab57f35a22190f246b4375f709658b",
+      "vibe_note": "Radiant prismatic dawn split that exaggerates atmospheric haze."
+    },
+    {
+      "id": "gritty_bleach_bypass",
+      "filename": "Gritty_Bleach_Bypass.cube",
+      "category": "Gritty / Trash / Film Burn",
+      "grid_size": 33,
+      "bytes": 1665345,
+      "sha256": "07eb818366439ebe3a60c3f8d6e1762e99ac8339f789d765c627fe672f28806e",
+      "vibe_note": "Classic silver-retention bleach bypass with harsh desaturated grit."
+    },
+    {
+      "id": "gritty_city_streets",
+      "filename": "Gritty_City_Streets.cube",
+      "category": "Gritty / Trash / Film Burn",
+      "grid_size": 33,
+      "bytes": 1732303,
+      "sha256": "462765d1c5b68571dbfadd63e25f8268f4c7b4b728596a385e432b1c1b66404c",
+      "vibe_note": "Raw muted concrete street grade with punchy urban texture."
+    },
+    {
+      "id": "gritty_asphalt_raw",
+      "filename": "Gritty_Asphalt_Raw.cube",
+      "category": "Gritty / Trash / Film Burn",
+      "grid_size": 33,
+      "bytes": 1083487,
+      "sha256": "66dbc06e4cedf722eb6e392daef02abbece69d367ec060898256a11195d99f91",
+      "vibe_note": "Low-saturation documentary grit built for gritty downtown scenes."
+    },
+    {
+      "id": "gritty_ashy_film",
+      "filename": "Gritty_Ashy_Film.cube",
+      "category": "Gritty / Trash / Film Burn",
+      "grid_size": 33,
+      "bytes": 1665331,
+      "sha256": "6c9df15971f259101402c899a9bee5f1a02499f9c00b562b95528b7a04d89458",
+      "vibe_note": "Faded ashy film stock look with dusty lifted shadows."
+    },
+    {
+      "id": "gritty_brownie_retro",
+      "filename": "Gritty_Brownie_Retro.cube",
+      "category": "Gritty / Trash / Film Burn",
+      "grid_size": 33,
+      "bytes": 1665341,
+      "sha256": "a2e787c66ea934a85f2fb7aa8ee88ae6a1609aef744901229fa1ca4cab636927",
+      "vibe_note": "Worn retro tobacco-brown print aesthetic with vintage warmth."
+    },
+    {
+      "id": "luxury_chocolate",
+      "filename": "Luxury_Chocolate.cube",
+      "category": "Classy / Luxury",
+      "grid_size": 33,
+      "bytes": 970479,
+      "sha256": "1aa95986f1284d4c682f713c9c4f3bde153c9d89da479ae0cc50f1abd033dc13",
+      "vibe_note": "Rich velvety espresso midtones tailored for dark luxury interiors."
+    },
+    {
+      "id": "luxury_coffee",
+      "filename": "Luxury_Coffee.cube",
+      "category": "Classy / Luxury",
+      "grid_size": 33,
+      "bytes": 1665337,
+      "sha256": "6278df34832604e9a6d9fffa22ee34c0a290bb316ffa1f0a3312ce230c03e482",
+      "vibe_note": "Subtle roasted-coffee shadow depth for refined automotive portraits."
+    },
+    {
+      "id": "luxury_californian_gold",
+      "filename": "Luxury_Californian_Gold.cube",
+      "category": "Classy / Luxury",
+      "grid_size": 33,
+      "bytes": 1732666,
+      "sha256": "d04c077ef2ce56bf919af63c859fdb836ce429f07da359017c32c5b00b2f971d",
+      "vibe_note": "Golden coastal luxury glow with smooth specular highlight retention."
+    },
+    {
+      "id": "luxury_warm_smooth",
+      "filename": "Luxury_Warm_Smooth.cube",
+      "category": "Classy / Luxury",
+      "grid_size": 33,
+      "bytes": 1132356,
+      "sha256": "0c0764912b8371eccd8400b2c9c056426b539aaec02cfacddbe64e9e243646bc",
+      "vibe_note": "Silky champagne-warm high-end editorial polish for supercars and yachts."
+    },
+    {
+      "id": "luxury_warm_pass",
+      "filename": "Luxury_Warm_Pass.cube",
+      "category": "Classy / Luxury",
+      "grid_size": 33,
+      "bytes": 1665361,
+      "sha256": "d34bc1b9fe9002f4ce013421c6d3d9b24440e69f897edbce32cca6097562a008",
+      "vibe_note": "Deep amber-bronze elegance with refined shadow warmth."
+    },
+    {
+      "id": "noir_red_and_grey",
+      "filename": "Noir_Red_And_Grey.cube",
+      "category": "Monochrome / Noir",
+      "grid_size": 33,
+      "bytes": 1665293,
+      "sha256": "00aed4e5bc2b661ae5f0f1d80cf5c440a605727d7b2f0f338cc6a3183ad249f6",
+      "vibe_note": "Ultra-muted near-monochrome noir with dramatic crimson-accented retention."
+    },
+    {
+      "id": "noir_muted_silver",
+      "filename": "Noir_Muted_Silver.cube",
+      "category": "Monochrome / Noir",
+      "grid_size": 33,
+      "bytes": 1612973,
+      "sha256": "42e240c37a354c8218b5e80e829791edb65e4f3b170dc9c7721f8608f855b9a3",
+      "vibe_note": "Low-chroma silver-slate editorial noir for overcast moody architecture."
+    },
+    {
+      "id": "noir_silver_highkey",
+      "filename": "Noir_Silver_HighKey.cube",
+      "category": "Monochrome / Noir",
+      "grid_size": 33,
+      "bytes": 1107937,
+      "sha256": "8ce9da7c404cc67c20c60de33e49790df4d0048700d5f050fa39af7bc3768770",
+      "vibe_note": "Bright desaturated silver-print tone with airy high-key highlights."
+    },
+    {
+      "id": "noir_smart_contrast",
+      "filename": "Noir_Smart_Contrast.cube",
+      "category": "Monochrome / Noir",
+      "grid_size": 33,
+      "bytes": 1952843,
+      "sha256": "90750aad18e4390d65663fc99c569b6f79c7d128c40d8f5ed8a45fad7385f5e9",
+      "vibe_note": "Sculpted deep-contrast cinema tone for stark shadow play and silhouettes."
+    },
+    {
+      "id": "noir_studio_set",
+      "filename": "Noir_Studio_Set.cube",
+      "category": "Monochrome / Noir",
+      "grid_size": 33,
+      "bytes": 962620,
+      "sha256": "bf8c7c4db9f767950de1bcfff9b34ba686c2aecf81d0639293189a55829246f4",
+      "vibe_note": "Neutral studio-calibrated contrast curve ideal for dramatic portrait lighting."
+    }
+  ]
+}

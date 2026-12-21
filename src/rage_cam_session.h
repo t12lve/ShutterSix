@@ -1,26 +1,75 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
-// DirectX 12 Native Bridge scripted spectator camera & teleport session.
+// DirectX 12 Native Bridge scripted spectator camera, studio lighting, atmosphere,
+// timestop, actor basics, and 2-frame differential cutout mask session.
 // Camera lifecycle, gameplay seeding, and player freeze/streaming focus adapted from
 // CaullenOmdahl/vi-spectator-cam (Copyright (c) 2026 CaullenOmdahl - MIT License) and
 // letilav0/VISE SDK helpers (Copyright (c) 2026 letilav0 - MIT License).
 
 #include "camera.h"
 #include "config.h"
+#include "ipc/shuttersix_ipc.h"
+#include "lights/light_rig.h"
+#include "paths/spline_path.h"
 #include "rage/vise_sdk.h"
 #include "waypoints.h"
 
 #include <cstdint>
 #include <string>
+#include <vector>
 
 namespace vc {
+
+struct SessionControls {
+    // Optics
+    float nearClip = 0.05f;
+    bool foliageLodPersist = true;
+    bool nativeDofDisabled = false;
+    bool removeLetterbox = false;
+
+    // Timestop / Slow-Mo / Frame-Skip
+    bool timePaused = false;
+    bool hardPause = true;         // true = SET_GAME_PAUSED, false = 0.0001x time scale fallback
+    float timeScale = 1.0f;        // [0.01..4.0]
+    int pendingFrameSkips = 0;     // +1..+10 frames
+
+    // Atmosphere & World
+    bool overrideTimeOfDay = false;
+    float timeOfDayHours = 12.0f;
+    bool pauseClock = false;
+    int weatherIndex = -1;         // -1 = untouched, 0..6 = SUN/RAIN/THUNDER/FOG/HAIL/SNOW/WIND
+    float wetnessOverride = -1.0f; // < 0 clears override
+    float puddleOverride = -1.0f;  // < 0 clears override
+    bool gameHudHidden = false;
+
+    // Actor Basics
+    bool playerVisible = true;
+    bool playerInvincible = false;
+    bool freezeNpcs = false;
+    bool p3BonePoseStubEnabled = false; // Opt-in safe stub (default off, no unsafe writes)
+
+    // Cutout mask request from IPC
+    uint32_t maskTarget = static_cast<uint32_t>(s6::ipc::MaskTarget::None);
+    uint32_t maskPhase = static_cast<uint32_t>(s6::ipc::MaskPhase::Idle);
+
+    // Path playback override
+    bool pathPlaying = false;
+    s6::paths::EvaluatedCameraSample pathSample{};
+
+    // Active studio light rig
+    s6::lights::LightRig activeRig{};
+};
 
 struct SessionSnapshot {
     bool active = false;
     bool playerValid = false;
     bool inVehicle = false;
     bool teleportPending = false;
+    bool timePaused = false;
+    bool gameHudHidden = false;
+    bool maskEntityHidden = false;
+    uint32_t lastAckedMaskPhase = 0u;
     int32_t camHandle = 0;
     bool camExists = false;
     bool camIsActive = false;
@@ -30,6 +79,7 @@ struct SessionSnapshot {
     std::string camType = "NONE";
     CamState cam{};
     float playerPos[3]{};
+    float playerHeadingRad = 0.0f;
     std::string lastStatus = "Standby";
 };
 
@@ -47,6 +97,8 @@ public:
     void ResetToPlayer(const vise_host_api_v1* host, const Config& cfg) noexcept;
 
     void JumpToWaypoint(const vise_host_api_v1* host, const Config& cfg, const Waypoint& wp) noexcept;
+    void RecallSlot(const vise_host_api_v1* host, const Config& cfg, const CameraSlot& slot) noexcept;
+    void RepositionPlayer(const vise_host_api_v1* host, float x, float y, float z, float headingDeg) noexcept;
     void BeginTeleport(const vise_host_api_v1* host,
                        const Config& cfg,
                        float x,
@@ -58,8 +110,17 @@ public:
     void SetSpeed(float speed) noexcept;
     void SetFov(const vise_host_api_v1* host, const Config& cfg, float fovDeg) noexcept;
     void SetRoll(const vise_host_api_v1* host, float rollDeg) noexcept;
+    void SetNearClip(const vise_host_api_v1* host, float nearClip) noexcept;
     void ApplyFreezeSetting(const vise_host_api_v1* host, bool freeze) noexcept;
+    void ApplyControls(const vise_host_api_v1* host, const SessionControls& controls) noexcept;
 
+    void Tick(const vise_host_api_v1* host,
+              const CamInput& in,
+              const Config& cfg,
+              const SessionControls& controls,
+              float dt) noexcept;
+
+    // Backwards-compatible overload without SessionControls.
     void Tick(const vise_host_api_v1* host, const CamInput& in, const Config& cfg, float dt) noexcept;
 
     SessionSnapshot Snapshot() const noexcept;
@@ -83,6 +144,13 @@ private:
     void AssertCamActiveAndRendering(const vise_host_api_v1* host) noexcept;
     void QueryCamState(const vise_host_api_v1* host) noexcept;
     void ApplyPoseToCam(const vise_host_api_v1* host) noexcept;
+    void ApplyOpticsNatives(const vise_host_api_v1* host, const SessionControls& controls) noexcept;
+    void StepTimeAndPause(const vise_host_api_v1* host, const SessionControls& controls) noexcept;
+    void StepAtmosphere(const vise_host_api_v1* host, const SessionControls& controls) noexcept;
+    void StepActors(const vise_host_api_v1* host, const SessionControls& controls) noexcept;
+    void RenderStudioLights(const vise_host_api_v1* host, const SessionControls& controls) noexcept;
+    void StepMaskResponder(const vise_host_api_v1* host, const SessionControls& controls) noexcept;
+    void RestoreHiddenMaskEntities(const vise_host_api_v1* host) noexcept;
     void StepTeleport(const vise_host_api_v1* host, const Config& cfg, float dt) noexcept;
     void FinishTeleport(const vise_host_api_v1* host, const Config& cfg) noexcept;
     void CancelTeleport(const vise_host_api_v1* host, const Config& cfg) noexcept;
@@ -100,9 +168,31 @@ private:
     vise::NativeHandle frozenPed_{};
     PendingTeleport teleport_{};
 
+    // Cached runtime tracking so natives are only toggled on change (except per-frame natives).
+    bool appliedPaused_ = false;
+    bool appliedHardPause_ = true;
+    int frameSkipRemaining_ = 0;
+    float appliedTimeScale_ = 1.0f;
+    bool appliedHudHidden_ = false;
+    bool appliedPlayerVisible_ = true;
+    bool appliedPlayerInvincible_ = false;
+    bool appliedClockPaused_ = false;
+    int appliedWeatherIndex_ = -1;
+    float appliedWetness_ = -1.0f;
+    float appliedPuddle_ = -1.0f;
+    bool appliedFreezeNpcs_ = false;
+    std::vector<vise::NativeHandle> frozenNpcs_;
+
+    // 2-frame differential cutout mask state & safety auto-restore counter.
+    std::vector<vise::NativeHandle> hiddenMaskEntities_;
+    int maskHiddenTicks_ = 0;
+    uint32_t lastAckedMaskPhase_ = 0u;
+    std::vector<s6::lights::SpotCascadeNode> cascadeScratch_;
+
     bool playerValid_ = false;
     bool inVehicle_ = false;
     float playerPos_[3]{};
+    float playerHeadingRad_ = 0.0f;
     std::string lastStatus_ = "Standby";
 };
 

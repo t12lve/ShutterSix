@@ -13,6 +13,7 @@
 #include "rage/script_scheduler.h"
 #include "rage/vise_sdk.h"
 #include "rage_cam_session.h"
+#include "shuttersix_unit_tests.h"
 #include "waypoints.h"
 
 #include <bit>
@@ -719,16 +720,16 @@ void TestConfig() {
     const vc::Config c = vc::LoadOrCreateConfig(dir);
     const vc::Config d{};
     CHECK(std::filesystem::exists(vc::GetIniPath(dir)));
-    CHECK(c.toggleHudVk == VK_F1 && c.cornerVk == VK_F4 && c.requireCtrl && !c.requireShift && !c.requireAlt);
-    CHECK(vc::Input::HotkeyMods(c) == vicesuite::kModCtrl);
-    CHECK(c.keys.down == 'C' && c.keys.slow == VK_MENU && c.keys.up == VK_SPACE && c.keys.reset == 'R' &&
+    CHECK(c.toggleHudVk == 'H' && c.cornerVk == VK_F4 && !c.requireCtrl && !c.requireShift && !c.requireAlt);
+    CHECK(vc::Input::HotkeyMods(c) == 0u);
+    CHECK(c.keys.down == 'C' && c.keys.slow == VK_CONTROL && c.keys.up == VK_SPACE && c.keys.reset == 'R' &&
           c.keys.teleport == 'T' && c.keys.fovIn == 'Z' && c.keys.fovOut == 'X' && c.keys.speedUp == VK_OEM_PLUS);
     CHECK(Near(c.mouseSens, d.mouseSens) && c.dzLeft == d.dzLeft && c.dzRight == d.dzRight);
     CHECK(Near(c.baseSpeed, 18.0f) && Near(c.speedDefault, 1.0f) && Near(c.fovDefault, 50.0f) &&
-          Near(c.fovMax, 130.0f) && Near(c.moveDamping, 8.0f));
+          Near(c.fovMax, 145.0f) && Near(c.moveDamping, 8.0f));
     CHECK(c.freezePlayer && c.updateStreamingFocus && c.teleportGroundSnap);
-    CHECK(!c.wheelAdjustsFov && c.hudMode == vc::HudMode::Minimal && c.hudCorner == vc::HudCorner::TopRight);
-    CHECK(Near(c.menuScale, 0.90f));
+    CHECK(c.wheelAdjustsFov && c.hudMode == vc::HudMode::Minimal && c.hudCorner == vc::HudCorner::TopRight);
+    CHECK(Near(c.menuScale, 1.00f));
 
     vc::SaveHudMode(dir, vc::HudMode::Hidden);
     vc::SaveHudCorner(dir, vc::HudCorner::BottomRight);
@@ -740,10 +741,10 @@ void TestConfig() {
     CHECK(r.keys.teleport == 'G');
 
     // [controls] default values & user overrides
-    CHECK(c.controls.keyToggleFreecam == VK_F12 && c.controls.keyToggleMenu == VK_F11 &&
+    CHECK(c.controls.keyToggleFreecam == VK_END && c.controls.keyToggleMenu == VK_TAB &&
           c.controls.keyTeleport == 'T' && c.controls.keyTeleportMods == 1 && c.controls.keyMoveUp == 0x20 &&
-          c.controls.keyMoveDown == 0x43 && c.controls.keySpeedFast == 0xA0 &&
-          c.controls.keySpeedSlow == 0xA4);
+          c.controls.keyMoveDown == 0x43 && c.controls.keySpeedFast == VK_LSHIFT &&
+          c.controls.keySpeedSlow == VK_LCONTROL);
     CHECK(c.controls.padChordMod1 == 0x0100 && c.controls.padChordMod2 == 0x0200 &&
           c.controls.padToggleFreecam == 0 && c.controls.padToggleMenu == 0x8000 &&
           c.controls.padTeleport == 0x1000 && c.controls.padMoveUp == vc::kPadTriggerRT &&
@@ -926,5 +927,6 @@ int main() {
     TestWaypointsPersistence();
     TestConfig();
     std::printf("%d/%d checks passed\n", g_checks - g_failures, g_checks);
-    return g_failures;
+    const int s6Failures = shuttersix::tests::RunShutterSixUnitTests();
+    return g_failures + s6Failures;
 }

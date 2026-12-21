@@ -1,0 +1,239 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+
+// Shared pure-ImGui Precision Rangefinder UI for ShutterSix.
+// Zero DX12 / Win32 / VISE coupling so BOTH:
+//   - ShutterSix.asi (Standalone DX12 fallback: PIPE: STANDALONE)
+//   - ShutterSix_Pipe.addon64 (ReShade 6.8+ overlay: PIPE: RESHADE)
+// render the exact same 320px Right Drawer (Tab) and 28px Minimal Telemetry Strip (H).
+
+#include "../ipc/shuttersix_ipc.h"
+
+#include <cstdint>
+#include <functional>
+#include <string>
+#include <vector>
+
+struct ImFont;
+
+namespace s6::ui {
+
+enum class DrawerTab : uint8_t {
+    Optics  = 0,
+    Color   = 1,
+    Capture = 2,
+    Rig     = 3,
+};
+
+struct CameraSlotUi {
+    bool valid = false;
+    float focalMm = 35.0f;
+    float vFovDeg = 50.0f;
+};
+
+struct RangefinderViewModel {
+    // Pipeline & display context
+    bool isReshadePipe = false;
+    bool freecamActive = false;
+    bool drawerOpen = true;
+    bool telemetryVisible = true;
+    float uiScale = 1.0f;
+    uint32_t viewportW = 1920u;
+    uint32_t viewportH = 1080u;
+    uint32_t nativeW = 1920u;
+    uint32_t nativeH = 1080u;
+    uint32_t hotsampleW = 0u;
+    uint32_t hotsampleH = 0u;
+    float frametimeMs = 0.0f;
+
+    // Camera telemetry & optics
+    float pos[3]{};
+    float rot[3]{}; // pitch, yaw, roll (deg)
+    float vFovDeg = 50.0f;
+    float focalMm = 25.73f;
+    float nearClip = 0.05f;
+    float speed = 1.0f;
+    float damping = 8.0f;
+    bool freezePlayer = true;
+    bool foliageLodPersist = false;
+    bool nativeDofDisabled = false;
+    bool gameHudHidden = false;
+    bool letterboxRemoved = false;
+    bool focusLossGuard = false;
+    bool timePaused = false;
+    bool useHardPause = true;
+    float timeScale = 1.0f;
+    int frameSkipCount = 1;
+
+    // Atmosphere & world
+    float timeOfDayHours = 12.0f;
+    int weatherIndex = 0; // 0=SUN,1=RAIN,2=THUNDER,3=FOG,4=HAIL,5=SNOW,6=WIND
+    float wetness = 0.0f;
+    float puddles = 0.0f;
+
+    // Shader / optics uniforms
+    int fisheyeMode = 0; // 0=Off, 1=Stereographic, 2=Equidistant, 3=Equisolid
+    float fisheyeStrength = 0.0f;
+    bool fisheyeCircular = false;
+    float fisheyeChromatic = 0.0f;
+    bool opticalDofEnabled = false;
+    float dofFocusDist = 0.1f;
+    float dofApertureFStop = 2.8f;
+    float dofFocusUv[2]{ 0.5f, 0.5f };
+    bool clickToFocusActive = false;
+    float grainIntensity = 0.0f;
+    float vignetteIntensity = 0.0f;
+    bool bypassAllShaders = false;
+
+    // DLSS 5 Neural Rendering
+    bool nrDetected = false;
+    int nrMode = 0; // 0=Off, 1=Live, 2=CaptureOnly
+    int nrWarmupFrames = 8;
+    float nrIntensity = 1.0f;
+
+    // 3D LUT library
+    std::vector<std::string> lutNames;
+    std::vector<std::string> lutCategories;
+    int selectedLutIndex = -1;
+    std::string activeLutName;
+    float lutIntensity = 1.0f;
+    bool lutLoaded = false;
+
+    // Capture settings & state
+    bool captureExr = true;
+    bool captureTiff = false;
+    bool capturePng = true;
+    bool captureDepth = true;
+    bool captureMask = false;
+    bool captureDualNr = false;
+    bool captureMetadataJson = true;
+    int maskTarget = 0; // 0=None,1=Player,2=Vehicle,3=NPCs
+    bool captureBusy = false;
+    std::string captureStatusText = "Ready";
+    std::string captureDir;
+
+    // Save slots 1..5
+    CameraSlotUi slots[5]{};
+
+    // Otis_Inf Catmull-Rom Camera Paths
+    std::vector<std::string> pathNames;
+    int activePathIndex = -1;
+    int nodeCount = 0;
+    bool pathPlaying = false;
+    bool pathLoop = false;
+    bool pathPlayerRelative = false;
+    float pathScrubT = 0.0f;
+    float pathTotalDuration = 0.0f;
+    float shakeAmplitude = 0.0f;
+    float shakeFrequency = 1.0f;
+    float nodeDurationSec = 3.0f;
+    bool nodeEaseInOut = true;
+
+    // Custom Studio Lights
+    std::vector<std::string> lightNames;
+    int selectedLightIndex = -1;
+    bool dimAmbient = false;
+    float ambientDimAmount = 0.5f;
+    bool lightEnabled = true;
+    int lightType = 0;       // 0=Point, 1=Spot
+    int lightAttachMode = 0; // 0=World, 1=CameraRelative, 2=SubjectRelative
+    bool lightUseKelvin = true;
+    float lightKelvin = 5600.0f;
+    float lightRgb[3]{ 1.0f, 1.0f, 1.0f };
+    float lightIntensity = 1.0f;
+    float lightRange = 10.0f;
+    float lightInnerConeDeg = 18.0f;
+    float lightOuterConeDeg = 35.0f;
+    bool lightCastShadows = false;
+
+    // Actor basics
+    bool playerVisible = true;
+    bool playerInvincible = false;
+    bool freezeNpcs = false;
+    bool p3BonePoseStubEnabled = false;
+
+    // Optional hotkey labels shown in footer/header hints
+    std::string runtimeLabel = "STANDALONE";
+
+    // Sync helpers for ShutterSixIpcBlock
+    void SyncFromIpc(const s6::ipc::ShutterSixIpcBlock& ipc) noexcept;
+    void WriteToIpc(s6::ipc::ShutterSixIpcBlock& ipc) const noexcept;
+};
+
+struct RangefinderCallbacks {
+    // Optics / Camera
+    std::function<void()> onToggleFreecam;
+    std::function<void()> onResetCamera;
+    std::function<void()> onTeleportPlayer;
+    std::function<void(float focalMm)> onFocalChanged;
+    std::function<void(float vFovDeg)> onVFovChanged;
+    std::function<void(float rollDeg)> onRollChanged;
+    std::function<void(float speed)> onSpeedChanged;
+    std::function<void(float damping)> onDampingChanged;
+    std::function<void(float nearClip)> onNearClipChanged;
+    std::function<void(int slotIndex)> onSaveSlot;
+    std::function<void(int slotIndex)> onRecallSlot;
+
+    // Color / LUT
+    std::function<void()> onReloadLuts;
+
+    // Capture / Hotsampling / Time
+    std::function<void()> onCaptureShutter;
+    std::function<void()> onOpenCaptureFolder;
+    std::function<void(uint32_t w, uint32_t h)> onApplyHotsample;
+    std::function<void()> onRestoreNativeRes;
+    std::function<void(int frames)> onFrameSkip;
+
+    // Paths / Dolly Cam
+    std::function<void(const std::string& name)> onPathCreate;
+    std::function<void(int pathIndex)> onPathDelete;
+    std::function<void()> onPathAppendNode;
+    std::function<void()> onPathInsertNode;
+    std::function<void()> onPathReplaceNode;
+    std::function<void()> onPathDeleteNode;
+    std::function<void()> onPathTogglePlay;
+    std::function<void(float t)> onPathScrub;
+    std::function<void()> onPathSaveJson;
+    std::function<void()> onPathLoadJson;
+
+    // Studio Lights
+    std::function<void(int lightType)> onLightAdd;
+    std::function<void(int lightIndex)> onLightDelete;
+    std::function<void()> onLightSaveRig;
+    std::function<void()> onLightLoadRig;
+
+    // Actor reposition
+    std::function<void(float dx, float dy, float dz, float dHeadingDeg)> onActorNudge;
+
+    // Lifecycle / IPC flush
+    std::function<void()> onStateDirty;
+    std::function<void()> onCloseDrawer;
+};
+
+struct RangefinderUiState {
+    DrawerTab activeTab = DrawerTab::Optics;
+    int selectedHotsamplePreset = 4; // 4 = 4K
+    int customW = 3840;
+    int customH = 2160;
+    char newPathName[64] = "Path 1";
+};
+
+// Render the 320px docked Right Drawer (Tab).
+void RenderRangefinderDrawer(RangefinderViewModel& vm,
+                             const RangefinderCallbacks& cb,
+                             RangefinderUiState& state);
+
+// Render the 28px Minimal Telemetry Strip (H).
+void RenderTelemetryStrip(const RangefinderViewModel& vm,
+                          ImFont* monoFont = nullptr);
+
+// Convenience entry point for hosts driven directly by ShutterSixIpcBlock (e.g. ShutterSix_Pipe.addon64).
+void RenderRangefinderFromIpc(s6::ipc::ShutterSixIpcBlock& ipc,
+                              const RangefinderCallbacks& cb,
+                              RangefinderUiState& state,
+                              bool renderDrawer,
+                              bool renderTelemetry,
+                              uint32_t viewportW,
+                              uint32_t viewportH);
+
+} // namespace s6::ui

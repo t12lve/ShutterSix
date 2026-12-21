@@ -33,6 +33,7 @@ constexpr ULONGLONG kRescanMs = 2000;
 
 std::atomic<bool> g_captured{ false };
 std::atomic<bool> g_uiOpen{ false };
+std::atomic<bool> g_focusLossGuard{ true };
 std::atomic<bool> g_shutdown{ false };
 std::atomic<int32_t> g_mouseDx{ 0 };
 std::atomic<int32_t> g_mouseDy{ 0 };
@@ -414,10 +415,27 @@ LRESULT CALLBACK hkWndProc(HWND h, UINT msg, WPARAM w, LPARAM l) {
                 break;
             case WM_KILLFOCUS:
                 ClearAccumulators();
+                if (g_focusLossGuard.load(std::memory_order_relaxed) &&
+                    g_captured.load(std::memory_order_relaxed)) {
+                    return 0;
+                }
+                break;
+            case WM_ACTIVATE:
+                if (LOWORD(w) == WA_INACTIVE) {
+                    ClearAccumulators();
+                    if (g_focusLossGuard.load(std::memory_order_relaxed) &&
+                        g_captured.load(std::memory_order_relaxed)) {
+                        return 0;
+                    }
+                }
                 break;
             case WM_ACTIVATEAPP:
                 if (!w) {
                     ClearAccumulators();
+                    if (g_focusLossGuard.load(std::memory_order_relaxed) &&
+                        g_captured.load(std::memory_order_relaxed)) {
+                        return 0;
+                    }
                 }
                 break;
             default:
@@ -514,7 +532,16 @@ void SetHotkeys(const Config& cfg) {
     g_hkVk[2].store(cfg.controls.keyToggleMenu);
     g_hkMods[2].store(0);
     g_hkVk[3].store(cfg.cornerVk);
-    g_hkMods[3].store(hudMods);
+    g_hkMods[3].store(vicesuite::kModCtrl);
+    g_focusLossGuard.store(cfg.focusLossGuard, std::memory_order_relaxed);
+}
+
+void SetFocusLossGuard(bool enabled) {
+    g_focusLossGuard.store(enabled, std::memory_order_relaxed);
+}
+
+bool IsFocusLossGuardEnabled() {
+    return g_focusLossGuard.load(std::memory_order_relaxed);
 }
 
 void SetCaptured(bool captured) {
@@ -637,7 +664,7 @@ CamInput Poll(const Config& cfg, float dt, bool focused, bool textInputActive) {
 
     if (!uiOpen) {
         if (cfg.wheelAdjustsFov) {
-            in.fovDeltaDeg -= static_cast<float>(wheel) / WHEEL_DELTA * cfg.fovStep;
+            in.wheelNotches = static_cast<float>(wheel) / static_cast<float>(WHEEL_DELTA);
         } else {
             g_wheelRemainder += wheel;
             in.speedSteps += g_wheelRemainder / WHEEL_DELTA;

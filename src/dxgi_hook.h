@@ -3,10 +3,19 @@
 
 #include <Windows.h>
 
+#include <cstdint>
+
 namespace vc::DxgiHook {
 
+// Automatically skips DX12 Present hooking when ShutterSix_Pipe.addon64 is loaded
+// (Smart Rendering Handoff) and runs a lightweight input/IPC/hotkey pump instead.
 void Install(HMODULE hModule);
 // DLL_PROCESS_DETACH only (loader lock held): non-blocking, releases nothing.
 void ShutdownForProcessExit();
+
+// Dynamic windowed/borderless hotsampling helpers.
+bool ApplyHotsample(uint32_t width, uint32_t height);
+bool ApplyHotsamplePreset(int presetIndex);
+bool RestoreNativeResolution();
 
 } // namespace vc::DxgiHook

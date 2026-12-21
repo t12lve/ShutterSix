@@ -8,12 +8,11 @@
 
 namespace vc::Inspector {
 
-// Returns whether the trainer menu is currently open.
+// Returns whether the Rangefinder Right Drawer is currently open.
 bool IsOpen();
 
-// Left-docked Vice-Neon Trainer menu (F11 / LB+RB+Y).
-// Polls hardware keyboard + XInput slots 0..3 once per rendered ImGui frame.
-// Sets *open = false when closed via B / Backspace / Right-Click or auto-hide on tour start.
+// Right-docked Precision Rangefinder Drawer (Tab / LB+RB+Y).
+// Standalone DX12 adapter delegating rendering to s6::ui::RenderRangefinderDrawer.
 void Render(bool* open, Config& config, const std::filesystem::path& moduleDir);
 
 } // namespace vc::Inspector

@@ -23,8 +23,10 @@ float ClampPitchDeg(float deg) noexcept {
 
 CamState MakeInitialCamState(const Config& cfg) noexcept {
     CamState cam{};
-    cam.fov = cfg.fovDefault;
-    cam.baseFov = cfg.fovDefault;
+    cam.fov = std::clamp(cfg.fovDefault, s6::optics::kMinVFovDeg, s6::optics::kMaxVFovDeg);
+    cam.baseFov = cam.fov;
+    cam.nearClip = std::clamp(cfg.nearClipDefault, 0.01f, 5.0f);
+    cam.foliageLodPersist = cfg.foliageLodPersist;
     cam.speed = cfg.speedDefault;
     return cam;
 }
@@ -77,12 +79,20 @@ void Integrate(CamState& cam, const CamInput& in, const Config& cfg, float dt) n
     cam.yaw = WrapDeg(cam.yaw - in.lookDeg[0]);
     cam.pitch = ClampPitchDeg(cam.pitch - in.lookDeg[1]);
 
+    const float minFov = (std::max)(s6::optics::kMinVFovDeg, cfg.fovMin);
+    const float maxFov = (std::min)(s6::optics::kMaxVFovDeg, cfg.fovMax);
+
     if (in.reset) {
         cam.roll = 0.0f;
-        cam.fov = cam.baseFov;
+        cam.fov = std::clamp(cam.baseFov, minFov, maxFov);
     } else {
         cam.roll = WrapDeg(cam.roll + in.lookDeg[2]);
-        cam.fov = std::clamp(cam.fov + in.fovDeltaDeg, cfg.fovMin, cfg.fovMax);
+        if (in.wheelNotches != 0.0f) {
+            const float curMm = s6::optics::VFovDegToFocalMm(cam.fov);
+            const float nextMm = s6::optics::SmoothWheelFocalMm(curMm, in.wheelNotches, 0.08f);
+            cam.fov = s6::optics::FocalMmToVFovDeg(nextMm);
+        }
+        cam.fov = std::clamp(cam.fov + in.fovDeltaDeg, minFov, maxFov);
     }
 
     float right[3]{}, up[3]{}, forward[3]{};

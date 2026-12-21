@@ -8,5 +8,5 @@
 #define VICECAM_VERSION_STRING "@PROJECT_VERSION@@VICECAM_VERSION_SUFFIX@"
 
 #define VICESUITE_ICON "@PROJECT_SOURCE_DIR@/assets/app.ico"
-#define VICESUITE_COMPANY "PEVsufferer / ViceSuite"
-#define VICESUITE_PRODUCT "@PROJECT_NAME@ (ViceSuite)"
+#define VICESUITE_COMPANY "ShutterSix (fork of PEVsufferer / ViceCam)"
+#define VICESUITE_PRODUCT "@PROJECT_NAME@"

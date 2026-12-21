@@ -22,11 +22,11 @@ BEGIN
         BLOCK "040904b0"
         BEGIN
             VALUE "CompanyName", VICESUITE_COMPANY
-            VALUE "FileDescription", "ViceCam DirectX 12 Free Camera - https://github.com/PEVsufferer/ViceCam"
-            VALUE "LegalCopyright", "Copyright (C) 2026 PEVsufferer - GPL-3.0-or-later"
+            VALUE "FileDescription", "ShutterSix DirectX 12 Photo Mode (fork of PEVsufferer/ViceCam)"
+            VALUE "LegalCopyright", "Copyright (C) 2026 ShutterSix contributors; upstream ViceCam (C) 2026 PEVsufferer - GPL-3.0-or-later"
             VALUE "FileVersion", VICECAM_VERSION_STRING
-            VALUE "InternalName", "ViceCam"
-            VALUE "OriginalFilename", "ViceCam.asi"
+            VALUE "InternalName", "ShutterSix"
+            VALUE "OriginalFilename", "ShutterSix.asi"
             VALUE "ProductName", VICESUITE_PRODUCT
             VALUE "ProductVersion", VICECAM_VERSION_STRING
         END

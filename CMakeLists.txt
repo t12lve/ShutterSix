@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
 
-project(ViceCam VERSION 1.2.1 LANGUAGES C CXX)
+project(ShutterSix VERSION 0.1.0 LANGUAGES C CXX)
 
 # One version source: project(VERSION) (+ prerelease suffix) -> build/gen/version.h, used by code, version.rc and packaging.
 set(VICECAM_VERSION_SUFFIX "")
@@ -49,7 +49,31 @@ target_include_directories(imgui_dx12 PUBLIC
 # The backend would poll XInput itself (through our hook, and stalling on empty slots).
 target_compile_definitions(imgui_dx12 PRIVATE IMGUI_IMPL_WIN32_DISABLE_GAMEPAD)
 
-add_library(ViceCam SHARED
+# Vendored miniz (for tinyexr ZIP compression) compiled cleanly with warnings suppressed.
+add_library(s6_miniz STATIC
+    third_party/tinyexr/deps/miniz/miniz.c
+)
+target_include_directories(s6_miniz PUBLIC third_party/tinyexr/deps/miniz)
+if(MSVC)
+    target_compile_options(s6_miniz PRIVATE /W0)
+endif()
+
+set(S6_THIRD_PARTY_DIRS
+    third_party
+    third_party/vise
+    third_party/reshade
+    third_party/tinyexr
+    third_party/tinyexr/deps/miniz
+    third_party/stb
+    third_party/nlohmann
+)
+
+set(VICECAM_DEFS WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE)
+
+# ----------------------------------------------------------------------------
+# Target 1: ShutterSix.asi (Core Camera Runtime, VISE + Standalone + DX12 UI)
+# ----------------------------------------------------------------------------
+add_library(ShutterSix SHARED
     src/dllmain.cpp
     src/backend.h
     src/backend.cpp
@@ -57,8 +81,24 @@ add_library(ViceCam SHARED
     src/config.cpp
     src/camera.h
     src/camera.cpp
+    src/hotsample.h
+    src/hotsample.cpp
     src/waypoints.h
     src/waypoints.cpp
+    src/ipc/shuttersix_ipc.h
+    src/ipc/ipc_channel.h
+    src/ipc/ipc_channel.cpp
+    src/optics/focal_math.h
+    src/paths/spline_path.h
+    src/paths/spline_path.cpp
+    src/lights/light_rig.h
+    src/lights/light_rig.cpp
+    src/lut/cube_lut.h
+    src/lut/cube_lut.cpp
+    src/ui/rangefinder_style.h
+    src/ui/rangefinder_style.cpp
+    src/ui/rangefinder_ui.h
+    src/ui/rangefinder_ui.cpp
     src/rage/vise_sdk.h
     src/rage/fault_guard.h
     src/rage/fault_guard.cpp
@@ -85,24 +125,21 @@ add_library(ViceCam SHARED
     src/version.rc
 )
 
-set_target_properties(ViceCam PROPERTIES
+set_target_properties(ShutterSix PROPERTIES
     C_STANDARD 11
     COMPILE_WARNING_AS_ERROR ON
-    OUTPUT_NAME "ViceCam"
+    OUTPUT_NAME "ShutterSix"
     PREFIX ""
     SUFFIX ".asi"
 )
 
-target_include_directories(ViceCam PRIVATE src third_party/vise)
-
-set(VICECAM_DEFS WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE)
-target_compile_definitions(ViceCam PRIVATE ${VICECAM_DEFS})
-
+target_include_directories(ShutterSix PRIVATE src ${S6_THIRD_PARTY_DIRS})
+target_compile_definitions(ShutterSix PRIVATE ${VICECAM_DEFS})
 if(MSVC)
-    target_compile_options(ViceCam PRIVATE /W4 /permissive- /EHsc /utf-8)
+    target_compile_options(ShutterSix PRIVATE /W4 /permissive- /EHsc /utf-8)
 endif()
 
-target_link_libraries(ViceCam PRIVATE
+target_link_libraries(ShutterSix PRIVATE
     minhook
     imgui_dx12
     d3d12.lib
@@ -111,35 +148,112 @@ target_link_libraries(ViceCam PRIVATE
     delayimp.lib
 )
 # Direct3D is bound only after the host has loaded it (see dllmain.cpp).
-target_link_options(ViceCam PRIVATE /DELAYLOAD:d3d12.dll /DELAYLOAD:dxgi.dll)
+target_link_options(ShutterSix PRIVATE /DELAYLOAD:d3d12.dll /DELAYLOAD:dxgi.dll)
 
-# Local DX12 test host for live checks (build output only, never packaged).
-add_executable(ViceCamTestHost WIN32 tests/dx12_test_host.cpp)
-target_compile_definitions(ViceCamTestHost PRIVATE ${VICECAM_DEFS})
-set_target_properties(ViceCamTestHost PROPERTIES COMPILE_WARNING_AS_ERROR ON)
+# ----------------------------------------------------------------------------
+# Target 2: ShutterSix_Pipe.addon64 (Optional ReShade 6.8+ Companion Add-on)
+# ----------------------------------------------------------------------------
+add_library(ShutterSix_Pipe SHARED
+    src/pipe/pipe_state.h
+    src/pipe/pipe_dlss_nr.h
+    src/pipe/pipe_dlss_nr.cpp
+    src/pipe/pipe_lut_upload.h
+    src/pipe/pipe_lut_upload.cpp
+    src/pipe/pipe_capture.h
+    src/pipe/pipe_capture.cpp
+    src/pipe/pipe_main.cpp
+    src/ipc/shuttersix_ipc.h
+    src/ipc/ipc_channel.h
+    src/ipc/ipc_channel.cpp
+    src/optics/focal_math.h
+    src/lut/cube_lut.h
+    src/lut/cube_lut.cpp
+    src/capture/tiff_writer.h
+    src/capture/tiff_writer.cpp
+    src/capture/exr_writer.h
+    src/capture/exr_writer.cpp
+    src/capture/png_writer.h
+    src/capture/png_writer.cpp
+    src/capture/cutout_mask.h
+    src/capture/cutout_mask.cpp
+    src/capture/capture_bundle.h
+    src/capture/capture_bundle.cpp
+    src/ui/rangefinder_style.h
+    src/ui/rangefinder_style.cpp
+    src/ui/rangefinder_ui.h
+    src/ui/rangefinder_ui.cpp
+)
+
+set_target_properties(ShutterSix_Pipe PROPERTIES
+    COMPILE_WARNING_AS_ERROR ON
+    OUTPUT_NAME "ShutterSix_Pipe"
+    PREFIX ""
+    SUFFIX ".addon64"
+)
+
+target_include_directories(ShutterSix_Pipe PRIVATE
+    third_party/imgui_reshade
+    src
+    ${S6_THIRD_PARTY_DIRS}
+)
+target_compile_definitions(ShutterSix_Pipe PRIVATE ${VICECAM_DEFS} ImTextureID=ImU64)
 if(MSVC)
-    target_compile_options(ViceCamTestHost PRIVATE /W4 /permissive- /EHsc /utf-8)
+    target_compile_options(ShutterSix_Pipe PRIVATE
+        /W4 /permissive- /EHsc /utf-8
+        "/FI${CMAKE_CURRENT_SOURCE_DIR}/src/pipe/pipe_reshade_imgui.h"
+    )
 endif()
-target_link_libraries(ViceCamTestHost PRIVATE d3d12.lib dxgi.lib)
-add_dependencies(ViceCamTestHost ViceCam)
 
-# Self-checks: config, input curves, RAGE Z-up camera math, standalone runtime, session natives, waypoints, runtime detection.
+# Zero separate ImGui library linked: all ImGui::* calls dispatch through ReShade 6.8's host imgui_function_table_19250.
+target_link_libraries(ShutterSix_Pipe PRIVATE
+    s6_miniz
+)
+
+# ----------------------------------------------------------------------------
+# Target 3: ShutterSixTestHost.exe (Local DX12 test host, never packaged)
+# ----------------------------------------------------------------------------
+add_executable(ShutterSixTestHost WIN32 tests/dx12_test_host.cpp)
+target_compile_definitions(ShutterSixTestHost PRIVATE ${VICECAM_DEFS})
+set_target_properties(ShutterSixTestHost PROPERTIES COMPILE_WARNING_AS_ERROR ON)
+if(MSVC)
+    target_compile_options(ShutterSixTestHost PRIVATE /W4 /permissive- /EHsc /utf-8)
+endif()
+target_link_libraries(ShutterSixTestHost PRIVATE d3d12.lib dxgi.lib)
+add_dependencies(ShutterSixTestHost ShutterSix)
+
+# ----------------------------------------------------------------------------
+# Target 4: shuttersix_tests.exe (Upstream + ShutterSix Unit Tests)
+# ----------------------------------------------------------------------------
 enable_testing()
-add_executable(vicecam_tests
+add_executable(shuttersix_tests
     tests/vicecam_tests.cpp
+    tests/shuttersix_unit_tests.h
+    tests/shuttersix_unit_tests.cpp
     src/backend.cpp
     src/config.cpp
     src/camera.cpp
+    src/hotsample.cpp
     src/waypoints.cpp
+    src/ipc/ipc_channel.cpp
+    src/paths/spline_path.cpp
+    src/lights/light_rig.cpp
+    src/lut/cube_lut.cpp
+    src/lut/starter_luts.cpp
+    src/capture/tiff_writer.cpp
+    src/capture/exr_writer.cpp
+    src/capture/png_writer.cpp
+    src/capture/cutout_mask.cpp
+    src/capture/capture_bundle.cpp
     src/rage/fault_guard.cpp
     src/rage/inline_hook.cpp
     src/rage/rage_runtime.cpp
     src/rage_cam_session.cpp
 )
-target_include_directories(vicecam_tests PRIVATE src third_party/vise)
-set_target_properties(vicecam_tests PROPERTIES COMPILE_WARNING_AS_ERROR ON)
-target_compile_definitions(vicecam_tests PRIVATE ${VICECAM_DEFS})
+target_include_directories(shuttersix_tests PRIVATE src ${S6_THIRD_PARTY_DIRS})
+set_target_properties(shuttersix_tests PROPERTIES COMPILE_WARNING_AS_ERROR ON)
+target_compile_definitions(shuttersix_tests PRIVATE ${VICECAM_DEFS})
 if(MSVC)
-    target_compile_options(vicecam_tests PRIVATE /W4 /permissive- /EHsc /utf-8)
+    target_compile_options(shuttersix_tests PRIVATE /W4 /permissive- /EHsc /utf-8)
 endif()
-add_test(NAME vicecam_tests COMMAND vicecam_tests)
+target_link_libraries(shuttersix_tests PRIVATE s6_miniz)
+add_test(NAME shuttersix_tests COMMAND shuttersix_tests)
