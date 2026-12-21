@@ -20,6 +20,7 @@ param(
     [string]$Mode = "Auto",
     [switch]$SkipShutterSixPlus,
     [switch]$SkipReShadePipe,
+    [switch]$SkipReShadeRuntime,
     [switch]$Uninstall,
     [switch]$DryRun
 )
@@ -138,24 +139,120 @@ function Remove-PathSafe {
     return $true
 }
 
+function Test-VodkaMarkers {
+    param([string]$Dir)
+    if (-not $Dir -or -not (Test-Path -LiteralPath $Dir -PathType Container)) { return $false }
+    return (Test-Path -LiteralPath (Join-Path $Dir "vodka.exe")) -or
+           (Test-Path -LiteralPath (Join-Path $Dir "vodka-launcher.exe")) -or
+           (Test-Path -LiteralPath (Join-Path $Dir ".vodka-install.lock"))
+}
+
+function Test-ViseMarkers {
+    param([string]$Dir)
+    if (-not $Dir -or -not (Test-Path -LiteralPath $Dir -PathType Container)) { return $false }
+    return (Test-Path -LiteralPath (Join-Path $Dir "vise_core.dll"))
+}
+
+function Detect-GameDir {
+    # 1. Check uninstall registry keys
+    $regRoots = @(
+        "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*",
+        "HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*",
+        "HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*"
+    )
+    foreach ($root in $regRoots) {
+        $items = Get-ItemProperty -Path $root -ErrorAction SilentlyContinue
+        foreach ($item in $items) {
+            $dn = [string]$item.DisplayName
+            $loc = [string]$item.InstallLocation
+            if ($loc -and ($dn -match "VODKA|VISE|Grand Theft Auto VI")) {
+                $loc = $loc.TrimEnd('\', '/')
+                if ((Test-VodkaMarkers $loc) -or (Test-ViseMarkers $loc)) {
+                    return $loc
+                }
+            }
+        }
+    }
+
+    # 2. Scan fixed drives up to 2 directory levels (skip system dirs)
+    $skip = @(
+        "windows", "program files", "program files (x86)", "programdata",
+        "`$recycle.bin", "system volume information", "perflogs", "recovery",
+        "users", "msocache", "intel", "amd", "nvidia", "`$winreagent", "documents and settings"
+    )
+    $drives = Get-PSDrive -PSProvider FileSystem | Where-Object { $_.Root -match '^[C-Z]:\\$' -and (Test-Path $_.Root) }
+    foreach ($drv in $drives) {
+        $level1 = Get-ChildItem -LiteralPath $drv.Root -Directory -ErrorAction SilentlyContinue
+        foreach ($d1 in $level1) {
+            if ($skip -contains $d1.Name.ToLowerInvariant()) { continue }
+            if ((Test-VodkaMarkers $d1.FullName) -or (Test-ViseMarkers $d1.FullName)) {
+                return $d1.FullName
+            }
+            $level2 = Get-ChildItem -LiteralPath $d1.FullName -Directory -ErrorAction SilentlyContinue
+            foreach ($d2 in $level2) {
+                if ($skip -contains $d2.Name.ToLowerInvariant()) { continue }
+                if ((Test-VodkaMarkers $d2.FullName) -or (Test-ViseMarkers $d2.FullName)) {
+                    return $d2.FullName
+                }
+            }
+        }
+    }
+
+    # 3. Fallback common GTA VI paths
+    $fallbacks = @(
+        "C:\Program Files\Rockstar Games\Grand Theft Auto VI",
+        "D:\Program Files\Rockstar Games\Grand Theft Auto VI",
+        "C:\Program Files (x86)\Steam\steamapps\common\Grand Theft Auto VI",
+        "D:\SteamLibrary\steamapps\common\Grand Theft Auto VI",
+        "E:\SteamLibrary\steamapps\common\Grand Theft Auto VI",
+        "C:\Program Files\Epic Games\GrandTheftAutoVI",
+        "C:\Games\Grand Theft Auto VI",
+        "D:\Games\Grand Theft Auto VI",
+        "E:\Games\Grand Theft Auto VI"
+    )
+    foreach ($fb in $fallbacks) {
+        if (Test-Path -LiteralPath $fb -PathType Container) { return $fb }
+    }
+    return ""
+}
+
 $isInteractive = [Environment]::UserInteractive -and -not $env:CI -and ($Host.Name -eq "ConsoleHost")
 
 # Resolve GameDir if not provided
 if (-not $GameDir) {
-    if ($DryRun) {
-        $GameDir = "C:\Games\GTA_VI"
+    $detected = Detect-GameDir
+    if ($detected) {
+        $GameDir = $detected
+        Write-Host ("Auto-detected game install: {0}" -f $GameDir)
+    } elseif ($DryRun) {
+        $GameDir = "C:\Games\Grand Theft Auto VI"
     } elseif ($isInteractive) {
-        $inputDir = Read-Host "Game directory path (contains game executable)"
+        $inputDir = Read-Host "Game directory path (folder containing vodka.exe or vise_core.dll)"
         if (-not $inputDir) {
             throw "Game directory is required."
         }
         $GameDir = $inputDir.Trim().Trim('"')
     } else {
-        throw "Specify -GameDir when running non-interactively."
+        throw "No VODKA/VISE install detected. Specify -GameDir when running non-interactively."
     }
 }
 
-$GameDir = $GameDir.Trim().Trim('"')
+$GameDir = $GameDir.Trim().Trim('"').TrimEnd('\', '/')
+
+# Normalize if user accidentally pointed at <GameRoot>\mods or <GameRoot>\plugins
+$leafName = Split-Path -Leaf $GameDir
+$normalizedNotice = ""
+if ($leafName -and ($leafName.ToLowerInvariant() -eq "mods" -or $leafName.ToLowerInvariant() -eq "plugins")) {
+    $parentDir = Split-Path -Parent $GameDir
+    if ($parentDir) {
+        $normalizedNotice = "Normalized '$GameDir' -> '$parentDir' (avoiding $leafName\$leafName\)"
+        $GameDir = $parentDir
+        if ($Mode -eq "Auto") {
+            $Mode = if ($leafName.ToLowerInvariant() -eq "plugins") { "VISE" } else { "VODKA" }
+        }
+    }
+}
+
 if (-not $DryRun -and -not (Test-Path -LiteralPath $GameDir -PathType Container)) {
     throw "Game directory not found: $GameDir"
 }
@@ -165,10 +262,16 @@ $asiSubDir = if ($resolvedMode -eq "VISE") { "plugins" } else { "mods" }
 $asiDst = Join-Path (Join-Path $GameDir $asiSubDir) "ShutterSix.asi"
 $pipeDst = Join-Path $GameDir "ShutterSix_Pipe.addon64"
 $shaderDst = Join-Path (Join-Path $GameDir "reshade-shaders\Shaders") "ShutterSix_Optics.fx"
+$dxgiDst = Join-Path $GameDir "dxgi.dll"
+$reShadeIniDst = Join-Path $GameDir "ReShade.ini"
+$presetDst = Join-Path $GameDir "ShutterSix_Default.ini"
 
 Write-Host ""
 Write-Host "SHUTTERSIX INSTALLER"
 Write-Host ("-" * 78)
+if ($normalizedNotice) {
+    Write-Host ("Notice     : {0}" -f $normalizedNotice)
+}
 Write-Host ("Mode       : {0} ({1}\)" -f $resolvedMode, $asiSubDir)
 Write-Host ("Game Dir   : {0}" -f $GameDir)
 Write-Host ("LUT Base   : {0}" -f $lutBaseDir)
@@ -250,10 +353,54 @@ if ($asiSrc) {
     throw "ShutterSix.asi not found. Run from a release archive or build Release first."
 }
 
-# 2. ReShade pipe addon + shader
-$reShadeDetected = Test-ReShadePresent -Dir $GameDir
-$shouldInstallPipe = (-not $SkipReShadePipe) -and ($reShadeDetected -or $DryRun -or ($null -ne $pipeSrc -and $PSBoundParameters.ContainsKey("Mode")))
+# 2a. Optional bundled ReShade 6.9.1 Add-on runtime + pre-configured preset
+$rtDllSrc = Resolve-SourceFile @(
+    (Join-Path $scriptRoot "third_party\reshade_runtime\ReShade64.dll"),
+    (Join-Path $scriptRoot "reshade_runtime\ReShade64.dll")
+)
+$rtFxhSrc = Resolve-SourceFile @(
+    (Join-Path $scriptRoot "third_party\reshade_runtime\ReShade.fxh"),
+    (Join-Path $scriptRoot "reshade_runtime\ReShade.fxh")
+)
+$rtUiFxhSrc = Resolve-SourceFile @(
+    (Join-Path $scriptRoot "third_party\reshade_runtime\ReShadeUI.fxh"),
+    (Join-Path $scriptRoot "reshade_runtime\ReShadeUI.fxh")
+)
+$rtIniSrc = Resolve-SourceFile @(
+    (Join-Path $scriptRoot "installer\reshade_preset\ReShade.ini"),
+    (Join-Path $scriptRoot "reshade_preset\ReShade.ini")
+)
+$rtPresetSrc = Resolve-SourceFile @(
+    (Join-Path $scriptRoot "installer\reshade_preset\ShutterSix_Default.ini"),
+    (Join-Path $scriptRoot "reshade_preset\ShutterSix_Default.ini")
+)
 
+$reShadeDetected = Test-ReShadePresent -Dir $GameDir
+if ($SkipReShadeRuntime) {
+    Write-Row "ReShade 6.9.1 runtime" "SKIP" "(-SkipReShadeRuntime)"
+} elseif ($rtDllSrc) {
+    $hasExistingDxgi = (-not $DryRun) -and (Test-Path -LiteralPath $dxgiDst -PathType Leaf)
+    if ($hasExistingDxgi -and -not (Test-Path -LiteralPath $reShadeIniDst) -and -not (Test-Path -LiteralPath (Join-Path $GameDir "reshade-shaders"))) {
+        Write-Row "ReShade 6.9.1 (dxgi.dll)" "SKIP" "(existing non-ReShade dxgi.dll preserved)"
+    } else {
+        Copy-FileSafe -Source $rtDllSrc -Destination $dxgiDst -IsDryRun:$DryRun
+        Write-Row "ReShade 6.9.1 (dxgi.dll)" ($(if ($DryRun) { "WOULD COPY" } else { "INSTALL" })) $dxgiDst
+        $reShadeDetected = $true
+    }
+    if ($rtIniSrc -and ($DryRun -or -not (Test-Path -LiteralPath $reShadeIniDst))) {
+        Copy-FileSafe -Source $rtIniSrc -Destination $reShadeIniDst -IsDryRun:$DryRun
+        Write-Row "ReShade.ini" ($(if ($DryRun) { "WOULD COPY" } else { "INSTALL" })) $reShadeIniDst
+    }
+    if ($rtPresetSrc -and ($DryRun -or -not (Test-Path -LiteralPath $presetDst))) {
+        Copy-FileSafe -Source $rtPresetSrc -Destination $presetDst -IsDryRun:$DryRun
+        Write-Row "ShutterSix_Default.ini" ($(if ($DryRun) { "WOULD COPY" } else { "INSTALL" })) $presetDst
+    }
+    $shaderDirDst = Join-Path $GameDir "reshade-shaders\Shaders"
+    if ($rtFxhSrc) { Copy-FileSafe -Source $rtFxhSrc -Destination (Join-Path $shaderDirDst "ReShade.fxh") -IsDryRun:$DryRun }
+    if ($rtUiFxhSrc) { Copy-FileSafe -Source $rtUiFxhSrc -Destination (Join-Path $shaderDirDst "ReShadeUI.fxh") -IsDryRun:$DryRun }
+}
+
+# 2b. ReShade pipe addon + shader
 if ($SkipReShadePipe) {
     Write-Row "ShutterSix_Pipe.addon64" "SKIP" "(-SkipReShadePipe)"
     Write-Row "ShutterSix_Optics.fx" "SKIP" "(-SkipReShadePipe)"

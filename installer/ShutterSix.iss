@@ -27,7 +27,12 @@ OutputDir=..\dist
 OutputBaseFilename=ShutterSix-Setup-v{#AppVersion}
 Compression=lzma2/ultra64
 SolidCompression=yes
-WizardStyle=modern
+WizardStyle=modern dark
+WizardImageFile=wizard_sidebar.bmp,wizard_sidebar@2x.bmp
+WizardSmallImageFile=wizard_small.bmp,wizard_small@2x.bmp
+WizardImageBackColor=#16181B
+WizardSmallImageBackColor=#16181B
+WizardImageStretch=yes
 PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog
 ArchitecturesAllowed=x64compatible
@@ -43,6 +48,7 @@ Name: "custom"; Description: "Custom installation"; Flags: iscustom
 
 [Components]
 Name: "Core"; Description: "ShutterSix Core (ShutterSix.asi)"; Types: full compact custom; Flags: fixed
+Name: "ReShadeRuntime"; Description: "ReShade 6.9.1 Add-on Support (pre-configured dxgi.dll + preset)"; Types: full compact
 Name: "ReShade"; Description: "ReShade 6.8+ Pipe & Optics Shader (ShutterSix_Pipe.addon64 + ShutterSix_Optics.fx)"; Types: full compact
 Name: "StarterLUTs"; Description: "Starter .cube LUTs (5 calibrated 33-cube LUTs)"; Types: full compact
 Name: "ShutterSixPLUS"; Description: "ShutterSixPLUS — 40 Curated GTA VI LUTs (Free Forever)"; Types: full
@@ -50,6 +56,13 @@ Name: "ShutterSixPLUS"; Description: "ShutterSixPLUS — 40 Curated GTA VI LUTs 
 [Files]
 ; Core ASI (installed into mods\ for VODKA or plugins\ for VISE)
 Source: "..\build\Release\ShutterSix.asi"; DestDir: "{code:GetAsiInstallDir}"; Components: Core; Flags: ignoreversion
+
+; ReShade 6.9.1 Add-on Support runtime (safe: never overwrites non-ReShade dxgi.dll)
+Source: "..\third_party\reshade_runtime\ReShade64.dll"; DestDir: "{app}"; DestName: "dxgi.dll"; Components: ReShadeRuntime; Check: CanInstallReShadeDxgi; Flags: ignoreversion
+Source: "reshade_preset\ReShade.ini"; DestDir: "{app}"; Components: ReShadeRuntime; Flags: onlyifdoesntexist
+Source: "reshade_preset\ShutterSix_Default.ini"; DestDir: "{app}"; Components: ReShadeRuntime; Flags: onlyifdoesntexist
+Source: "..\third_party\reshade_runtime\ReShade.fxh"; DestDir: "{app}\reshade-shaders\Shaders"; Components: ReShadeRuntime; Flags: ignoreversion
+Source: "..\third_party\reshade_runtime\ReShadeUI.fxh"; DestDir: "{app}\reshade-shaders\Shaders"; Components: ReShadeRuntime; Flags: ignoreversion
 
 ; ReShade 6.8+ companion add-on & FX shader
 Source: "..\build\Release\ShutterSix_Pipe.addon64"; DestDir: "{app}"; Components: ReShade; Flags: ignoreversion
@@ -72,16 +85,159 @@ Type: filesandordirs; Name: "{app}\ShutterSix_Docs"
 [Code]
 var
   ModePage: TWizardPage;
-  RadioAuto: TNewRadioButton;
+  DetectLabel: TNewStaticText;
   RadioVodka: TNewRadioButton;
   RadioVise: TNewRadioButton;
   ReShadeWarnShown: Boolean;
+  AutoDetectedDir: string;
+  AutoDetectedMode: string;
+  DetectionDone: Boolean;
 
-function GetDefaultGameDir(Param: string): string;
+function HasVodkaMarkers(Dir: string): Boolean;
+begin
+  Result :=
+    FileExists(AddBackslash(Dir) + 'vodka.exe') or
+    FileExists(AddBackslash(Dir) + 'vodka-launcher.exe') or
+    FileExists(AddBackslash(Dir) + '.vodka-install.lock');
+end;
+
+function HasViseMarkers(Dir: string): Boolean;
+begin
+  Result := FileExists(AddBackslash(Dir) + 'vise_core.dll');
+end;
+
+function IsSkippedRootDir(Name: string): Boolean;
 var
+  L: string;
+begin
+  L := Lowercase(Name);
+  Result :=
+    (L = '.') or (L = '..') or
+    (L = 'windows') or (L = 'program files') or (L = 'program files (x86)') or
+    (L = 'programdata') or (L = '$recycle.bin') or (L = 'system volume information') or
+    (L = 'perflogs') or (L = 'recovery') or (L = 'users') or
+    (L = 'msocache') or (L = 'intel') or (L = 'amd') or (L = 'nvidia') or
+    (L = '$winreagent') or (L = 'documents and settings');
+end;
+
+function TryCheckCandidate(Dir: string; var FoundDir: string; var FoundMode: string): Boolean;
+begin
+  Result := False;
+  if not DirExists(Dir) then Exit;
+  if HasVodkaMarkers(Dir) then
+  begin
+    FoundDir := RemoveBackslashUnlessRoot(Dir);
+    FoundMode := 'VODKA';
+    Result := True;
+  end
+  else if HasViseMarkers(Dir) then
+  begin
+    FoundDir := RemoveBackslashUnlessRoot(Dir);
+    FoundMode := 'VISE';
+    Result := True;
+  end;
+end;
+
+function ScanUninstallKey(RootKey: Integer; var FoundDir: string; var FoundMode: string): Boolean;
+var
+  SubKeys: TArrayOfString;
+  I: Integer;
+  KeyPath, DisplayName, InstallLoc: string;
+begin
+  Result := False;
+  if not RegGetSubkeyNames(RootKey, 'Software\Microsoft\Windows\CurrentVersion\Uninstall', SubKeys) then
+    Exit;
+  for I := 0 to GetArrayLength(SubKeys) - 1 do
+  begin
+    KeyPath := 'Software\Microsoft\Windows\CurrentVersion\Uninstall\' + SubKeys[I];
+    DisplayName := '';
+    RegQueryStringValue(RootKey, KeyPath, 'DisplayName', DisplayName);
+    if (Pos('vodka', Lowercase(DisplayName)) > 0) or
+       (Pos('vise', Lowercase(DisplayName)) > 0) or
+       (Pos('grand theft auto vi', Lowercase(DisplayName)) > 0) then
+    begin
+      InstallLoc := '';
+      if RegQueryStringValue(RootKey, KeyPath, 'InstallLocation', InstallLoc) and (InstallLoc <> '') then
+      begin
+        if TryCheckCandidate(RemoveBackslashUnlessRoot(InstallLoc), FoundDir, FoundMode) then
+        begin
+          Result := True;
+          Exit;
+        end;
+      end;
+    end;
+  end;
+end;
+
+function ScanDriveTwoLevels(DriveRoot: string; var FoundDir: string; var FoundMode: string): Boolean;
+var
+  Rec1, Rec2: TFindRec;
+  Dir1, Dir2: string;
+begin
+  Result := False;
+  if not FindFirst(DriveRoot + '*', Rec1) then Exit;
+  try
+    repeat
+      if ((Rec1.Attributes and FILE_ATTRIBUTE_DIRECTORY) <> 0) and (not IsSkippedRootDir(Rec1.Name)) then
+      begin
+        Dir1 := DriveRoot + Rec1.Name;
+        if TryCheckCandidate(Dir1, FoundDir, FoundMode) then
+        begin
+          Result := True;
+          Exit;
+        end;
+        if FindFirst(Dir1 + '\*', Rec2) then
+        begin
+          try
+            repeat
+              if ((Rec2.Attributes and FILE_ATTRIBUTE_DIRECTORY) <> 0) and (not IsSkippedRootDir(Rec2.Name)) then
+              begin
+                Dir2 := Dir1 + '\' + Rec2.Name;
+                if TryCheckCandidate(Dir2, FoundDir, FoundMode) then
+                begin
+                  Result := True;
+                  Exit;
+                end;
+              end;
+            until not FindNext(Rec2);
+          finally
+            FindClose(Rec2);
+          end;
+        end;
+      end;
+    until not FindNext(Rec1);
+  finally
+    FindClose(Rec1);
+  end;
+end;
+
+procedure RunAutoDetection();
+var
+  DriveIdx: Integer;
+  DriveRoot: string;
   Candidates: array[0..8] of string;
   I: Integer;
 begin
+  if DetectionDone then Exit;
+  DetectionDone := True;
+  AutoDetectedDir := '';
+  AutoDetectedMode := '';
+
+  { 1. Check uninstall registry keys }
+  if ScanUninstallKey(HKCU, AutoDetectedDir, AutoDetectedMode) then Exit;
+  if ScanUninstallKey(HKLM, AutoDetectedDir, AutoDetectedMode) then Exit;
+
+  { 2. Scan existing drives up to 2 directory levels for VODKA / VISE markers }
+  for DriveIdx := Ord('C') to Ord('Z') do
+  begin
+    DriveRoot := Chr(DriveIdx) + ':\';
+    if DirExists(DriveRoot) then
+    begin
+      if ScanDriveTwoLevels(DriveRoot, AutoDetectedDir, AutoDetectedMode) then Exit;
+    end;
+  end;
+
+  { 3. Fallback common GTA VI paths }
   Candidates[0] := 'C:\Program Files\Rockstar Games\Grand Theft Auto VI';
   Candidates[1] := 'D:\Program Files\Rockstar Games\Grand Theft Auto VI';
   Candidates[2] := 'C:\Program Files (x86)\Steam\steamapps\common\Grand Theft Auto VI';
@@ -96,12 +252,23 @@ begin
   begin
     if DirExists(Candidates[I]) then
     begin
-      Result := Candidates[I];
+      AutoDetectedDir := Candidates[I];
+      if HasViseMarkers(AutoDetectedDir) or DirExists(AddBackslash(AutoDetectedDir) + 'plugins') then
+        AutoDetectedMode := 'VISE'
+      else
+        AutoDetectedMode := 'VODKA';
       Exit;
     end;
   end;
+end;
 
-  Result := 'C:\Games\Grand Theft Auto VI';
+function GetDefaultGameDir(Param: string): string;
+begin
+  RunAutoDetection();
+  if AutoDetectedDir <> '' then
+    Result := AutoDetectedDir
+  else
+    Result := 'C:\Games\Grand Theft Auto VI';
 end;
 
 function HasReShade(Dir: string): Boolean;
@@ -113,10 +280,54 @@ begin
     DirExists(AddBackslash(Dir) + 'reshade-shaders');
 end;
 
+function CanInstallReShadeDxgi(): Boolean;
+var
+  DxgiPath: string;
+  Desc: string;
+begin
+  DxgiPath := AddBackslash(WizardDirValue) + 'dxgi.dll';
+  if not FileExists(DxgiPath) then
+  begin
+    Result := True;
+    Exit;
+  end;
+  { Safe update only if the existing dxgi.dll is already ReShade; never clobber unknown proxies }
+  Desc := '';
+  if GetVersionNumbersString(DxgiPath, Desc) then
+  begin
+    Result :=
+      FileExists(AddBackslash(WizardDirValue) + 'ReShade.ini') or
+      DirExists(AddBackslash(WizardDirValue) + 'reshade-shaders');
+  end
+  else
+  begin
+    Result := False;
+  end;
+end;
+
+function StripSubfolderLeaf(RawDir: string; var DetectedLeaf: string): string;
+var
+  Trimmed, Leaf, Parent: string;
+begin
+  DetectedLeaf := '';
+  Trimmed := RemoveBackslashUnlessRoot(Trim(RawDir));
+  Leaf := Lowercase(ExtractFileName(Trimmed));
+  if (Leaf = 'mods') or (Leaf = 'plugins') then
+  begin
+    Parent := ExtractFileDir(Trimmed);
+    if (Parent <> '') and (Parent <> Trimmed) then
+    begin
+      DetectedLeaf := Leaf;
+      Result := RemoveBackslashUnlessRoot(Parent);
+      Exit;
+    end;
+  end;
+  Result := Trimmed;
+end;
+
 function DetectRuntimeMode(Dir: string): string;
 begin
-  if FileExists(AddBackslash(Dir) + 'vise_core.dll') or
-     DirExists(AddBackslash(Dir) + 'plugins') then
+  if HasViseMarkers(Dir) or DirExists(AddBackslash(Dir) + 'plugins') then
     Result := 'VISE'
   else
     Result := 'VODKA';
@@ -126,10 +337,8 @@ function GetSelectedRuntimeMode(): string;
 begin
   if RadioVise.Checked then
     Result := 'VISE'
-  else if RadioVodka.Checked then
-    Result := 'VODKA'
   else
-    Result := DetectRuntimeMode(WizardDirValue);
+    Result := 'VODKA';
 end;
 
 function GetAsiInstallDir(Param: string): string;
@@ -145,41 +354,73 @@ var
   NoteLabel: TNewStaticText;
 begin
   ReShadeWarnShown := False;
+  RunAutoDetection();
+
+  { Ensure sidebar & header images scale and stay centered at all DPIs }
+  WizardForm.WizardBitmapImage.Stretch := True;
+  WizardForm.WizardBitmapImage.Center := True;
+  WizardForm.WizardBitmapImage.BackColor := $001B1816;
+  WizardForm.WizardBitmapImage2.Stretch := True;
+  WizardForm.WizardBitmapImage2.Center := True;
+  WizardForm.WizardBitmapImage2.BackColor := $001B1816;
+  WizardForm.WizardSmallBitmapImage.Stretch := True;
+  WizardForm.WizardSmallBitmapImage.Center := True;
+  WizardForm.WizardSmallBitmapImage.BackColor := $001B1816;
+
+  { Clear status line directly on wpSelectDir }
+  DetectLabel := TNewStaticText.Create(WizardForm);
+  DetectLabel.Parent := WizardForm.SelectDirPage;
+  DetectLabel.AutoSize := False;
+  DetectLabel.WordWrap := True;
+  DetectLabel.Left := WizardForm.DirEdit.Left;
+  DetectLabel.Top := WizardForm.DirEdit.Top + WizardForm.DirEdit.Height + ScaleY(12);
+  DetectLabel.Width := WizardForm.SelectDirPage.ClientWidth - WizardForm.DirEdit.Left - ScaleX(4);
+  DetectLabel.Height := ScaleY(46);
+  if AutoDetectedDir <> '' then
+  begin
+    if AutoDetectedMode = 'VISE' then
+      DetectLabel.Caption := 'Detected VISE installation: ' + AutoDetectedDir + ' (ShutterSix.asi -> plugins\)'
+    else
+      DetectLabel.Caption := 'Detected VODKA installation: ' + AutoDetectedDir + ' (ShutterSix.asi -> mods\)';
+  end
+  else
+  begin
+    DetectLabel.Caption :=
+      'No VODKA/VISE install found automatically. Select the folder containing vodka.exe or vise_core.dll ' +
+      '(or its mods\ / plugins\ folder — ShutterSix will handle it).';
+  end;
 
   ModePage := CreateCustomPage(
     wpSelectDir,
     'Runtime Mode',
-    'Choose how ShutterSix.asi should be installed in your game folder.'
+    'Confirm how ShutterSix.asi should be installed in your game folder.'
   );
-
-  RadioAuto := TNewRadioButton.Create(ModePage);
-  RadioAuto.Parent := ModePage.Surface;
-  RadioAuto.Caption := 'Auto-detect (Recommended) — uses plugins\ if VISE is present, otherwise mods\';
-  RadioAuto.Left := 0;
-  RadioAuto.Top := ScaleY(12);
-  RadioAuto.Width := ModePage.SurfaceWidth;
-  RadioAuto.Checked := True;
 
   RadioVodka := TNewRadioButton.Create(ModePage);
   RadioVodka.Parent := ModePage.Surface;
   RadioVodka.Caption := 'VODKA / Standalone ASI — install into <GameDir>\mods\';
   RadioVodka.Left := 0;
-  RadioVodka.Top := ScaleY(44);
+  RadioVodka.Top := ScaleY(16);
   RadioVodka.Width := ModePage.SurfaceWidth;
 
   RadioVise := TNewRadioButton.Create(ModePage);
   RadioVise.Parent := ModePage.Surface;
   RadioVise.Caption := 'VISE — install into <GameDir>\plugins\';
   RadioVise.Left := 0;
-  RadioVise.Top := ScaleY(76);
+  RadioVise.Top := ScaleY(48);
   RadioVise.Width := ModePage.SurfaceWidth;
+
+  if AutoDetectedMode = 'VISE' then
+    RadioVise.Checked := True
+  else
+    RadioVodka.Checked := True;
 
   NoteLabel := TNewStaticText.Create(ModePage);
   NoteLabel.Parent := ModePage.Surface;
   NoteLabel.AutoSize := False;
   NoteLabel.WordWrap := True;
   NoteLabel.Left := 0;
-  NoteLabel.Top := ScaleY(118);
+  NoteLabel.Top := ScaleY(96);
   NoteLabel.Width := ModePage.SurfaceWidth;
   NoteLabel.Height := ScaleY(60);
   NoteLabel.Caption :=
@@ -188,11 +429,43 @@ begin
 end;
 
 function NextButtonClick(CurPageID: Integer): Boolean;
+var
+  DetectedLeaf, NormalizedDir: string;
 begin
   Result := True;
 
+  if CurPageID = wpSelectDir then
+  begin
+    NormalizedDir := StripSubfolderLeaf(WizardForm.DirEdit.Text, DetectedLeaf);
+    if DetectedLeaf <> '' then
+    begin
+      WizardForm.DirEdit.Text := NormalizedDir;
+      if DetectedLeaf = 'plugins' then
+        RadioVise.Checked := True
+      else
+        RadioVodka.Checked := True;
+      MsgBox(
+        'You selected the "' + DetectedLeaf + '\" subfolder.' + #13#10 + #13#10 +
+        'ShutterSix has automatically set the game root folder to:' + #13#10 +
+        NormalizedDir + #13#10 + #13#10 +
+        'ShutterSix.asi will be placed in "' + AddBackslash(NormalizedDir) + DetectedLeaf + '\". ' +
+        'ReShade files and the uninstaller will be placed at the game root.',
+        mbInformation,
+        MB_OK
+      );
+    end
+    else
+    begin
+      if DetectRuntimeMode(NormalizedDir) = 'VISE' then
+        RadioVise.Checked := True
+      else
+        RadioVodka.Checked := True;
+    end;
+  end;
+
   if (CurPageID = wpSelectComponents) and
      WizardIsComponentSelected('ReShade') and
+     (not WizardIsComponentSelected('ReShadeRuntime')) and
      (not ReShadeWarnShown) and
      (not HasReShade(WizardDirValue)) then
   begin
@@ -211,16 +484,19 @@ end;
 function UpdateReadyMemo(Space, NewLine, MemoUserInfoInfo, MemoDirInfo,
   MemoTypeInfo, MemoComponentsInfo, MemoGroupInfo, MemoTasksInfo: string): string;
 var
-  ModeText: string;
+  ModeLabel, AsiPath: string;
 begin
-  if RadioAuto.Checked then
-    ModeText := 'Auto-detect (' + GetSelectedRuntimeMode() + ' -> ' + GetAsiInstallDir('') + ')'
+  if RadioVise.Checked then
+    ModeLabel := 'VISE (plugins\)'
   else
-    ModeText := GetSelectedRuntimeMode() + ' (' + GetAsiInstallDir('') + ')';
+    ModeLabel := 'VODKA / Standalone ASI (mods\)';
+
+  AsiPath := AddBackslash(GetAsiInstallDir('')) + 'ShutterSix.asi';
 
   Result :=
     MemoDirInfo + NewLine + NewLine +
-    'Runtime mode:' + NewLine + Space + ModeText + NewLine + NewLine +
+    'Runtime mode:' + NewLine + Space + ModeLabel + NewLine +
+    Space + 'ShutterSix.asi -> ' + AsiPath + NewLine + NewLine +
     MemoTypeInfo + NewLine + NewLine +
     MemoComponentsInfo + NewLine + NewLine +
     'LUT storage:' + NewLine + Space + ExpandConstant('{localappdata}\ShutterSix\luts\');

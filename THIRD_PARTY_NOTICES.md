@@ -146,10 +146,12 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ---
 
-## 5. ReShade Add-on API (`crosire/reshade`, `v6.8.0`)
+## 5. ReShade Add-on API (`crosire/reshade`, `v6.8.0`) & Runtime (`v6.9.1`)
 
-Vendored in `third_party/reshade/`. Used for the optional `ShutterSix_Pipe.addon64` ReShade
-integration (effect runtime hooks, depth access, uniform/LUT binding, and frame capture).
+Vendored headers in `third_party/reshade/` (`v6.8.0`, ABI 20) are used for compiling
+`ShutterSix_Pipe.addon64`. The optional bundled runtime in `third_party/reshade_runtime/`
+(`ReShade64.dll` `6.9.1.2251` with Add-on Support, plus `ReShade.fxh` and `ReShadeUI.fxh` from
+`crosire/reshade-shaders`) is redistributed unchanged under the BSD-3-Clause license below.
 
 ```text
 Copyright (c) 2014 Patrick Mours
