@@ -23,6 +23,7 @@ inline constexpr uint32_t kDepthAvailable = 1u << 2;
 inline constexpr uint32_t kLutLoaded = 1u << 3;
 inline constexpr uint32_t kShaderActive = 1u << 4;
 inline constexpr uint32_t kCaptureBusy = 1u << 5;
+inline constexpr uint32_t kPreviewBusy = 1u << 6;
 } // namespace PipeFlags
 
 namespace UiFlags {
@@ -37,6 +38,7 @@ inline constexpr uint32_t kTimePaused = 1u << 7;
 inline constexpr uint32_t kPlayerRelativePath = 1u << 8;
 inline constexpr uint32_t kBypassAllShaders = 1u << 9;
 inline constexpr uint32_t kKeyCaptureActive = 1u << 10; // pipe -> ASI: the Keys tab waits for a key, hotkeys pause
+inline constexpr uint32_t kMcpBridgeActive = 1u << 11;  // ASI -> pipe: Local MCP Named Pipe server is active
 } // namespace UiFlags
 
 namespace CaptureFlags {
@@ -161,8 +163,10 @@ struct alignas(64) ShutterSixIpcBlock {
     uint8_t nrHookState = 0u;         // pipe -> UI: bit0=tuningWritable, bit1=multipassOk, bit2=dedicatedHandles
     uint8_t nrPad[2]{};
 
-    // 0x1F0: Reserved for future ABI-compatible expansion
-    uint8_t reserved[16]{};
+    // 0x1F0: MCP fast-preview handshake (8 bytes) & reserved space (8 bytes)
+    uint32_t previewReqSeq = 0u;      // ASI/MCP -> pipe: request clean preview JPEG + depth grid
+    uint32_t previewAckSeq = 0u;      // pipe -> ASI/MCP: preview files written
+    uint8_t reserved[8]{};
 };
 
 static_assert(sizeof(ShutterSixIpcBlock) == 512, "ShutterSixIpcBlock must be exactly 512 bytes");

@@ -9,3 +9,6 @@ out/
 *.lib
 ViceCam.ini
 ViceCamWaypoints.ini
+__pycache__/
+*.pyc
+.pytest_cache/

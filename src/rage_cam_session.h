@@ -76,6 +76,7 @@ struct SessionSnapshot {
     bool camExists = false;
     bool camIsActive = false;
     bool camIsRendering = false;
+    bool photoModeLive = false;
     int32_t lastCreateStatus = VISE_OK;
     int32_t lastRenderStatus = VISE_OK;
     std::string camType = "NONE";
@@ -103,6 +104,17 @@ public:
 
     void JumpToWaypoint(const vise_host_api_v1* host, const Config& cfg, const Waypoint& wp) noexcept;
     void RecallSlot(const vise_host_api_v1* host, const Config& cfg, const CameraSlot& slot) noexcept;
+    bool SetPose(const vise_host_api_v1* host,
+                 const Config& cfg,
+                 float x,
+                 float y,
+                 float z,
+                 float pitchDeg,
+                 float yawDeg,
+                 float rollDeg,
+                 float fovDeg,
+                 float nearClip,
+                 bool activateIfNeeded = true) noexcept;
     void RepositionPlayer(const vise_host_api_v1* host, float x, float y, float z, float headingDeg) noexcept;
     void BeginTeleport(const vise_host_api_v1* host,
                        const Config& cfg,

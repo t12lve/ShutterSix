@@ -209,6 +209,51 @@ bool WritePngRgba8(const std::filesystem::path& path,
     return WritePngGeneric(path, rgba, width, height, 4, error);
 }
 
+bool WriteJpegRgb8(const std::filesystem::path& path,
+                   const uint8_t* rgb,
+                   uint32_t width,
+                   uint32_t height,
+                   int quality,
+                   std::string* error) {
+    if (rgb == nullptr || width == 0 || height == 0) {
+        SetError(error, "Invalid JPEG pixel buffer or dimensions.");
+        return false;
+    }
+    if (width > static_cast<uint32_t>(std::numeric_limits<int>::max() / 3) ||
+        height > static_cast<uint32_t>(std::numeric_limits<int>::max())) {
+        SetError(error, "JPEG dimensions exceed stb_image_write limits.");
+        return false;
+    }
+    if (path.has_parent_path()) {
+        std::error_code ec;
+        std::filesystem::create_directories(path.parent_path(), ec);
+        if (ec) {
+            SetError(error, "Failed to create JPEG output directory: " + ec.message());
+            return false;
+        }
+    }
+    std::ofstream ofs(path, std::ios::binary | std::ios::trunc);
+    if (!ofs.is_open()) {
+        SetError(error, "Failed to open JPEG file for writing: " + path.string());
+        return false;
+    }
+    const int clampedQ = std::clamp(quality, 10, 100);
+    const int ok = stbi_write_jpg_to_func(
+        &StbStreamWriteCallback,
+        &ofs,
+        static_cast<int>(width),
+        static_cast<int>(height),
+        3,
+        rgb,
+        clampedQ);
+    ofs.flush();
+    if (ok == 0 || !ofs.good()) {
+        SetError(error, "Failed to encode/write JPEG file: " + path.string());
+        return false;
+    }
+    return true;
+}
+
 bool WritePngSdrFromFloatRgba(const std::filesystem::path& path,
                               const float* rgba,
                               uint32_t width,

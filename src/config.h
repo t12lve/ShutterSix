@@ -137,6 +137,8 @@ struct Config {
     int defaultNrMode = 0;        // 0=Off, 1=Live, 2=CaptureOnly
     int frameSkipCount = 1;       // 1..10 frames
     std::string captureDir;       // default %USERPROFILE%\Pictures\ShutterSix
+    // [mcp]
+    bool mcpEnabled = false;      // Opt-in local-only Named Pipe bridge for AI agents (zero networking)
     // [layout]
     std::string keyboardLayout = "AUTO"; // AUTO | QWERTY | AZERTY
     // [keys]
@@ -160,6 +162,7 @@ void SaveHudMode(const std::filesystem::path& moduleDir, HudMode mode);
 void SaveHudCorner(const std::filesystem::path& moduleDir, HudCorner corner);
 void SaveMenuScale(const std::filesystem::path& moduleDir, float scale);
 void SaveControlTuning(const std::filesystem::path& moduleDir, float padLookRate, float responseExpo, float mouseSens);
+void SaveMcpEnabled(const std::filesystem::path& moduleDir, bool enabled);
 void SaveCameraSlots(const std::filesystem::path& moduleDir, const std::array<CameraSlot, kNumCameraSlots>& slots);
 s6::optics::NrFilterSettings LoadDlssNrFilter(const std::filesystem::path& moduleDir);
 void SaveDlssNrFilter(const std::filesystem::path& moduleDir, const s6::optics::NrFilterSettings& settings);

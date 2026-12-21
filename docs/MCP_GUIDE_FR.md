@@ -1,0 +1,176 @@
+# ShutterSix MCP (Bêta) — Guide de Photographie IA (Français)
+
+> **FONCTIONNALITÉ EN BÊTA** · **100 % local · Zéro réseau · Opt-in**  
+> ShutterSix MCP est actuellement en **bêta** — les outils et réglages peuvent évoluer selon vos retours. ShutterSix n'ouvre aucun port TCP/UDP : le pont intégré écoute uniquement sur un tube nommé Windows local (`\\.\pipe\ShutterSix_MCP_v1`, flag noyau `PIPE_REJECT_REMOTE_CLIENTS`) et reste **désactivé par défaut** (`[mcp] enabled=0`).
+
+Pilote **ShutterSix** et le **Mode Photo natif de GTA VI** avec une simple phrase en français ou en anglais depuis n'importe quel agent IA compatible MCP : **Antigravity, OpenCode, Claude Desktop, Claude Code, Codex CLI, Cursor**, y compris avec des modèles rapides ou locaux (**Mistral, DeepSeek Flash, Qwen, Llama**).
+
+---
+
+## 1. Prérequis (2 minutes)
+
+1. **ShutterSix `v0.5.0+`** installé dans GTA VI (`VODKA\mods\ShutterSix.asi` + `ShutterSix_Pipe.addon64` + `ShutterSix_Optics.fx` recommandés pour l'aperçu visuel, l'autofocus bokeh, les LUTs, DLSS 5 et la capture RAW EXR).
+2. **Python 3.10+** installé sur Windows (`python --version`).
+3. Installe le SDK MCP Python officiel une seule fois :
+   ```powershell
+   pip install -r tools\shuttersix-mcp\requirements.txt
+   ```
+   *(Si tu as utilisé l'installeur Windows, le serveur MCP est déjà copié dans `<DossierJeu>\ShutterSix_MCP\` — lance `pip install -r "<DossierJeu>\ShutterSix_MCP\requirements.txt"`.)*
+
+---
+
+## 2. Activer le pont MCP dans le jeu (Opt-in)
+
+Au choix :
+
+- **En jeu (instantané) :** lance GTA VI, ouvre le tiroir ShutterSix (**`Insert`**), onglet **`Capture`** → **`Viewport Guards`**, et coche **`Local MCP Bridge (AI Agents - Beta)`**. Une pastille verte **`MCP BETA`** s'affiche dans l'en-tête du tiroir.
+- **Via le fichier INI :** édite `%LOCALAPPDATA%\ShutterSix\ShutterSix.ini` et ajoute/modifie :
+  ```ini
+  [mcp]
+  enabled=1
+  ```
+  *(Rechargé à chaud en moins de 500 ms, sans redémarrer le jeu.)*
+
+---
+
+## 3. Connecter ton agent IA (Configurations prêtes à copier)
+
+Remplace `D:/ShutterSix/tools/shuttersix-mcp/server.py` par ton vrai chemin (par exemple `E:/vodkaGTA/VODKA/ShutterSix_MCP/server.py` si tu as utilisé l'installeur Windows). Tous les modèles de config sont aussi disponibles dans [`tools/shuttersix-mcp/configs/`](../tools/shuttersix-mcp/configs/).
+
+### Google Antigravity
+Ajoute dans `~/.gemini/antigravity/mcp_config.json` (ou la config MCP de ton workspace) :
+```json
+{
+  "mcpServers": {
+    "shuttersix": {
+      "command": "python",
+      "args": ["D:/ShutterSix/tools/shuttersix-mcp/server.py"]
+    }
+  }
+}
+```
+
+### OpenCode (DeepSeek Flash, Mistral, Claude, GPT, Ollama…)
+Ajoute dans `opencode.json` (racine du projet ou `~/.config/opencode/opencode.json`) :
+```json
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "shuttersix": {
+      "type": "local",
+      "command": ["python", "D:/ShutterSix/tools/shuttersix-mcp/server.py"],
+      "enabled": true
+    }
+  }
+}
+```
+
+### Claude Desktop
+Ajoute dans `%APPDATA%\Claude\claude_desktop_config.json`, puis redémarre Claude Desktop :
+```json
+{
+  "mcpServers": {
+    "shuttersix": {
+      "command": "python",
+      "args": ["D:/ShutterSix/tools/shuttersix-mcp/server.py"]
+    }
+  }
+}
+```
+
+### Claude Code (CLI)
+Une seule commande dans PowerShell :
+```powershell
+claude mcp add shuttersix -- python D:/ShutterSix/tools/shuttersix-mcp/server.py
+```
+
+### OpenAI Codex CLI
+Ajoute dans `%USERPROFILE%\.codex\config.toml` :
+```toml
+[mcp_servers.shuttersix]
+command = "python"
+args = ["D:/ShutterSix/tools/shuttersix-mcp/server.py"]
+```
+
+### Cursor
+Ajoute dans `.cursor/mcp.json` (ou les réglages MCP globaux de Cursor) :
+```json
+{
+  "mcpServers": {
+    "shuttersix": {
+      "command": "python",
+      "args": ["D:/ShutterSix/tools/shuttersix-mcp/server.py"]
+    }
+  }
+}
+```
+
+---
+
+## 4. Exemples en une seule phrase (pensé pour les petits modèles !)
+
+ShutterSix MCP embarque un outil studio tout-en-un appelé **`shoot_photo`**, spécialement conçu pour que les **petits modèles rapides** (**Mistral, DeepSeek Flash, Qwen, Llama**) réussissent autant que les gros modèles multimodaux. Le serveur calcule lui-même la géométrie 3D RAGE Z-up, la règle des tiers, la recherche floue dans tes 45 LUTs, et **l'autofocus réel sur le tampon de profondeur `R32F`** — l'IA n'a jamais besoin d'inventer des coordonnées XYZ ni des valeurs brutes de profondeur.
+
+### Phrases prêtes à tester
+- **Portrait 85 mm + Bokeh + Golden Hour :**  
+  *« Prends un portrait 85 mm golden hour de mon perso en contre-plongée sur le tiers gauche avec un gros bokeh crémeux et capture en RAW. »*
+- **Format vertical Instagram 4:5 + Masque cutout :**  
+  *« Fais un cliché vertical 4:5 éditorial luxe plein pied avec bokeh portrait et masque cutout du joueur, puis capture. »*
+- **Nuit néon pluvieuse + DLSS 5 2 passes :**  
+  *« Cadre un plan large cinéma 21:9 de nuit sous la pluie façon néon avec DLSS 5 Photoreal 2 passes et capture en RAW. »*
+- **Photo auto (Car Hero) :**  
+  *« Prends une photo basse 35 mm coucher de soleil Miami sur la voiture avec masque cutout véhicule. »*
+- **Fisheye skate :**  
+  *« Fais un plan fisheye 12 mm très bas en angle cassé avec un rendu film vintage. »*
+- **Mode visuel itératif (agents multimodaux — Antigravity, Claude, GPT) :**  
+  *« Prépare un gros plan trois-quarts en Noir & Blanc, montre-moi d'abord l'aperçu `preview_frame` sans capturer pour qu'on peaufine ensemble, puis lance `capture_raw`. »*
+
+---
+
+## 5. Astuces pour les petits modèles (Mistral, DeepSeek Flash, LLM locaux)
+
+Si tu utilises un petit modèle rapide ou sans vision :
+1. **Formule une phrase claire** avec le type de plan (`portrait`, `closeup`, `full_body`, `wide_cinematic`, `car_hero`, `fisheye_skate`), l'angle (`front`, `three_quarter_right`, `low_heroic`, `high_angle`, `dutch_left`), l'ambiance (`golden_hour`, `sunset_miami`, `neon_night`, `rainy_cyber`, `noir_bw`, `kodak_cinema`, `vintage_film`, `luxury_editorial`) et le bokeh (`off`, `subtle`, `portrait`, `creamy`).
+2. **Garde `autofocus=True` et `capture=True`** (valeurs par défaut) : `shoot_photo` lit automatiquement la vraie distance du sujet dans le depth buffer de GTA VI pour que le visage soit parfaitement net, puis sauvegarde le bundle complet `.exr` + `.png` + `_depth.tif` + `.json`.
+3. Instruction système optionnelle à coller dans OpenCode / Mistral / Ollama :
+   > *« Pour prendre une photo dans GTA VI, appelle toujours l'outil `shoot_photo` du serveur MCP `shuttersix` en une seule étape avec `autofocus=True`. N'invente jamais de coordonnées 3D ni de distance de profondeur brute. »*
+
+---
+
+## 6. Référence complète des outils MCP (17 outils + 4 ressources + 4 prompts)
+
+| Outil | Rôle |
+| :--- | :--- |
+| **`shoot_photo`** | **Macro studio en 1 appel :** prise de contrôle FreeCam / Mode Photo natif, timestop, masquage HUD, cadrage polaire, règle des tiers, focale, ambiance/météo/LUT, autofocus depth + bokeh 6 lames, DLSS 5 NR, hotsampling et capture RAW. |
+| `get_scene_state` | État complet en direct : caméra, `photo_mode_live`, position/cap du joueur, optique, LUT, DLSS 5 NR, atmosphère, viewport, slots, lumières, chemins. |
+| `preview_frame` | Capture un aperçu JPEG propre post-FX (`<=1280px`, zéro UI/toast ShutterSix) renvoyé directement en `Image` MCP pour inspection visuelle. |
+| `sample_depth` | Lit la vraie profondeur linéaire `R32F` au point `(u, v)` ou sur une zone 3×3 (`center`, `mid_left`…) et règle l'autofocus DoF optique en 1 clic (`apply_focus=True`). |
+| `set_photo_mode` | Active/quitte la FreeCam (compatible Mode Photo natif et jeu libre), reset caméra, timestop, ralenti (`0.01x–4.0x`), frame-skip (`+1..+10`), masquage HUD, ouverture/fermeture tiroir. |
+| `frame_subject` | Orbite polaire autour du joueur (`"player"`) ou d'un point `[x, y, z]` (`azimuth_deg`, `elevation_deg`, `distance_m`, `focal_mm`, `rule_of_thirds_x/y`, `roll_deg`). |
+| `set_camera_pose` | Position absolue RAGE Z-up (`pos`, `pitch`, `yaw`, `roll`, `focal_mm`/`vfov_deg`, `near_clip`). |
+| `move_camera` | Déplacement fin relatif à la caméra (`forward_m`, `right_m`, `up_m`, deltas d'angles et de focale). |
+| `set_optics_and_bokeh` | Focale `12–600 mm`, roulis, near clip, bokeh 6 lames (`f/1.2–f/22`), désactivation DoF natif, Fisheye (`stereographic`/`equidistant`/`equisolid`), persistance LOD. |
+| `list_luts` | Liste toutes les LUTs `.cube` installées (5 Starter + 40 ShutterSixPLUS + User). |
+| `set_color_and_luts` | Applique une LUT `.cube` (recherche floue ; `""` la retire), intensité, grain, vignettage, bypass shaders. |
+| `set_dlss5` | DLSS 5 NR (`off`/`live`/`capture_only`), 6 presets + Custom, `1–3` passes, style/structure/ton/peau et repli Standalone NR. |
+| `set_atmosphere` | Heure (`0–24h`), pause horloge, météo (`sun`, `rain`, `thunder`, `fog`, `hail`, `snow`, `wind`), humidité, flaques, suppression barres noires, `release_world`. |
+| `manage_studio_lights` | Lumières studio Point & Spot illimitées (attache `world`/`camera`/`subject`, Kelvin/RGB, cônes, ombres, sauvegarde/chargement JSON). |
+| `manage_slots_and_paths` | Sauvegarde/rappel des Slots caméra `1–5` et gestion complète des chemins Catmull-Rom Dolly Cam. |
+| `set_actor_and_hotsampling` | Visibilité/invulnérabilité/déplacement/téléportation du joueur, gel des PNJ et Hotsampling sans bordure (`4:5`, `2:3`, `1:1`, `21:9`, `4K`, `6K`, `8K`, `restore_native`). |
+| `capture_raw` | Déclenche l'export multi-passes complet (`.exr`, `.tif`, `.png`, `_depth.tif`, `_mask.png`, Dual NR, `.json`) et retourne les chemins exacts des fichiers écrits. |
+
+**Ressources MCP :** `shuttersix://state`, `shuttersix://luts`, `shuttersix://presets`, `shuttersix://diagnostics`.  
+**Prompts guidés MCP :** `take_portrait`, `cinematic_wide`, `editorial_instagram_4x5`, `car_hero_shot`.
+
+---
+
+## 7. Dépannage rapide
+
+- **`ShutterSix MCP bridge is not running on \\.\pipe\ShutterSix_MCP_v1`**  
+  Vérifie que GTA VI tourne avec ShutterSix `v0.5.0+`, ouvre le tiroir (`Insert`) → onglet `Capture` → coche **`Local MCP Bridge (AI Agents - Beta)`** (ou mets `[mcp] enabled=1` dans `%LOCALAPPDATA%\ShutterSix\ShutterSix.ini`).
+- **`preview_frame` ou `capture_raw` indique que le pipe ReShade n'est pas actif**  
+  L'aperçu visuel, l'autofocus depth, les LUTs, le bokeh optique, DLSS 5 et la capture RAW EXR nécessitent `ShutterSix_Pipe.addon64` sous ReShade 6.8/6.9 (badge `PIPE: RESHADE`). La caméra, le Mode Photo natif, la météo, les lumières studio et le hotsampling fonctionnent aussi en mode Standalone.
+- **Vérifier le serveur MCP sans lancer GTA VI :**
+  ```powershell
+  python tools\shuttersix-mcp\test_mcp_server.py
+  ```

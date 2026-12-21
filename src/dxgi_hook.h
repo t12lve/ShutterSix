@@ -24,4 +24,10 @@ void ToggleTelemetryStrip();
 // Updates gamepad stick look speed/curve and mouse sensitivity live and persists to ShutterSix.ini.
 void SetControlTuning(float padLookRate, float responseExpo, float mouseSens);
 
+// Enables or disables the opt-in local-only MCP Named Pipe bridge and persists to ShutterSix.ini.
+void SetMcpEnabled(bool enabled);
+
+// Opens or closes the Rangefinder Right Drawer programmatically (e.g., from MCP).
+void SetDrawerOpen(bool open);
+
 } // namespace vc::DxgiHook

@@ -69,6 +69,8 @@ struct RangefinderViewModel {
     bool gameHudHidden = false;
     bool letterboxRemoved = false;
     bool focusLossGuard = false;
+    bool mcpEnabled = false;
+    bool mcpBridgeActive = false;
     bool timePaused = false;
     bool useHardPause = true;
     float timeScale = 1.0f;

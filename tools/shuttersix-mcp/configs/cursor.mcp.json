@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "shuttersix": {
+      "command": "python",
+      "args": [
+        "D:/ShutterSix/tools/shuttersix-mcp/server.py"
+      ]
+    }
+  }
+}

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ShutterSix — Guide d'utilisation v0.4.0</title>
+<title>ShutterSix — Guide d'utilisation v0.5.0</title>
 <style>
   :root {
     --bg-void: #0F1012;
@@ -566,7 +566,7 @@
       </svg>
       <div>
         <div class="brand-title">SHUTTERSIX</div>
-        <div class="brand-sub">Guide d'utilisation v0.4.0</div>
+        <div class="brand-sub">Guide d'utilisation v0.5.0</div>
       </div>
     </div>
 
@@ -579,6 +579,7 @@
       <a class="nav-link" href="#onglets">5. Onglets &amp; Toasts</a>
       <a class="nav-link" href="#captures">6. Captures RAW &amp; LUTs</a>
       <a class="nav-link" href="#config">7. Config &amp; Dépannage</a>
+      <a class="nav-link" href="#mcp">8. Photographe IA (MCP Bêta)</a>
     </nav>
 
     <div class="sidebar-foot">
@@ -603,7 +604,7 @@
     <!-- 1. Premier lancement -->
     <section id="demarrage">
       <h2><span class="sec-num">01</span> Premier lancement (VODKA / VISE + ReShade 6.9.1)</h2>
-      <p>L'installeur <code>ShutterSix-Setup-v0.4.0.exe</code> détecte automatiquement votre installation <strong>VODKA</strong> (<code>mods\</code>) ou <strong>VISE</strong> (<code>plugins\</code>). Si vous sélectionnez directement le dossier <code>mods</code> ou <code>plugins</code>, il remonte automatiquement d'un niveau pour éviter tout doublon <code>mods\mods\</code>.</p>
+      <p>L'installeur <code>ShutterSix-Setup-v0.5.0.exe</code> détecte automatiquement votre installation <strong>VODKA</strong> (<code>mods\</code>) ou <strong>VISE</strong> (<code>plugins\</code>). Si vous sélectionnez directement le dossier <code>mods</code> ou <code>plugins</code>, il remonte automatiquement d'un niveau pour éviter tout doublon <code>mods\mods\</code>.</p>
 
       <div class="grid-2">
         <div class="card">
@@ -791,7 +792,7 @@
         </div>
         <div class="card">
           <div class="card-title">Capture</div>
-          <p>Sorties multi-passes (<code>EXR FP16</code>, <code>TIFF 16-bit</code>, <code>PNG 8-bit</code>, <code>Depth 16-bit TIF</code> issu du <code>R32F</code>, masque cutout 2 frames Player/Vehicle/NPCs, Dual NR, sidecar JSON), presets Hotsampling (<code>4:5 IG</code>, <code>2:3</code>, <code>1:1</code>, <code>21:9</code>, <code>4K</code>, <code>6K</code>, <code>8K</code> + restauration native), Timestop, Slow-Mo, Frame-Skip et garde Alt-Tab.</p>
+          <p>Sorties multi-passes (<code>EXR FP16</code>, <code>TIFF 16-bit</code>, <code>PNG 8-bit</code>, <code>Depth 16-bit TIF</code> issu du <code>R32F</code>, masque cutout 2 frames Player/Vehicle/NPCs, Dual NR, sidecar JSON), presets Hotsampling (<code>4:5 IG</code>, <code>2:3</code>, <code>1:1</code>, <code>21:9</code>, <code>4K</code>, <code>6K</code>, <code>8K</code> + restauration native), Timestop, Slow-Mo, Frame-Skip, garde Alt-Tab et case <strong>Local MCP Bridge (AI Agents - Beta)</strong> (opt-in local uniquement).</p>
         </div>
         <div class="card">
           <div class="card-title">Rig</div>
@@ -856,7 +857,7 @@
           <tbody>
             <tr>
               <td><code>%LOCALAPPDATA%\ShutterSix\ShutterSix.ini</code></td>
-              <td>Raccourcis clavier/manette (onglet <code>Keys</code>), vitesse/courbe joysticks &amp; souris, filtre &amp; passes DLSS 5 (section <code>[dlss5]</code>), disposition AZERTY/QWERTY, dossier de capture, slots caméra 1–5 et <code>keys_version=2</code> (rechargement à chaud).</td>
+              <td>Raccourcis clavier/manette (onglet <code>Keys</code>), vitesse/courbe joysticks &amp; souris, filtre &amp; passes DLSS 5 (section <code>[dlss5]</code>), pont local MCP (<code>[mcp] enabled=0|1</code>), disposition AZERTY/QWERTY, dossier de capture, slots caméra 1–5 et <code>keys_version=2</code> (rechargement à chaud).</td>
             </tr>
             <tr>
               <td><code>%LOCALAPPDATA%\ShutterSix\ShutterSixPaths.json</code></td>
@@ -891,8 +892,21 @@
       </details>
     </section>
 
+    <!-- 8. Photographe IA (MCP Bêta) -->
+    <section id="mcp">
+      <h2><span class="sec-num">08</span> Piloter ShutterSix par IA (Serveur MCP — Bêta)</h2>
+      <p>Depuis la <strong>v0.5.0</strong>, ShutterSix intègre en <strong>bêta</strong> un pont local optionnel permettant à n'importe quel agent IA MCP (<strong>Antigravity, OpenCode, Claude Desktop, Claude Code, Codex CLI, Cursor</strong> — y compris des petits modèles comme <strong>Mistral</strong> ou <strong>DeepSeek Flash</strong>) de cadrer, régler la focale, le bokeh autofocus sur la vraie depth map, la météo, les LUTs, DLSS 5 et capturer en RAW d'une simple phrase.</p>
+      <div class="note"><strong>Bêta · Sécurité 100 % locale :</strong> fonctionnalité expérimentale en cours d'évolution. Le pont n'ouvre <strong>aucun port réseau</strong> (TCP/UDP) : il utilise exclusivement un tube nommé Windows local (<code>\\.\pipe\ShutterSix_MCP_v1</code> avec <code>PIPE_REJECT_REMOTE_CLIENTS</code>) et reste <strong>désactivé par défaut</strong>.</div>
+      <ul>
+        <li><strong>Activer le pont en jeu :</strong> tiroir (<span class="kbd">Insert</span>) → onglet <code>Capture</code> → cochez <strong>Local MCP Bridge (AI Agents - Beta)</strong> (une pastille verte <code>MCP BETA</code> s'affiche en haut du tiroir), ou mettez <code>[mcp] enabled=1</code> dans <code>ShutterSix.ini</code>.</li>
+        <li><strong>Installer le SDK MCP (une fois) :</strong> <code>pip install -r ShutterSix_MCP\requirements.txt</code> (Python 3.10+).</li>
+        <li><strong>Connecter votre client IA :</strong> pointez votre configuration MCP vers <code>python &lt;chemin&gt;\ShutterSix_MCP\server.py</code>. Des configurations prêtes à copier (Antigravity, OpenCode, Claude, Codex, Cursor) et des exemples de prompts sont fournis dans <code>ShutterSix_Docs\MCP_GUIDE_FR.md</code> et <code>MCP_GUIDE_EN.md</code>.</li>
+        <li><strong>Macro 1 appel <code>shoot_photo</code> :</strong> conçu pour que même un petit modèle (Mistral / DeepSeek Flash) réussisse un portrait 85 mm, un plan cinéma 21:9 ou un shot 4:5 Instagram avec autofocus profondeur + bokeh 6 lames + capture RAW en une seule instruction.</li>
+      </ul>
+    </section>
+
     <footer class="footer">
-      <span>ShutterSix v0.4.0 — Fork de PEVsufferer/ViceCam (GNU GPL v3)</span>
+      <span>ShutterSix v0.5.0 — Fork de PEVsufferer/ViceCam (GNU GPL v3)</span>
       <span>100% local · Zéro réseau · <a href="https://streamlabs.com/t12lve/tip" target="_blank" rel="noopener noreferrer" style="color:var(--ink-2);">Soutenir (don libre)</a></span>
     </footer>
   </main>

@@ -33,6 +33,7 @@ namespace s6::drawer {
     X(int32_t, foliageLodPersist, foliageLodPersist)      \
     X(int32_t, nativeDofDisabled, nativeDofDisabled)      \
     X(int32_t, focusLossGuard, focusLossGuard)            \
+    X(int32_t, mcpEnabled, mcpEnabled)                    \
     X(int32_t, useHardPause, useHardPause)                \
     X(float, timeScale, timeScale)                        \
     X(float, timeOfDayHours, timeOfDayHours)              \

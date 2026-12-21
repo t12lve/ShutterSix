@@ -53,6 +53,14 @@ bool WritePngRgba8(const std::filesystem::path& path,
                    uint32_t height,
                    std::string* error = nullptr);
 
+// Fast 8-bit RGB JPEG writer via stb_image_write (handles Windows Unicode paths).
+bool WriteJpegRgb8(const std::filesystem::path& path,
+                   const uint8_t* rgb,
+                   uint32_t width,
+                   uint32_t height,
+                   int quality = 85,
+                   std::string* error = nullptr);
+
 // Convenience helper: writes a lossless 8-bit SDR PNG from a linear/HDR float RGBA buffer.
 bool WritePngSdrFromFloatRgba(const std::filesystem::path& path,
                               const float* rgba,

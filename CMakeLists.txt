@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
 
-project(ShutterSix VERSION 0.4.0 LANGUAGES C CXX)
+project(ShutterSix VERSION 0.5.0 LANGUAGES C CXX)
 
 # One version source: project(VERSION) (+ prerelease suffix) -> build/gen/version.h, used by code, version.rc and packaging.
 set(VICECAM_VERSION_SUFFIX "")
@@ -96,6 +96,9 @@ add_library(ShutterSix SHARED
     src/paths/spline_path.cpp
     src/lights/light_rig.h
     src/lights/light_rig.cpp
+    src/mcp/mcp_framing.h
+    src/mcp/mcp_bridge.h
+    src/mcp/mcp_bridge.cpp
     src/lut/cube_lut.h
     src/lut/cube_lut.cpp
     src/ui/rangefinder_style.h

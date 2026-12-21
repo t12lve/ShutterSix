@@ -92,6 +92,8 @@ struct PipeContext {
     int activeLutSize = 33;
 
     uint32_t lastCaptureReqSeq = 0u;
+    uint32_t lastPreviewReqSeq = 0u;
+    bool previewBusy = false;
     CapturePhase capturePhase = CapturePhase::Idle;
     uint32_t captureWaitFrames = 0u;
     uint64_t captureWaitUntilEval = 0u; // NGX evaluation count to reach before the shot

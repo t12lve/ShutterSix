@@ -4,6 +4,16 @@ All notable changes to **ShutterSix** (GPL-3.0-or-later fork of [PEVsufferer/Vic
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.0] - 2026-12-21
+
+### Added
+- **Universal AI Photographer MCP Server — Beta (`tools/shuttersix-mcp/`):** Standard `stdio` Python MCP server (Beta) compatible with **Antigravity, OpenCode, Claude Desktop, Claude Code, Codex CLI, and Cursor** (with ready-to-copy client config templates in `tools/shuttersix-mcp/configs/`).
+- **Small-Model-Friendly 1-Call Studio Macro (`shoot_photo`):** Engineered specifically so lightweight and fast models (**Mistral, DeepSeek Flash, Qwen, Llama**) nail complete GTA VI shots from a single natural-language sentence — server-side RAGE Z-up polar framing, rule-of-thirds offsets, fuzzy `.cube` LUT resolver, real `R32F` depth-buffer autofocus + 6-blade bokeh, DLSS 5 NR presets, hotsampling aspect ratio, and RAW multi-pass capture.
+- **17 Orthogonal MCP Tools + 4 Resources + 4 Prompts:** Full programmatic access to **Native Photo Mode** (`photo_mode_live` + automatic `photo_cam` takeover), 6-DoF camera pose/orbit/nudge, `preview_frame` live post-FX JPEG visual loop, `sample_depth` autofocus, 35 mm optics/fisheye/bokeh, 45 LUTs, DLSS 5 NR (1–3 passes + Standalone), atmosphere, uncapped studio lights, Catmull-Rom Dolly paths, slots 1–5, actor controls, hotsampling, and RAW capture.
+- **Opt-In Local-Only In-Game MCP Bridge — Beta (`src/mcp/mcp_bridge.{h,cpp}`, `src/mcp/mcp_framing.h`):** Zero network sockets — listens exclusively on `\\.\pipe\ShutterSix_MCP_v1` with `PIPE_REJECT_REMOTE_CLIENTS`, disabled by default (`[mcp] enabled=0`), toggleable live via **`Capture > Local MCP Bridge (AI Agents - Beta)`** with a green `MCP BETA` status chip in the Rangefinder drawer.
+- **Fast Post-FX Preview & 64×36 Linear Depth Grid Handshake (`src/ipc/shuttersix_ipc.h`, `src/pipe/pipe_capture.cpp`):** Added ABI-safe `previewReqSeq` / `previewAckSeq` inside the 512-byte IPC block (zero size change), fast `WriteJpegRgb8` preview export (`<=1280px`, zero ShutterSix UI/toasts), 64×36 linear `R32F` depth grid + 3×3 zone medians (`mcp_depth_grid.json`), and `mcp_last_capture.json` manifest emission for exact RAW file reporting.
+- **Bilingual EN & FR MCP Guides (`docs/MCP_GUIDE_EN.md`, `docs/MCP_GUIDE_FR.md`):** Complete setup guides for all 6 major MCP clients plus prompt engineering tips for small models, bundled into the Windows installer and release ZIPs alongside updated `docs/GUIDE.html`.
+
 ## [0.4.0] - 2026-12-21
 
 ### Added

@@ -15,6 +15,7 @@
 
 #include <array>
 #include <filesystem>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -82,6 +83,21 @@ void SetSpeed(float speed);
 void SetFov(float fovDeg);
 void SetRoll(float rollDeg);
 void SetNearClip(float nearClip);
+void SetCameraPose(float x,
+                   float y,
+                   float z,
+                   float pitchDeg,
+                   float yawDeg,
+                   float rollDeg,
+                   float fovDeg,
+                   float nearClip,
+                   bool activateIfNeeded = true);
+
+// Thread-safe IPC patch queue (applied inside SyncIpc right before committing to shared memory).
+void PatchPipeIpc(std::function<void(s6::ipc::ShutterSixIpcBlock&)> patchFn);
+s6::ipc::ShutterSixIpcBlock GetIpcSnapshot();
+void SetMcpBridgeActive(bool active) noexcept;
+std::filesystem::path GetDataDir();
 
 // Live runtime toggles (initialized from Config, editable in UI and preserved across ticks).
 void SetDamping(float damping);

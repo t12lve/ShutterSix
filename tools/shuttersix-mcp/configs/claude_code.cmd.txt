@@ -1,0 +1,1 @@
+claude mcp add shuttersix -- python D:/ShutterSix/tools/shuttersix-mcp/server.py

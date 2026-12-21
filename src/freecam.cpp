@@ -34,6 +34,7 @@ enum class CmdType : uint8_t {
     SetFov,
     SetRoll,
     SetNearClip,
+    SetCameraPose,
     ApplyFreeze,
 };
 
@@ -76,6 +77,10 @@ s6::lights::LightRig g_activeRig{};
 
 s6::ipc::IpcChannel g_ipc;
 s6::ipc::ShutterSixIpcBlock g_localIpc{};
+std::mutex g_ipcPatchMutex;
+std::vector<std::function<void(s6::ipc::ShutterSixIpcBlock&)>> g_pendingIpcPatches;
+s6::ipc::ShutterSixIpcBlock g_cachedIpcSnapshot{};
+std::atomic<bool> g_mcpBridgeActive{ false };
 uint64_t g_asiHeartbeat = 0;
 uint64_t g_lastSeenPipeHeartbeat = 0;
 ULONGLONG g_lastPipeBeatTick = 0;
@@ -211,6 +216,13 @@ void VISE_CALL OnScriptTick(const vise_host_api_v1* host, float dtSeconds) {
                 break;
             case CmdType::SetNearClip:
                 g_scriptSession.SetNearClip(host, cmd.value);
+                break;
+            case CmdType::SetCameraPose:
+                (void)g_scriptSession.SetPose(
+                    host, cfg,
+                    cmd.slot.pos[0], cmd.slot.pos[1], cmd.slot.pos[2],
+                    cmd.slot.pitch, cmd.slot.yaw, cmd.slot.roll,
+                    cmd.slot.vFovDeg, cmd.slot.nearClip, cmd.flag);
                 break;
             case CmdType::ApplyFreeze:
                 g_scriptSession.ApplyFreezeSetting(host, cmd.flag);
@@ -447,6 +459,7 @@ void SyncIpc(const Config& cfg, HWND gameHwnd, bool drawerOpen) {
         g_localIpc.nrHookState = peer.nrHookState;
         g_localIpc.captureAckSeq = peer.captureAckSeq;
         g_localIpc.captureErrorCode = peer.captureErrorCode;
+        g_localIpc.previewAckSeq = peer.previewAckSeq;
         g_localIpc.lutReloadSeq = peer.lutReloadSeq;
         g_localIpc.maskTarget = peer.maskTarget;
         g_localIpc.maskPhase = peer.maskPhase;
@@ -463,9 +476,12 @@ void SyncIpc(const Config& cfg, HWND gameHwnd, bool drawerOpen) {
         if (g_haveSentDrawerOpen && g_lastSentDrawerOpen && drawerOpen && !peerDrawerOpen) {
             g_pipeClosedDrawer.store(true, std::memory_order_release);
         }
-        // Preserve pipe-initiated captureReqSeq bumps.
+        // Preserve pipe-initiated captureReqSeq & previewReqSeq bumps.
         if (peer.captureReqSeq > g_localIpc.captureReqSeq) {
             g_localIpc.captureReqSeq = peer.captureReqSeq;
+        }
+        if (peer.previewReqSeq > g_localIpc.previewReqSeq) {
+            g_localIpc.previewReqSeq = peer.previewReqSeq;
         }
     }
 
@@ -512,6 +528,7 @@ void SyncIpc(const Config& cfg, HWND gameHwnd, bool drawerOpen) {
     if (ctrls.removeLetterbox) uiFlags |= s6::ipc::UiFlags::kLetterboxRemoved;
     if (cfg.focusLossGuard) uiFlags |= s6::ipc::UiFlags::kFocusLossGuard;
     if (ctrls.timePaused) uiFlags |= s6::ipc::UiFlags::kTimePaused;
+    if (g_mcpBridgeActive.load(std::memory_order_relaxed)) uiFlags |= s6::ipc::UiFlags::kMcpBridgeActive;
     g_localIpc.uiFlags = uiFlags;
 
     g_localIpc.pos[0] = snap.cam.pos[0];
@@ -568,7 +585,25 @@ void SyncIpc(const Config& cfg, HWND gameHwnd, bool drawerOpen) {
         s6::ipc::SetFixedString(g_localIpc.captureDir, sizeof(g_localIpc.captureDir), cfg.captureDir.c_str());
     }
 
+    // Apply queued MCP/runtime patches directly onto the outgoing IPC snapshot right before commit.
+    {
+        std::vector<std::function<void(s6::ipc::ShutterSixIpcBlock&)>> patches;
+        {
+            std::lock_guard<std::mutex> lock(g_ipcPatchMutex);
+            patches.swap(g_pendingIpcPatches);
+        }
+        for (const auto& fn : patches) {
+            if (fn) {
+                fn(g_localIpc);
+            }
+        }
+    }
+
     g_ipc.Write(g_localIpc);
+    {
+        std::lock_guard<std::mutex> lock(g_ipcPatchMutex);
+        g_cachedIpcSnapshot = g_localIpc;
+    }
 }
 
 bool IsPipeActive() noexcept {
@@ -684,6 +719,55 @@ void SetNearClip(float nearClip) {
     cmd.type = CmdType::SetNearClip;
     cmd.value = std::clamp(nearClip, 0.01f, 5.0f);
     PushCommand(std::move(cmd));
+}
+
+void SetCameraPose(float x,
+                   float y,
+                   float z,
+                   float pitchDeg,
+                   float yawDeg,
+                   float rollDeg,
+                   float fovDeg,
+                   float nearClip,
+                   bool activateIfNeeded) {
+    if (std::isfinite(nearClip) && nearClip > 0.0f) {
+        std::lock_guard<std::mutex> lock(g_mailboxMutex);
+        g_controls.nearClip = std::clamp(nearClip, 0.01f, 5.0f);
+    }
+    Command cmd{};
+    cmd.type = CmdType::SetCameraPose;
+    cmd.flag = activateIfNeeded;
+    cmd.slot.valid = true;
+    cmd.slot.pos[0] = x;
+    cmd.slot.pos[1] = y;
+    cmd.slot.pos[2] = z;
+    cmd.slot.pitch = pitchDeg;
+    cmd.slot.yaw = yawDeg;
+    cmd.slot.roll = rollDeg;
+    cmd.slot.vFovDeg = fovDeg;
+    cmd.slot.nearClip = nearClip;
+    PushCommand(std::move(cmd));
+}
+
+void PatchPipeIpc(std::function<void(s6::ipc::ShutterSixIpcBlock&)> patchFn) {
+    if (!patchFn) {
+        return;
+    }
+    std::lock_guard<std::mutex> lock(g_ipcPatchMutex);
+    g_pendingIpcPatches.push_back(std::move(patchFn));
+}
+
+s6::ipc::ShutterSixIpcBlock GetIpcSnapshot() {
+    std::lock_guard<std::mutex> lock(g_ipcPatchMutex);
+    return g_cachedIpcSnapshot;
+}
+
+void SetMcpBridgeActive(bool active) noexcept {
+    g_mcpBridgeActive.store(active, std::memory_order_release);
+}
+
+std::filesystem::path GetDataDir() {
+    return g_moduleDir;
 }
 
 void SetDamping(float damping) {

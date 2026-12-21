@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "shuttersix-mcp"
+version = "0.5.0"
+description = "Universal MCP server (Beta) for ShutterSix (GTA VI PC virtual photography & Native Photo Mode)"
+readme = "../../docs/MCP_GUIDE_EN.md"
+license = { text = "GPL-3.0-or-later" }
+requires-python = ">=3.10"
+dependencies = [
+    "mcp>=1.2.0",
+]
+
+[project.scripts]
+shuttersix-mcp = "server:main"
+
+[tool.setuptools]
+py-modules = ["server", "presets", "shuttersix_pipe"]

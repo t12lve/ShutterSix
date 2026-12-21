@@ -100,6 +100,34 @@ function Copy-StageTree {
             Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $stagePlusDir $_.Name) -Force
         }
     }
+
+    # Offline guides & Universal MCP Server
+    $docsDir = Join-Path $root "docs"
+    $stageDocsDir = Join-Path $StageDir "ShutterSix_Docs"
+    New-Item -ItemType Directory -Path $stageDocsDir -Force | Out-Null
+    foreach ($docName in @("GUIDE.html", "MCP_GUIDE_EN.md", "MCP_GUIDE_FR.md")) {
+        $docSrc = Join-Path $docsDir $docName
+        if (Test-Path -LiteralPath $docSrc -PathType Leaf) {
+            Copy-Item -LiteralPath $docSrc -Destination (Join-Path $stageDocsDir $docName) -Force
+        }
+    }
+
+    $mcpSrcDir = Join-Path $root "tools\shuttersix-mcp"
+    if (Test-Path -LiteralPath $mcpSrcDir -PathType Container) {
+        $stageMcpDir = Join-Path $StageDir "ShutterSix_MCP"
+        New-Item -ItemType Directory -Path $stageMcpDir -Force | Out-Null
+        Get-ChildItem -LiteralPath $mcpSrcDir -File | Where-Object { $_.Extension -in @(".py", ".txt", ".toml") } | ForEach-Object {
+            Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $stageMcpDir $_.Name) -Force
+        }
+        $mcpCfgSrc = Join-Path $mcpSrcDir "configs"
+        if (Test-Path -LiteralPath $mcpCfgSrc -PathType Container) {
+            $stageMcpCfg = Join-Path $stageMcpDir "configs"
+            New-Item -ItemType Directory -Path $stageMcpCfg -Force | Out-Null
+            Get-ChildItem -LiteralPath $mcpCfgSrc -File | ForEach-Object {
+                Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $stageMcpCfg $_.Name) -Force
+            }
+        }
+    }
 }
 
 $stageRoot = Join-Path $dist "_stage"

@@ -5,6 +5,7 @@
 #include "freecam.h"
 #include "hotsample.h"
 #include "lights/light_rig.h"
+#include "mcp/mcp_bridge.h"
 #include "optics/focal_math.h"
 #include "paths/spline_path.h"
 #include "ui/drawer_state.h"
@@ -85,6 +86,8 @@ void SyncVmFromRuntime(const Config& config) {
     g_vm.letterboxRemoved = ctrl.removeLetterbox;
     g_vm.gameHudHidden = ctrl.gameHudHidden;
     g_vm.focusLossGuard = Input::IsFocusLossGuardEnabled();
+    g_vm.mcpEnabled = config.mcpEnabled;
+    g_vm.mcpBridgeActive = s6::mcp::IsRunning();
     g_vm.timePaused = ctrl.timePaused;
     g_vm.useHardPause = ctrl.hardPause;
     g_vm.timeScale = ctrl.timeScale;
@@ -174,6 +177,7 @@ void ApplyEdits(const s6::drawer::State& a, const s6::drawer::State& b) {
     if (a.foliageLodPersist != b.foliageLodPersist) FreeCam::SetFoliageLodPersist(b.foliageLodPersist != 0);
     if (a.nativeDofDisabled != b.nativeDofDisabled) FreeCam::SetNativeDofDisabled(b.nativeDofDisabled != 0);
     if (a.focusLossGuard != b.focusLossGuard) Input::SetFocusLossGuard(b.focusLossGuard != 0);
+    if (a.mcpEnabled != b.mcpEnabled) DxgiHook::SetMcpEnabled(b.mcpEnabled != 0);
     if (a.useHardPause != b.useHardPause) FreeCam::SetTimestop(FreeCam::GetControls().timePaused, b.useHardPause != 0);
     if (a.timeScale != b.timeScale) FreeCam::SetTimeScale(b.timeScale);
     if (a.timeOfDayHours != b.timeOfDayHours) FreeCam::SetTimeOfDay(true, b.timeOfDayHours);

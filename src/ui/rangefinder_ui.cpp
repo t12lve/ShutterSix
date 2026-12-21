@@ -929,6 +929,10 @@ void RenderCaptureTab(RangefinderViewModel& vm,
         MarkDirty(cb);
     }
     if (ImGui::Checkbox("Telemetry Strip", &vm.telemetryVisible) && cb.onToggleTelemetry) { cb.onToggleTelemetry(); }
+    if (ImGui::Checkbox("Local MCP Bridge (AI Agents - Beta)", &vm.mcpEnabled)) { MarkDirty(cb); }
+    if (ImGui::IsItemHovered()) {
+        ImGui::SetTooltip("Opt-in BETA local-only Windows Named Pipe (\\\\.\\pipe\\ShutterSix_MCP_v1).\nZero network sockets. Lets Antigravity, OpenCode, Claude, Codex, Cursor frame and capture shots.");
+    }
 }
 
 void RenderRigTab(RangefinderViewModel& vm,
@@ -1186,6 +1190,7 @@ void RangefinderViewModel::SyncFromIpc(const s6::ipc::ShutterSixIpcBlock& ipc) n
     nativeDofDisabled = (ipc.uiFlags & s6::ipc::UiFlags::kNativeDofDisabled) != 0u;
     letterboxRemoved = (ipc.uiFlags & s6::ipc::UiFlags::kLetterboxRemoved) != 0u;
     focusLossGuard = (ipc.uiFlags & s6::ipc::UiFlags::kFocusLossGuard) != 0u;
+    mcpBridgeActive = (ipc.uiFlags & s6::ipc::UiFlags::kMcpBridgeActive) != 0u;
     timePaused = (ipc.uiFlags & s6::ipc::UiFlags::kTimePaused) != 0u;
     pathPlayerRelative = (ipc.uiFlags & s6::ipc::UiFlags::kPlayerRelativePath) != 0u;
     bypassAllShaders = (ipc.uiFlags & s6::ipc::UiFlags::kBypassAllShaders) != 0u;
@@ -1254,6 +1259,7 @@ void RangefinderViewModel::WriteToIpc(s6::ipc::ShutterSixIpcBlock& ipc) const no
     if (nativeDofDisabled) ui |= s6::ipc::UiFlags::kNativeDofDisabled;
     if (letterboxRemoved) ui |= s6::ipc::UiFlags::kLetterboxRemoved;
     if (focusLossGuard) ui |= s6::ipc::UiFlags::kFocusLossGuard;
+    if (mcpBridgeActive) ui |= s6::ipc::UiFlags::kMcpBridgeActive;
     if (timePaused) ui |= s6::ipc::UiFlags::kTimePaused;
     if (pathPlayerRelative) ui |= s6::ipc::UiFlags::kPlayerRelativePath;
     if (bypassAllShaders) ui |= s6::ipc::UiFlags::kBypassAllShaders;
@@ -1509,6 +1515,10 @@ void RenderRangefinderDrawer(RangefinderViewModel& vm,
         RenderPipeBadge(vm, scale);
         ImGui::SameLine(0.0f, std::round(6.0f * scale));
         RenderNrBadge(vm, scale);
+        if (vm.mcpBridgeActive) {
+            ImGui::SameLine(0.0f, std::round(6.0f * scale));
+            DrawStatusChip("MCP BETA", Palette::kU32InkPrimary, true, Palette::kU32StateLive, scale);
+        }
         ImGui::Dummy(ImVec2(0.0f, std::round(4.0f * scale)));
 
         // 3. Underline section tabs

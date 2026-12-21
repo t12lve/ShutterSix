@@ -214,6 +214,7 @@ void RefreshPipeFlags(s6::ipc::ShutterSixIpcBlock& snap) {
     if (g_pipe.lutLoaded) flags |= s6::ipc::PipeFlags::kLutLoaded;
     if (g_pipe.shaderActive) flags |= s6::ipc::PipeFlags::kShaderActive;
     if (g_pipe.capturePhase != s6::pipe::CapturePhase::Idle) flags |= s6::ipc::PipeFlags::kCaptureBusy;
+    if (g_pipe.previewBusy) flags |= s6::ipc::PipeFlags::kPreviewBusy;
     snap.pipeFlags = flags;
     // Written every time, so a stale ASI write cannot lose a click.
     snap.telemetryToggleSeq = g_telemetryToggleSeq;
@@ -467,6 +468,17 @@ void OnReshadeFinishEffects(reshade::api::effect_runtime* runtime,
 
     s6::ipc::ShutterSixIpcBlock snap = g_pipe.lastSnapshot;
     s6::pipe::capture::StepCaptureStateMachine(g_pipe, runtime, snap);
+    s6::pipe::capture::StepPreviewRequest(g_pipe, runtime, snap);
+
+    // Re-read the latest shared block so FinishEffects never overwrites an ASI/MCP patch sent mid-frame.
+    s6::ipc::ShutterSixIpcBlock latest{};
+    if (g_pipe.ipc.Read(latest)) {
+        latest.captureAckSeq = snap.captureAckSeq;
+        latest.captureErrorCode = snap.captureErrorCode;
+        latest.maskPhase = snap.maskPhase;
+        latest.previewAckSeq = snap.previewAckSeq;
+        snap = latest;
+    }
     snap.pipeHeartbeat = ++g_pipe.frameCounter;
     RefreshPipeFlags(snap);
     g_pipe.lastSnapshot = snap;

@@ -5,9 +5,9 @@
 **Turn GTA VI into a full-frame camera rig.**  
 RAW-grade EXR captures, 35mm optics, 45 3D `.cube` LUTs, multi-pass DLSS 5 filters, studio lights, and Dolly Cam paths — built for offline single-player PC virtual photography.
 
-**English** · [Français](README.fr.md) · [Interactive HTML Guide (FR)](docs/GUIDE.html) · [Changelog](CHANGELOG.md)
+**English** · [Français](README.fr.md) · [Interactive HTML Guide (FR)](docs/GUIDE.html) · [AI MCP Guide — Beta (EN)](docs/MCP_GUIDE_EN.md) · [Guide MCP — Bêta (FR)](docs/MCP_GUIDE_FR.md) · [Changelog](CHANGELOG.md)
 
-`v0.4.0` · `GPL-3.0` · `VODKA & VISE` · `ReShade 6.9.1 Bundled` · `Zero Telemetry`
+`v0.5.0` · `GPL-3.0` · `VODKA & VISE` · `ReShade 6.9.1 Bundled` · `MCP Server (Beta)` · `Zero Telemetry`
 
 </div>
 
@@ -73,6 +73,12 @@ Hooks `_nvngx.dll` cleanly above `nvngx_dlssnr.dll` (so NVIDIA caller validation
 - **Uncapped Studio Light Rigs:** Point and Spot lights with Kelvin (`1800K–12000K`) or RGB color, `World` / `Camera Relative` / `Subject Relative` attachment, ambient dim toggle, and JSON save/load (`ShutterSixRigs.json`).
 - **Timestop, Slow-Mo & Frame-Skip:** Hard pause or `0.0001x` fallback (prevents hair/cloth explosions), `0.01x–4.0x` game speed, `+1..+10` frame advance, Alt-Tab Focus-Loss Guard, 5 persistent Camera Save Slots, Time-of-Day/Weather/Wetness/Puddles, HUD toggle, and Actor visibility/invulnerability/nudge/NPC freeze.
 
+### Universal AI Photographer MCP Server (Beta · Opt-In, Local-Only)
+Tell **Antigravity, OpenCode, Claude Desktop, Claude Code, Codex CLI, or Cursor** — even with fast/small models like **Mistral** or **DeepSeek Flash** — what shot you want in one sentence:
+- **1-Call Studio Macro (`shoot_photo`):** Automatically takes over FreeCam / Native Photo Mode, freezes time, hides HUD, frames the subject via RAGE Z-up polar orbit & rule of thirds, fuzzy-matches your 45 LUTs, samples the real `R32F` depth map for tack-sharp 6-blade bokeh autofocus, tunes DLSS 5 NR + Hotsampling, and captures the full RAW bundle.
+- **Live Visual Loop + 17 Granular Tools:** `preview_frame` returns a clean post-FX JPEG directly as an MCP `Image`, `sample_depth` locks focus on any point/zone, plus full control over Studio Lights, Dolly Paths, Slots 1–5, Atmosphere, and Actor tools.
+- **Zero Network Sockets:** Opt-in (`Capture > Local MCP Bridge (AI Agents - Beta)` or `[mcp] enabled=1`) over a local-only Windows Named Pipe (`\\.\pipe\ShutterSix_MCP_v1`, `PIPE_REJECT_REMOTE_CLIENTS`). See **[MCP Guide — Beta (EN)](docs/MCP_GUIDE_EN.md)** / **[Guide MCP — Bêta (FR)](docs/MCP_GUIDE_FR.md)**.
+
 ### Smart Rendering Handoff (DLSS / FSR Frame Gen Safe)
 ShutterSix runs in **both** `VODKA` (`mods\`) and `VISE` (`plugins\`) without extra wrappers:
 - **ReShade Loaded (`PIPE: RESHADE`):** `ShutterSix.asi` skips its own DX12 `Present` hook completely and talks to `ShutterSix_Pipe.addon64` over a 512-byte lock-free shared memory block (`Local\ShutterSix_IPC_v1`). Zero double DX12 hooks, zero Frame Gen crashes, and the Rangefinder UI/toasts draw cleanly without ever pressing `Home`.
@@ -109,13 +115,13 @@ Keyboard layout is auto-detected on first run and **every key is rebindable live
 ## Installation
 
 ### Option 1 — Classic Windows Installer (Recommended)
-Run **`ShutterSix-Setup-v0.4.0.exe`** (Inno Setup 6, no admin required, clean Windows uninstaller):
+Run **`ShutterSix-Setup-v0.5.0.exe`** (Inno Setup 6, no admin required, clean Windows uninstaller):
 1. Auto-detects your **VODKA** (`mods\`) or **VISE** (`plugins\`) folder (if you pick `mods\` directly, it auto-normalizes one level up so nothing nests).
 2. Bundles official **ReShade 6.9.1 Add-on Support** + pre-configured `ShutterSix_Default.ini` + `ShutterSix_Optics.fx` (warns if a custom `dxgi.dll` is already present).
-3. Lets you toggle **ShutterSixPLUS (40 free LUTs)** on or off (default ON) and drops an offline French guide into `ShutterSix_Docs\GUIDE.html`.
+3. Lets you toggle **ShutterSixPLUS (40 free LUTs)** and the optional **Universal MCP Server (Beta)** (`ShutterSix_MCP\`) and drops offline guides into `ShutterSix_Docs\`.
 
 ### Option 2 — ZIP / PowerShell Installer
-Extract `ShutterSix-v0.4.0-Full-With-ShutterSixPLUS.zip` (or `Core.zip`) and run:
+Extract `ShutterSix-v0.5.0-Full-With-ShutterSixPLUS.zip` (or `Core.zip`) and run:
 ```powershell
 .\install_shuttersix.ps1
 # Or non-interactive:

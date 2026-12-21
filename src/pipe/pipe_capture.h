@@ -14,6 +14,11 @@ void StepCaptureStateMachine(PipeContext& ctx,
                              reshade::api::effect_runtime* runtime,
                              s6::ipc::ShutterSixIpcBlock& ioSnapshot);
 
+// Handles MCP fast-preview requests (downscaled post-FX JPEG + 64x36 linear R32F depth grid).
+void StepPreviewRequest(PipeContext& ctx,
+                        reshade::api::effect_runtime* runtime,
+                        s6::ipc::ShutterSixIpcBlock& ioSnapshot);
+
 // Flushes and shuts down the background async capture writer cleanly.
 void ShutdownWriter();
 

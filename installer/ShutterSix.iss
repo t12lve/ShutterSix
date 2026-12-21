@@ -1,5 +1,5 @@
 #ifndef AppVersion
-  #define AppVersion "0.4.0"
+  #define AppVersion "0.5.0"
 #endif
 
 #define AppName "ShutterSix"
@@ -52,6 +52,7 @@ Name: "ReShadeRuntime"; Description: "ReShade 6.9.1 Add-on Support (pre-configur
 Name: "ReShade"; Description: "ReShade 6.8+ Pipe & Optics Shader (ShutterSix_Pipe.addon64 + ShutterSix_Optics.fx)"; Types: full compact
 Name: "StarterLUTs"; Description: "Starter .cube LUTs (5 calibrated 33-cube LUTs)"; Types: full compact
 Name: "ShutterSixPLUS"; Description: "ShutterSixPLUS — 40 Curated GTA VI LUTs (Free Forever)"; Types: full
+Name: "McpServer"; Description: "Universal AI Photographer MCP Server — Beta (Antigravity, OpenCode, Claude, Codex, Cursor)"; Types: full compact
 
 [Files]
 ; Core ASI (installed into mods\ for VODKA or plugins\ for VISE)
@@ -79,9 +80,18 @@ Source: "..\LICENSE"; DestDir: "{app}\ShutterSix_Docs"; Components: Core; Flags:
 Source: "..\THIRD_PARTY_NOTICES.md"; DestDir: "{app}\ShutterSix_Docs"; Components: Core; Flags: ignoreversion
 Source: "..\assets\app.ico"; DestDir: "{app}\ShutterSix_Docs"; Components: Core; Flags: ignoreversion
 Source: "..\docs\GUIDE.html"; DestDir: "{app}\ShutterSix_Docs"; Components: Core; Flags: ignoreversion
+Source: "..\docs\MCP_GUIDE_EN.md"; DestDir: "{app}\ShutterSix_Docs"; Components: Core; Flags: ignoreversion
+Source: "..\docs\MCP_GUIDE_FR.md"; DestDir: "{app}\ShutterSix_Docs"; Components: Core; Flags: ignoreversion
+
+; Optional Universal MCP Server (local-only stdio Python bridge for AI agents)
+Source: "..\tools\shuttersix-mcp\*.py"; DestDir: "{app}\ShutterSix_MCP"; Components: McpServer; Flags: ignoreversion
+Source: "..\tools\shuttersix-mcp\requirements.txt"; DestDir: "{app}\ShutterSix_MCP"; Components: McpServer; Flags: ignoreversion
+Source: "..\tools\shuttersix-mcp\pyproject.toml"; DestDir: "{app}\ShutterSix_MCP"; Components: McpServer; Flags: ignoreversion
+Source: "..\tools\shuttersix-mcp\configs\*"; DestDir: "{app}\ShutterSix_MCP\configs"; Components: McpServer; Flags: ignoreversion
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\ShutterSix_Docs"
+Type: filesandordirs; Name: "{app}\ShutterSix_MCP"
 
 [Run]
 Filename: "{app}\ShutterSix_Docs\GUIDE.html"; Description: "Open the ShutterSix User Guide (HTML)"; Flags: postinstall shellexec nowait skipifsilent

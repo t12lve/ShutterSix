@@ -11,6 +11,7 @@
 #include "lights/light_rig.h"
 #include "lut/cube_lut.h"
 #include "lut/starter_luts.h"
+#include "mcp/mcp_framing.h"
 #include "optics/dlss_nr_presets.h"
 #include "optics/focal_math.h"
 #include "paths/spline_path.h"
@@ -1120,6 +1121,110 @@ void TestDlss5NrFilters(const std::filesystem::path& tempDir) {
     std::cout << "[PASS] DLSS 5 NR Filter Studio (Presets, Multi-Pass, IPC, INI)\n";
 }
 
+// ============================================================================
+// 8. MCP Framing Math, Preview IPC, JPEG Writer & Opt-In Config
+// ============================================================================
+void TestMcpFramingAndPreviewIpc(const std::filesystem::path& tempDir) {
+    using namespace s6::mcp;
+
+    // LookAt cardinal directions (RAGE Z-up: yaw=0 -> +Y North, +90 -> -X West, -90 -> +X East)
+    float pitch = 0.0f, yaw = 0.0f;
+    const float origin[3] = { 0.0f, 0.0f, 0.0f };
+    const float north[3] = { 0.0f, 5.0f, 0.0f };
+    const float west[3] = { -5.0f, 0.0f, 0.0f };
+    const float east[3] = { 5.0f, 0.0f, 0.0f };
+    const float upNorth[3] = { 0.0f, 5.0f, 5.0f };
+
+    ComputeLookAt(origin, north, pitch, yaw);
+    Expect(Near(pitch, 0.0f, 1e-3f) && Near(yaw, 0.0f, 1e-3f), "mcp.lookat_north");
+    ComputeLookAt(origin, west, pitch, yaw);
+    Expect(Near(pitch, 0.0f, 1e-3f) && Near(yaw, 90.0f, 1e-3f), "mcp.lookat_west");
+    ComputeLookAt(origin, east, pitch, yaw);
+    Expect(Near(pitch, 0.0f, 1e-3f) && Near(yaw, -90.0f, 1e-3f), "mcp.lookat_east");
+    ComputeLookAt(origin, upNorth, pitch, yaw);
+    Expect(Near(pitch, 45.0f, 1e-2f) && Near(yaw, 0.0f, 1e-3f), "mcp.lookat_up_45");
+
+    // Orbit pose: subject at (10, 20, 5) facing North (heading=0), azimuth=0 puts camera at (10, 23, 5.55) looking South (yaw=180 or -180)
+    OrbitFrameRequest req{};
+    req.subjectPos[0] = 10.0f;
+    req.subjectPos[1] = 20.0f;
+    req.subjectPos[2] = 5.0f;
+    req.subjectHeadingRad = 0.0f;
+    req.azimuthDeg = 0.0f;
+    req.elevationDeg = 0.0f;
+    req.distanceM = 3.0f;
+    req.heightOffsetM = 0.55f;
+    req.vFovDeg = s6::optics::FocalMmToVFovDeg(85.0f);
+    const CameraPoseResult frontPose = ComputeOrbitPose(req);
+    Expect(Near(frontPose.pos[0], 10.0f, 1e-3f) &&
+               Near(frontPose.pos[1], 23.0f, 1e-3f) &&
+               Near(frontPose.pos[2], 5.55f, 1e-3f) &&
+               Near(frontPose.pitchDeg, 0.0f, 1e-3f) &&
+               Near(std::fabs(frontPose.yawDeg), 180.0f, 1e-2f) &&
+               Near(frontPose.focalMm, 85.0f, 0.1f),
+           "mcp.orbit_front_portrait");
+
+    // Orbit pose: high angle (+30 deg) places camera higher and pitches nose down (-30 deg).
+    OrbitFrameRequest highReq = req;
+    highReq.elevationDeg = 30.0f;
+    const CameraPoseResult highPose = ComputeOrbitPose(highReq);
+    Expect(highPose.pos[2] > 5.55f + 1.4f && Near(highPose.pitchDeg, -30.0f, 1e-2f), "mcp.orbit_high_angle");
+
+    // Orbit pose: rule-of-thirds right (+0.333) shifts yaw positive (camera aims left -> subject appears right).
+    OrbitFrameRequest thirdsReq = req;
+    thirdsReq.azimuthDeg = 90.0f; // camera on East side looking West (yaw = +90)
+    const CameraPoseResult centered = ComputeOrbitPose(thirdsReq);
+    thirdsReq.ruleOfThirdsX = 0.333f;
+    thirdsReq.ruleOfThirdsY = 0.25f;
+    const CameraPoseResult shifted = ComputeOrbitPose(thirdsReq);
+    Expect(shifted.yawDeg > centered.yawDeg && shifted.pitchDeg < centered.pitchDeg, "mcp.orbit_rule_of_thirds");
+
+    // Relative move along camera forward (+Y when yaw=0, pitch=0) and focal delta.
+    vc::CamState baseCam{};
+    baseCam.pos[0] = 1.0f; baseCam.pos[1] = 2.0f; baseCam.pos[2] = 3.0f;
+    baseCam.yaw = 0.0f; baseCam.pitch = 0.0f; baseCam.roll = 0.0f;
+    baseCam.fov = s6::optics::FocalMmToVFovDeg(50.0f);
+    const CameraPoseResult moved = ComputeRelativeMove(baseCam, 2.0f, -1.0f, 0.5f, 5.0f, -10.0f, 3.0f, 35.0f);
+    Expect(Near(moved.pos[0], 0.0f, 1e-3f) && Near(moved.pos[1], 4.0f, 1e-3f) && Near(moved.pos[2], 3.5f, 1e-3f) &&
+               Near(moved.pitchDeg, 5.0f, 1e-3f) && Near(moved.yawDeg, -10.0f, 1e-3f) &&
+               Near(moved.rollDeg, 3.0f, 1e-3f) && Near(moved.focalMm, 85.0f, 0.2f),
+           "mcp.relative_move");
+
+    // IPC 512-byte preview handshake + MCP active flag round-trip.
+    alignas(64) s6::ipc::ShutterSixIpcBlock shared{};
+    s6::ipc::ShutterSixIpcBlock tx{};
+    tx.uiFlags = s6::ipc::UiFlags::kMcpBridgeActive;
+    tx.pipeFlags = s6::ipc::PipeFlags::kPreviewBusy;
+    tx.previewReqSeq = 7u;
+    tx.previewAckSeq = 7u;
+    s6::ipc::SeqlockWrite(&shared, tx);
+    s6::ipc::ShutterSixIpcBlock rx{};
+    Expect(s6::ipc::SeqlockRead(&shared, rx) &&
+               (rx.uiFlags & s6::ipc::UiFlags::kMcpBridgeActive) != 0u &&
+               (rx.pipeFlags & s6::ipc::PipeFlags::kPreviewBusy) != 0u &&
+               rx.previewReqSeq == 7u && rx.previewAckSeq == 7u,
+           "mcp.ipc_preview_handshake");
+
+    // Opt-in [mcp] config defaults OFF and persists ON/OFF cleanly.
+    const auto mcpIniDir = tempDir / "mcp_ini_test";
+    const vc::Config defCfg = vc::LoadOrCreateConfig(mcpIniDir);
+    Expect(!defCfg.mcpEnabled, "mcp.ini_default_off");
+    vc::SaveMcpEnabled(mcpIniDir, true);
+    Expect(vc::LoadOrCreateConfig(mcpIniDir).mcpEnabled, "mcp.ini_persist_on");
+    vc::SaveMcpEnabled(mcpIniDir, false);
+    Expect(!vc::LoadOrCreateConfig(mcpIniDir).mcpEnabled, "mcp.ini_persist_off");
+
+    // Fast JPEG writer produces valid SOI header (FF D8 FF).
+    const std::vector<uint8_t> rgb(16u * 16u * 3u, 180u);
+    const auto jpgPath = tempDir / "mcp_preview_test.jpg";
+    std::string jpgErr;
+    Expect(shuttersix::capture::WriteJpegRgb8(jpgPath, rgb.data(), 16, 16, 85, &jpgErr), "mcp.jpeg_write", jpgErr);
+    const auto jpgBytes = ReadAllBytes(jpgPath);
+    Expect(jpgBytes.size() > 32 && jpgBytes[0] == 0xFF && jpgBytes[1] == 0xD8 && jpgBytes[2] == 0xFF, "mcp.jpeg_magic");
+
+    std::cout << "[PASS] MCP Framing Math, Preview IPC, JPEG & Config\n";
+}
+
 } // namespace
 
 namespace shuttersix::tests {
@@ -1141,6 +1246,7 @@ int RunShutterSixUnitTests() {
     TestCubeLuts(repoRoot);
     TestCaptureIO(tempDir);
     TestDlss5NrFilters(tempDir);
+    TestMcpFramingAndPreviewIpc(tempDir);
 
     std::filesystem::remove_all(tempDir, ec);
 

@@ -692,6 +692,53 @@ void RageCamSession::RecallSlot(const vise_host_api_v1* host,
     lastStatus_ = "Recalled camera slot";
 }
 
+bool RageCamSession::SetPose(const vise_host_api_v1* host,
+                             const Config& cfg,
+                             float x,
+                             float y,
+                             float z,
+                             float pitchDeg,
+                             float yawDeg,
+                             float rollDeg,
+                             float fovDeg,
+                             float nearClip,
+                             bool activateIfNeeded) noexcept {
+    if (!host || !std::isfinite(x) || !std::isfinite(y) || !std::isfinite(z)) {
+        return false;
+    }
+    if (!active_) {
+        if (!activateIfNeeded || !Activate(host, cfg)) {
+            return false;
+        }
+    }
+    cam_.pos[0] = x;
+    cam_.pos[1] = y;
+    cam_.pos[2] = z;
+    cam_.vel[0] = cam_.vel[1] = cam_.vel[2] = 0.0f;
+    if (std::isfinite(pitchDeg)) {
+        cam_.pitch = ClampPitchDeg(pitchDeg);
+    }
+    if (std::isfinite(yawDeg)) {
+        cam_.yaw = WrapDeg(yawDeg);
+    }
+    if (std::isfinite(rollDeg)) {
+        cam_.roll = WrapDeg(rollDeg);
+    }
+    if (std::isfinite(fovDeg) && fovDeg > 0.0f) {
+        cam_.fov = std::clamp(fovDeg, s6::optics::kMinVFovDeg, s6::optics::kMaxVFovDeg);
+    }
+    if (std::isfinite(nearClip) && nearClip > 0.0f) {
+        cam_.nearClip = std::clamp(nearClip, 0.01f, 5.0f);
+    }
+    ApplyPoseToCam(host);
+    if (cfg.updateStreamingFocus) {
+        vise::game::Streaming streaming(host);
+        (void)streaming.set_focus_pos_and_vel(ToVise(cam_.pos), {});
+    }
+    lastStatus_ = "Camera pose set";
+    return true;
+}
+
 void RageCamSession::RepositionPlayer(const vise_host_api_v1* host,
                                       float x,
                                       float y,
@@ -1342,6 +1389,7 @@ SessionSnapshot RageCamSession::Snapshot() const noexcept {
     s.camExists = camExists_;
     s.camIsActive = camIsActive_;
     s.camIsRendering = camIsRendering_;
+    s.photoModeLive = rage::photo_cam::IsLive();
     s.lastCreateStatus = lastCreateStatus_;
     s.lastRenderStatus = lastRenderStatus_;
     s.camType = camType_;

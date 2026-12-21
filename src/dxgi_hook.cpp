@@ -6,6 +6,7 @@
 #include "hotsample.h"
 #include "input.h"
 #include "inspector.h"
+#include "mcp/mcp_bridge.h"
 #include "overlay.h"
 #include "vicesuite.h"
 #include "vtable_indices.h"
@@ -209,6 +210,7 @@ void ApplyConfig(Config cfg) {
     Input::SetHotkeys(g_config);
     if (g_inputInstalled) {
         FreeCam::OnConfigReloaded(g_config);
+        s6::mcp::SetEnabled(g_config.mcpEnabled);
     }
 }
 
@@ -597,6 +599,7 @@ bool InitializeRenderState(IDXGISwapChain3* swapChain, ID3D12Device* device) {
         Input::Install(g_gameHwnd);
         // First frame: the exe is fully unpacked now, so AOB scans see real code.
         FreeCam::Initialize(g_dataDir, g_config);
+        s6::mcp::SetEnabled(g_config.mcpEnabled);
         g_inputInstalled = true;
     }
     g_initialized = true;
@@ -1018,6 +1021,7 @@ DWORD WINAPI PipePumpThreadProc(LPVOID) {
     Input::SetHotkeys(g_config);
     Input::Install(hwnd);
     FreeCam::Initialize(g_dataDir, g_config);
+    s6::mcp::SetEnabled(g_config.mcpEnabled);
     FreeCam::LogEvent("DxgiHook::PipePumpThreadProc started hwnd=0x%p", static_cast<void*>(hwnd));
     g_inputInstalled = true;
 
@@ -1121,6 +1125,18 @@ void SetControlTuning(float padLookRate, float responseExpo, float mouseSens) {
     GetIniWriteTime(g_lastIniWriteTime);
 }
 
+void SetMcpEnabled(bool enabled) {
+    g_config.mcpEnabled = enabled;
+    SaveMcpEnabled(g_dataDir, enabled);
+    GetIniWriteTime(g_lastIniWriteTime);
+    s6::mcp::SetEnabled(enabled);
+    FreeCam::PushIpcToast("MCP BRIDGE", enabled ? "LOCAL PIPE ON" : "OFF", enabled ? 2u : 0u);
+}
+
+void SetDrawerOpen(bool open) {
+    SetInspectorOpen(open);
+}
+
 bool ApplyHotsample(uint32_t width, uint32_t height) {
     HWND hwnd = g_gameHwnd ? g_gameHwnd : g_pumpHwnd;
     return s6::hotsample::Apply(hwnd, width, height);
@@ -1142,6 +1158,7 @@ void ShutdownForProcessExit() {
     // objects here (the OS reclaims them); just stop every hook from doing work and put
     // the game's original code bytes back (VirtualProtect + memcpy: loader-lock safe).
     g_shuttingDown.store(true, std::memory_order_release);
+    s6::mcp::ShutdownForProcessExit();
     Input::Shutdown();
     if (g_hooksInstalled.exchange(false, std::memory_order_acq_rel)) {
         MH_DisableHook(MH_ALL_HOOKS);

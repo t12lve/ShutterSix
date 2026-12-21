@@ -102,6 +102,9 @@ std::string BuildDefaultIni(bool isAzerty) {
        << "frame_skip_count=1  ; 1..10 frames\n"
        << "capture_dir=" << GetDefaultCaptureDirectory() << "\n"
        << "\n"
+       << "[mcp]\n"
+       << "enabled=0           ; 1 = start local-only Named Pipe \\\\.\\pipe\\ShutterSix_MCP_v1 for AI agents\n"
+       << "\n"
        << "[keys]\n"
        << "forward=" << (isAzerty ? "Z" : "W") << "\n"
        << "back=S\n"
@@ -552,6 +555,8 @@ Config LoadOrCreateConfig(const std::filesystem::path& moduleDir) {
         c.captureDir = NarrowUtf8(dir);
     }
 
+    ReadBool(ini, L"mcp", L"enabled", c.mcpEnabled);
+
     FlightKeys& k = c.keys;
     ReadKey(ini, L"keys", L"forward", k.forward);
     ReadKey(ini, L"keys", L"back", k.back);
@@ -647,6 +652,10 @@ void SaveControlTuning(const std::filesystem::path& moduleDir, float padLookRate
     WritePrivateProfileStringW(L"gamepad", L"response_expo", buf, ini.c_str());
     swprintf_s(buf, L"%.3f", static_cast<double>(std::clamp(mouseSens, 0.005f, 1.0f)));
     WritePrivateProfileStringW(L"mouse", L"sens", buf, ini.c_str());
+}
+
+void SaveMcpEnabled(const std::filesystem::path& moduleDir, bool enabled) {
+    WritePrivateProfileStringW(L"mcp", L"enabled", enabled ? L"1" : L"0", GetIniPath(moduleDir).c_str());
 }
 
 void SaveCameraSlots(const std::filesystem::path& moduleDir, const std::array<CameraSlot, kNumCameraSlots>& slots) {
