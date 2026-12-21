@@ -52,7 +52,7 @@
     border-bottom-color: var(--accent);
   }
 
-  code, pre, .kbd, .mono {
+  code, pre, kbd, .kbd, .mono {
     font-family: var(--font-mono);
   }
 
@@ -77,7 +77,7 @@
     margin: 14px 0;
   }
 
-  .kbd {
+  kbd, .kbd {
     display: inline-block;
     background: var(--bg-void);
     border: 1px solid var(--border);
@@ -612,7 +612,7 @@
       <div class="grid-2">
         <div class="card">
           <div class="card-title"><span class="chip primary">PIPE: RESHADE</span> &nbsp;Recommandé</div>
-          <p>Actif dès que <strong>ReShade 6.9.1 Add-on Support</strong> (inclus dans l'installeur) et <code>ShutterSix_Pipe.addon64</code> sont chargés. ShutterSix désactive son propre hook DX12 pour éviter tout conflit avec DLSS/FSR Frame Generation et débloque la capture HDR/EXR, la profondeur <code>R32F</code>, les LUTs GPU et le hook DLSS 5 Neural Rendering (<code>nvngx_dlssnr.dll</code>).</p>
+          <p>Actif dès que <strong>ReShade 6.9.1 Add-on Support</strong> (inclus dans l'installeur) et <code>ShutterSix_Pipe.addon64</code> sont chargés. ShutterSix désactive son propre hook DX12 pour éviter tout conflit avec DLSS/FSR Frame Generation et débloque la capture HDR/EXR, la profondeur <code>R32F</code>, les LUTs GPU, le hook DLSS 5 Neural Rendering (<code>_nvngx.dll</code>) ainsi que le mode autonome <strong>Standalone NR</strong> (1 à 3 passes même si le NR de VODKA est désactivé).</p>
         </div>
         <div class="card">
           <div class="card-title"><span class="chip">PIPE: STANDALONE</span> &nbsp;Repli autonome</div>
@@ -623,7 +623,7 @@
       <ul>
         <li><strong>Menu ReShade :</strong> appuyez sur <span class="kbd">Home</span> (Origine). L'effet pré-configuré <code>ShutterSix_Optics.fx</code> est chargé automatiquement via <code>ShutterSix_Default.ini</code> avec des valeurs neutres.</li>
         <li><strong>Tiroir ShutterSix :</strong> appuyez sur <span class="kbd">Insert</span> pour ouvrir ou fermer le panneau droit (320 px).</li>
-        <li><strong>Bandeau télémétrie :</strong> appuyez sur <span class="kbd">PageUp</span> pour afficher/masquer la barre minimale, placée en bas à gauche par défaut (<span class="kbd">Ctrl+PageUp</span> change de coin), ou cochez <strong>Telemetry Strip</strong> dans l'onglet Capture du tiroir. Le choix est mémorisé (les toasts discrets restent actifs même bandeau masqué).</li>
+        <li><strong>Bandeau télémétrie :</strong> appuyez sur <span class="kbd">PageUp</span> pour afficher/masquer la barre minimale, placée en bas à gauche par défaut (<span class="kbd">Ctrl+PageUp</span> change de coin), ou cochez <strong>Telemetry Strip</strong> dans l'onglet Capture du tiroir. Elle affiche en direct la focale, la résolution, le statut du pipe et l'état du pont local <code>MCP: OFF / READY / CONNECTED</code> (police TrueType nette et mise à l'échelle 4K). Le choix est mémorisé (les toasts discrets restent actifs même bandeau masqué).</li>
       </ul>
     </section>
 
@@ -799,7 +799,7 @@
         </div>
         <div class="card">
           <div class="card-title">Rig</div>
-          <p>Chemins caméra Catmull-Rom (création, ajout/édition/suppression de nœuds, scrub, lecture en boucle, mode relatif au joueur, tremblement main levée, import/export JSON), éclairages studio illimités (Point/Spot, Kelvin/RGB, attache World/Camera/Subject, ombres), météo/heure/flaques/humidité (météo laissée au jeu par défaut) et contrôles acteur.</p>
+          <p>Chemins caméra Catmull-Rom (création, ajout/édition/suppression de nœuds, scrub, lecture en boucle, mode relatif au joueur, tremblement main levée, import/export JSON), éclairages studio illimités (Point/Spot, Kelvin/RGB, attache World/Camera/Subject, atténuation ambiante), météo/heure/flaques/humidité (météo laissée au jeu par défaut) et contrôles acteur (visibilité, invincibilité, freeze PNJ).</p>
         </div>
         <div class="card wide">
           <div class="card-title">Keys</div>
@@ -925,19 +925,19 @@
 
       <h3>Captures réalisées en direct par ShutterSIX MCP</h3>
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px;margin-top:12px;">
-        <figure style="margin:0;background:var(--bg-2);border:1px solid var(--border);border-radius:8px;overflow:hidden;">
+        <figure style="margin:0;background:var(--bg-card);border:1px solid var(--border);border-radius:8px;overflow:hidden;">
           <img src="media/mcp-onecall-portrait.jpg" alt="Portrait 85 mm Golden Hour capturé en un seul appel shoot_photo par ShutterSIX MCP" style="display:block;width:100%;height:auto;">
           <figcaption style="padding:10px 12px;font-size:12px;color:var(--ink-2);"><strong>1 appel <code>shoot_photo</code> :</strong> Portrait 85 mm Golden Hour, règle des tiers gauche, autofocus profondeur R32F + bokeh 6 lames f/1.4, LUT <code>Warm_Golden_Hour_1</code> et DLSS 5 2 passes.</figcaption>
         </figure>
-        <figure style="margin:0;background:var(--bg-2);border:1px solid var(--border);border-radius:8px;overflow:hidden;">
+        <figure style="margin:0;background:var(--bg-card);border:1px solid var(--border);border-radius:8px;overflow:hidden;">
           <img src="media/mcp-studio-lights-3x.jpg" alt="Portrait nocturne sous la pluie avec deux lumières studio et DLSS 5 3 passes piloté par ShutterSIX MCP" style="display:block;width:100%;height:auto;">
           <figcaption style="padding:10px 12px;font-size:12px;color:var(--ink-2);"><strong>Lumières studio + DLSS 5 3 passes :</strong> Plan 35 mm de nuit sous la pluie, key light 3400K + rim light cyan attachées au sujet, LUT <code>Night_Neon_Balanced</code> et autofocus bokeh.</figcaption>
         </figure>
-        <figure style="margin:0;background:var(--bg-2);border:1px solid var(--border);border-radius:8px;overflow:hidden;">
+        <figure style="margin:0;background:var(--bg-card);border:1px solid var(--border);border-radius:8px;overflow:hidden;">
           <img src="media/stdln-nr-sunset-portrait-2x.jpg" alt="Portrait Sunset Miami 50 mm capturé par ShutterSIX MCP avec DLSS 5 NR Standalone 2 passes (sans NR dans VODKA)" style="display:block;width:100%;height:auto;">
           <figcaption style="padding:10px 12px;font-size:12px;color:var(--ink-2);"><strong>Standalone DLSS 5 NR 2 passes (sans NR VODKA) :</strong> 1 appel <code>shoot_photo</code> (<em>Sunset Miami</em>, 50 mm f/2.8, LUT <code>Vice_Sunset_Hues</code>, autofocus R32F) avec Neural Rendering autonome exécuté par ShutterSix.</figcaption>
         </figure>
-        <figure style="margin:0;background:var(--bg-2);border:1px solid var(--border);border-radius:8px;overflow:hidden;">
+        <figure style="margin:0;background:var(--bg-card);border:1px solid var(--border);border-radius:8px;overflow:hidden;">
           <img src="media/stdln-nr-split-compare.jpg" alt="Comparaison côte à côte Dual NR : DLSS 5 NR OFF vs Standalone DLSS 5 NR 2 passes" style="display:block;width:100%;height:auto;">
           <figcaption style="padding:10px 12px;font-size:12px;color:var(--ink-2);"><strong>Comparaison Dual NR autonome :</strong> capture simultanée <code>_NR_OFF</code> vs <code>_NR_ON</code> (Standalone 2 passes <em>Photoreal</em>, VODKA NR désactivé) en 4K.</figcaption>
         </figure>
