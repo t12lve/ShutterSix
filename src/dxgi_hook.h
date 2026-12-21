@@ -18,4 +18,7 @@ bool ApplyHotsample(uint32_t width, uint32_t height);
 bool ApplyHotsamplePreset(int presetIndex);
 bool RestoreNativeResolution();
 
+// Shows or hides the Telemetry Strip and remembers the choice in ShutterSix.ini ([hud] mode).
+void ToggleTelemetryStrip();
+
 } // namespace vc::DxgiHook

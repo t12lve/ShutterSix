@@ -7,6 +7,7 @@
 
 #include "fault_guard.h"
 #include "inline_hook.h"
+#include "photo_cam.h"
 #include "script_scheduler.h"
 
 #ifndef WIN32_LEAN_AND_MEAN
@@ -1027,6 +1028,9 @@ void BootstrapWorker() {
             g_bridge.totalTicks.store(0u, std::memory_order_relaxed);
             g_bridge.richScriptLocked.store(false, std::memory_order_relaxed);
 
+            // Optional: without it, only the native Photo Mode camera stays out of reach.
+            (void)photo_cam::Install(imageBase);
+
             void* targetAddr = reinterpret_cast<void*>(static_cast<uintptr_t>(imageBase + kScriptTickRva));
             std::string hookErr;
             // A peer plugin may be mid-patch; on timeout install anyway, as before the lock existed.
@@ -1246,6 +1250,7 @@ void ShutdownForProcessExit() noexcept {
     g_bridge.active.store(false, std::memory_order_release);
     const ScriptHookLock hookLock(500u);
     g_bridge.scriptHook.RestoreBytesForProcessExit();
+    photo_cam::Uninstall();
 }
 
 } // namespace vc::rage

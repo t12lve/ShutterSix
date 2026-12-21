@@ -5,11 +5,14 @@
 #include "backend.h"
 #include "camera.h"
 #include "config.h"
+#include "keybinds.h"
 #include "freecam.h"
 #include "input.h"
 #include "vicesuite.h"
 #include "rage/fault_guard.h"
+#include "pipe/pipe_viewport.h"
 #include "rage/inline_hook.h"
+#include "rage/photo_cam.h"
 #include "rage/rage_runtime.h"
 #include "rage/script_scheduler.h"
 #include "rage/vise_sdk.h"
@@ -356,6 +359,7 @@ struct MockWorld {
     bool frozen = false;
     bool scriptCamActive = false;
     bool renderScriptCams = false;
+    bool refuseScriptCams = false; // engine keeps its own camera on screen
     bool camExists = false;
     bool rejectScriptedHash = false;
     int32_t nextCamId = 100;
@@ -526,7 +530,7 @@ vise_status_t VISE_CALL MockInvokeNative(void* user, uint64_t hash, vise_native_
     }
     if (hash == N::CAMERA::IS_CAM_RENDERING) {
         ctx->return_count = 1u;
-        ctx->returns[0] = (m->camExists && m->renderScriptCams) ? 1u : 0u;
+        ctx->returns[0] = (m->camExists && m->renderScriptCams && !m->refuseScriptCams) ? 1u : 0u;
         return VISE_OK;
     }
     if (hash == N::CAMERA::SET_CAM_COORD) {
@@ -788,6 +792,264 @@ void TestNativePhotoModeSupport() {
     CHECK(vc::FreeCam::IsTickTimestampFresh(1000u, 650u, 350u));
     CHECK(!vc::FreeCam::IsTickTimestampFresh(1000u, 649u, 350u));
     CHECK(!vc::FreeCam::IsTickTimestampFresh(500u, 600u, 350u));
+
+    // 6. IPC v0.3.0 toast mailbox + gameHwnd framing check.
+    s6::ipc::ShutterSixIpcBlock src{}, dst{};
+    src.gameHwnd = 0x12345678ULL;
+    src.toastSeq = 7u;
+    src.toastTone = 2u;
+    src.telemetryToggleSeq = 3u;
+    s6::ipc::SetFixedString(src.toastLabel, sizeof(src.toastLabel), "FREECAM");
+    s6::ipc::SetFixedString(src.toastValue, sizeof(src.toastValue), "PHOTO MODE");
+    s6::ipc::SeqlockWrite(&dst, src);
+    s6::ipc::ShutterSixIpcBlock out{};
+    CHECK(s6::ipc::SeqlockRead(&dst, out));
+    CHECK(out.gameHwnd == 0x12345678ULL && out.toastSeq == 7u && out.toastTone == 2u);
+    CHECK(std::string(out.toastLabel) == "FREECAM" && std::string(out.toastValue) == "PHOTO MODE");
+
+    // Telemetry Strip checkbox: one click is one request, and a stale peer block never toggles again.
+    uint32_t seen = 0u;
+    CHECK(s6::ipc::AcceptRequest(seen, out.telemetryToggleSeq) && seen == 3u);
+    CHECK(!s6::ipc::AcceptRequest(seen, 3u));
+    CHECK(!s6::ipc::AcceptRequest(seen, 2u) && seen == 3u);
+}
+
+vise_host_api_v1 MakeMockHost(MockWorld& world) {
+    vise_host_api_v1 host{};
+    host.size = sizeof(host);
+    host.abi_major = VISE_ABI_MAJOR;
+    host.abi_minor = VISE_ABI_MINOR;
+    host.ctx = &world;
+    host.query_capability = &MockQueryCap;
+    host.invoke_native = &MockInvokeNative;
+    return host;
+}
+
+// Sparse stand-in for the game image: the Photo Mode camera update, its vtable slot, and the rendered
+// camera pointer sit at their real offsets, so the real hook code runs unchanged.
+struct FakePhotoImage {
+    uint8_t* base = nullptr;
+    uint8_t cam[0x80]{};
+
+    FakePhotoImage() {
+        namespace pc = vc::rage::photo_cam;
+        base = static_cast<uint8_t*>(
+            VirtualAlloc(nullptr, vc::rage::kExpectedImageSize, MEM_RESERVE, PAGE_READWRITE));
+        for (const uint32_t rva : { pc::kUpdateSlotRva, pc::kRenderedCamRva }) {
+            (void)VirtualAlloc(base + rva, 8u, MEM_COMMIT, PAGE_READWRITE);
+        }
+        (void)VirtualAlloc(base + pc::kUpdateRva, 64u, MEM_COMMIT, PAGE_EXECUTE_READWRITE);
+        // Original update: real prologue, `mov dword ptr [rcx+70h], 42.0f` (native FOV), matching epilogue.
+        std::vector<uint8_t> code(pc::kUpdatePrologue.begin(), pc::kUpdatePrologue.end());
+        for (const int b : { 0xC7, 0x41, 0x70, 0x00, 0x00, 0x28, 0x42, 0x48, 0x81, 0xC4, 0x30, 0x01, 0x00, 0x00,
+                             0x5B, 0x5D, 0x5F, 0x5E, 0x41, 0x5C, 0x41, 0x5E, 0x41, 0x5F, 0xC3 }) {
+            code.push_back(static_cast<uint8_t>(b));
+        }
+        std::memcpy(base + pc::kUpdateRva, code.data(), code.size());
+        FlushInstructionCache(GetCurrentProcess(), base + pc::kUpdateRva, code.size());
+        Slot() = base + pc::kUpdateRva;
+    }
+    ~FakePhotoImage() {
+        vc::rage::photo_cam::Uninstall();
+        VirtualFree(base, 0, MEM_RELEASE);
+    }
+    FakePhotoImage(const FakePhotoImage&) = delete;
+    FakePhotoImage& operator=(const FakePhotoImage&) = delete;
+
+    void*& Slot() { return *reinterpret_cast<void**>(base + vc::rage::photo_cam::kUpdateSlotRva); }
+    void SetRendered(uint8_t* obj) {
+        *reinterpret_cast<uint8_t**>(base + vc::rage::photo_cam::kRenderedCamRva) = obj;
+    }
+    bool Install() { return vc::rage::photo_cam::Install(reinterpret_cast<uint64_t>(base)); }
+    void EngineFrame() { reinterpret_cast<void (*)(uint8_t*)>(Slot())(cam); }
+    float F(std::size_t off) const {
+        float v = 0.0f;
+        std::memcpy(&v, cam + off, sizeof(v));
+        return v;
+    }
+    int16_t Tile(std::size_t axis) const {
+        int16_t v = 0;
+        std::memcpy(&v, cam + vc::rage::photo_cam::kOffPos + 12u + axis * 2u, sizeof(v));
+        return v;
+    }
+};
+
+// Reference values read from the running game (GET_FINAL_RENDERED_CAM_* against the camera object).
+void TestPhotoCamPoseEncoding() {
+    namespace pc = vc::rage::photo_cam;
+    vc::CamState cam{};
+    cam.pos[0] = -2343.223877f;
+    cam.pos[1] = -5540.061035f;
+    cam.pos[2] = 7.470511f;
+    cam.pitch = 3.5072973f;
+    cam.yaw = 59.4309235f;
+    cam.fov = 49.55027f;
+
+    alignas(16) uint8_t obj[0x80]{};
+    std::memset(obj, 0xAB, sizeof(obj));
+    pc::WritePose(obj, pc::MakePose(cam));
+    float m[4][4]{};
+    std::memcpy(m, obj + pc::kOffRight, sizeof(m));
+    CHECK(Near3(m[0], 0.5085768f, 0.8610166f, 0.0f, 1e-6f));
+    CHECK(Near3(m[1], -0.8594039f, 0.5076242f, 0.0611757f, 1e-6f));
+    CHECK(Near3(m[2], 0.0526733f, -0.0311125f, 0.9981270f, 1e-6f));
+    CHECK(Near3(m[3], -7.2239f, -4.0610f, 7.4705f, 1e-3f));
+    int16_t tiles[2]{};
+    std::memcpy(tiles, obj + pc::kOffPos + 12u, sizeof(tiles));
+    CHECK(tiles[0] == -73 && tiles[1] == -173);
+    // Engine-owned w lanes and the bytes around the frame stay untouched.
+    CHECK(obj[0x2C] == 0xAB && obj[0x3C] == 0xAB && obj[0x4C] == 0xAB && obj[0x1F] == 0xAB && obj[0x78] == 0xAB);
+
+    // Roll 90 deg to the right at yaw 0: right points down, up points right.
+    vc::CamState rolled{};
+    rolled.roll = 90.0f;
+    const pc::Pose p = pc::MakePose(rolled);
+    CHECK(Near3(p.right, 0.0f, 0.0f, -1.0f) && Near3(p.up, 1.0f, 0.0f, 0.0f) && Near3(p.forward, 0.0f, 1.0f, 0.0f));
+}
+
+void TestPhotoCamHook() {
+    namespace pc = vc::rage::photo_cam;
+    FakePhotoImage img;
+    void* const original = img.Slot();
+
+    // Another game build: nothing is patched.
+    img.base[pc::kUpdateRva] ^= 0xFFu;
+    CHECK(!img.Install() && !pc::Installed() && img.Slot() == original);
+    img.base[pc::kUpdateRva] ^= 0xFFu;
+
+    CHECK(img.Install() && img.Slot() != original);
+    pc::Pose pose{};
+    pose.fovDeg = 20.0f;
+
+    // The camera exists but another one is on screen: never touched, not live.
+    pc::Publish(pose);
+    img.EngineFrame();
+    CHECK(!pc::IsLive() && Near(img.F(pc::kOffFov), 42.0f));
+
+    img.SetRendered(img.cam);
+    img.EngineFrame();
+    CHECK(pc::IsLive() && Near(img.F(pc::kOffFov), 20.0f));
+
+    pc::Release();
+    img.EngineFrame();
+    CHECK(pc::IsLive() && Near(img.F(pc::kOffFov), 42.0f));
+
+    pc::Uninstall();
+    CHECK(img.Slot() == original && !pc::IsLive());
+}
+
+void TestSessionDrivesNativePhotoCam() {
+    namespace pc = vc::rage::photo_cam;
+    FakePhotoImage img;
+    img.SetRendered(img.cam);
+    CHECK(img.Install());
+    img.EngineFrame();
+
+    MockWorld world{};
+    world.hasFinalRenderedCam = true; // (80, 90, 12), fov 34
+    world.pauseStateFlags = 0x83u;    // observed in native Photo Mode
+    world.refuseScriptCams = true;
+    const vise_host_api_v1 host = MakeMockHost(world);
+    vc::Config cfg{};
+    cfg.moveDamping = 0.0f;
+    vc::RageCamSession session;
+
+    CHECK(session.Activate(&host, cfg));
+    CHECK(session.Snapshot().camType == "PHOTO_MODE" && session.Snapshot().camIsRendering);
+    CHECK(world.nextCamId == 100 && !world.renderScriptCams); // no scripted camera at all
+    img.EngineFrame();
+    CHECK(Near(img.F(pc::kOffPos), 16.0f) && img.Tile(0) == 2);
+    CHECK(Near(img.F(pc::kOffPos + 4u), 26.0f) && img.Tile(1) == 2);
+    CHECK(Near(img.F(pc::kOffFov), 34.0f));
+
+    vc::CamInput up{};
+    up.move[1] = 1.0f;
+    session.Tick(&host, up, cfg, 0.05f);
+    img.EngineFrame();
+    CHECK(img.F(pc::kOffPos + 8u) > 12.0f);
+
+    // END again: the native framing is back and the engine's camera is neither destroyed nor deactivated.
+    session.Deactivate(&host, cfg);
+    img.EngineFrame();
+    CHECK(Near(img.F(pc::kOffFov), 42.0f) && world.destroyedCamId == 0);
+
+    // Photo Mode closed while driving: the session lets go of the user's input by itself.
+    CHECK(session.Activate(&host, cfg));
+    pc::Uninstall();
+    for (int i = 0; i < vc::RageCamSession::kMaxLostTicks - 1; ++i) {
+        session.Tick(&host, vc::CamInput{}, cfg, 0.03f);
+    }
+    CHECK(session.Snapshot().active); // a short gap is not an exit
+    session.Tick(&host, vc::CamInput{}, cfg, 0.03f);
+    CHECK(!session.Snapshot().active && !world.frozen);
+}
+
+void TestSessionReleasesWhenGameRefusesScriptedCam() {
+    MockWorld world{};
+    world.pauseStateFlags = 0x83u;
+    world.refuseScriptCams = true;
+    const vise_host_api_v1 host = MakeMockHost(world);
+    const vc::Config cfg{};
+    vc::RageCamSession session;
+    CHECK(session.Activate(&host, cfg));
+    for (int i = 0; i < vc::RageCamSession::kMaxLostTicks; ++i) {
+        session.Tick(&host, vc::CamInput{}, cfg, 0.03f);
+    }
+    CHECK(!session.Snapshot().active && !world.camExists && !world.frozen);
+}
+
+void TestPipeViewportOnScaledDesktop() {
+    // 4K back buffer, 125% desktop, DPI-unaware process: client rect is 3072x1728.
+    CHECK(s6::pipe::ClientToBackBuffer(3071, 3072, 3840u) == 3838);
+    CHECK(s6::pipe::ClientToBackBuffer(864, 1728, 2160u) == 1080);
+    CHECK(s6::pipe::ClientToBackBuffer(-8, 3072, 3840u) == -10); // cursor left of the window
+    CHECK(s6::pipe::ClientToBackBuffer(500, 0, 3840u) == 500);   // minimized window
+    CHECK(Near(s6::pipe::UiScaleForHeight(1080u), 1.0f) && Near(s6::pipe::UiScaleForHeight(2160u), 1.75f));
+}
+
+size_t KeyRowIndex(const std::vector<s6::keys::Row>& rows, const char* label) {
+    for (size_t i = 0; i < rows.size(); ++i) {
+        if (std::string(rows[i].label) == label) {
+            return i;
+        }
+    }
+    return rows.size();
+}
+
+void TestKeybinds() {
+    const std::filesystem::path dir = TempDir(L"vicecam_keybinds_tests");
+    (void)vc::LoadOrCreateConfig(dir); // writes the default ShutterSix.ini
+
+    std::vector<s6::keys::Row> rows = s6::keys::LoadRows(dir);
+    CHECK(rows.size() == s6::keys::BindingCount() && rows.size() > 20);
+    const size_t zoomIn = KeyRowIndex(rows, "Zoom in");
+    const size_t fast = KeyRowIndex(rows, "Fast");
+    const size_t shutter = KeyRowIndex(rows, "Shutter");
+    const size_t up = KeyRowIndex(rows, "Up");
+    CHECK(zoomIn < rows.size() && fast < rows.size() && shutter < rows.size() && up < rows.size());
+    // Space is both the default shutter and the default "up": the tab must flag it.
+    CHECK(rows[shutter].conflict && rows[up].conflict && !rows[fast].conflict);
+    CHECK(rows[KeyRowIndex(rows, "FreeCam on / off (alt)")].prefix == "Ctrl+Shift+");
+    // Ctrl+F4 (strip corner) is also the fixed "save camera slot 4" chord.
+    CHECK(rows[KeyRowIndex(rows, "Strip corner")].conflict);
+
+    CHECK(s6::keys::SetBinding(dir, zoomIn, 'W'));
+    CHECK(s6::keys::SetBinding(dir, fast, 0xA1u)); // right Shift, written as hex
+    CHECK(s6::keys::SetBinding(dir, up, 'U'));
+    vc::Config cfg = vc::LoadOrCreateConfig(dir);
+    CHECK(cfg.keys.fovIn == 'W' && cfg.controls.keySpeedFast == 0xA1u && cfg.controls.keyMoveUp == 'U');
+    rows = s6::keys::LoadRows(dir);
+    CHECK(rows[zoomIn].name == "W" && !rows[shutter].conflict && !rows[up].conflict);
+
+    CHECK(!s6::keys::SetBinding(dir, zoomIn, VK_ESCAPE));
+    CHECK(!s6::keys::SetBinding(dir, zoomIn, VK_SHIFT));
+    CHECK(!s6::keys::SetBinding(dir, zoomIn, VK_LBUTTON));
+    CHECK(!s6::keys::SetBinding(dir, rows.size(), 'A'));
+    CHECK(vc::LoadOrCreateConfig(dir).keys.fovIn == 'W'); // refused binds changed nothing
+
+    s6::keys::ResetAll(dir);
+    cfg = vc::LoadOrCreateConfig(dir);
+    CHECK(cfg.keys.fovIn == 'Z' && cfg.controls.keySpeedFast == VK_LSHIFT && cfg.controls.keyMoveUp == VK_SPACE);
 }
 
 void TestWaypointsPersistence() {
@@ -1034,6 +1296,12 @@ int main() {
     TestInlineHookChaining();
     TestRageCamSession();
     TestNativePhotoModeSupport();
+    TestPhotoCamPoseEncoding();
+    TestPhotoCamHook();
+    TestSessionDrivesNativePhotoCam();
+    TestSessionReleasesWhenGameRefusesScriptedCam();
+    TestPipeViewportOnScaledDesktop();
+    TestKeybinds();
     TestWaypointsPersistence();
     TestConfig();
     std::printf("%d/%d checks passed\n", g_checks - g_failures, g_checks);

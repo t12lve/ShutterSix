@@ -4,6 +4,27 @@ All notable changes to **ShutterSix** (GPL-3.0-or-later fork of [PEVsufferer/Vic
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.0] - 2026-12-21
+
+### Fixed
+- **Timestop / Game HUD Toggles in the ReShade Drawer:** the drawer now asks `ShutterSix.asi` to flip them (`timeToggleSeq`, `hudToggleSeq`). The old state copy could never turn them off again, and it forced hard pause and a hidden HUD whenever the drawer opened.
+- **Always-Visible DX12 Overlay in `ShutterSix_Pipe.addon64`:** Replaced ReShade's `register_overlay(nullptr, ...)` (which only appeared inside the collapsed `Home` Add-ons tab) with an isolated Dear ImGui DX12 context rendered directly inside `reshade::addon_event::reshade_present` on every frame — toasts, Telemetry Strip (`H`), and Right Drawer (`Tab`) now work with `Home` closed and zero double DX12 `Present` hooks.
+- **ReShade Startup Shader Compilation:** Set `NoReloadOnInit=0` in `installer/reshade_preset/ReShade.ini` and auto-patched existing `ReShade.ini` installs during upgrade so `ShutterSix_Optics.fx` compiles automatically at launch without pressing `Home`.
+- **Foreground Window Focus Bug (`PipePumpThreadProc`):** Replaced `fg == hwnd` check with PID-based `GetWindowThreadProcessId(GetForegroundWindow(), &fgPid) == GetCurrentProcessId()` and adopted ReShade's exact swapchain `HWND` from IPC (`gameHwnd`), preventing hotkeys from being ignored under multi-window `vodka.exe` setups.
+- **Native Photo Mode Camera Takeover:** `End` inside native Photo Mode now drives the game's own Photo Mode camera (`src/rage/photo_cam.*`). The engine never renders a scripted camera over it and its update overwrites `SET_CAM_*`, so the pose is written right after that update. `End` again gives the native framing back.
+- **Input Locked Without a Camera:** FreeCam now releases the keyboard and mouse by itself when the game does not render its camera (Photo Mode closed, or scripted camera refused while paused), and the `FREECAM` toast reports the real result (`PHOTO MODE`, `ON`, `OFF`, `NO CAMERA ACCESS`, `UNAVAILABLE`).
+- **Invisible Toasts and Telemetry Strip on Scaled Desktops:** the overlay was clipped to the DPI-virtualized window size (3072x1728 for a 3840x2160 back buffer at 125%). It now uses the back-buffer size, scales the mouse to match, and scales its text with the resolution.
+- **Lost or Doubled Toasts:** a toast overwritten in shared memory by the ReShade pipe is sent again, and one action shows one toast.
+- **Dead Clicks in the ReShade Drawer:** `ShutterSix.asi` swallowed mouse presses before the add-on saw them, so the drawer showed the cursor but ignored clicks. The add-on now reads the button state directly.
+- **Default Telemetry Strip Visibility:** New installs (and legacy `mode=hidden` upgrades) default to `mode=minimal` so users immediately see ShutterSix is active (still toggleable with `H`).
+
+### Added
+- **Key Rebinding (`Keys` tab):** the drawer lists every hotkey. Click one, press the new key (`Esc` cancels). The choice goes to `ShutterSix.ini` and is hot-reloaded. Actions that share a key show in orange. `Reset all to defaults` restores the layout defaults. New `src/keybinds.*`, unit-tested. While a key is awaited (and until it is released) all ShutterSix hotkeys are blocked (`UiFlags::kKeyCaptureActive`).
+- **Telemetry Strip Checkbox:** `Telemetry Strip (H)` in the drawer's Capture tab hides or shows the bottom-left strip. The choice is saved, like with the `H` key.
+- **IPC Toast Mailbox (`Local\ShutterSix_IPC_v1`):** Added `gameHwnd`, `toastSeq`, `toastTone`, `toastLabel[24]`, and `toastValue[40]` inside the 512-byte cache-line-aligned IPC block so `ShutterSix.asi` dispatches discreet Rangefinder toasts directly through `ShutterSix_Pipe.addon64` on every hotkey.
+- **Diagnostic Log (`%LOCALAPPDATA%\ShutterSix\ShutterSix.log`):** Lightweight timestamped log recording startup mode, `RageRuntime` bridge status, hotkey presses, camera handles/flags, and Photo Mode fallback attempts (zero per-frame spam).
+- **Automatic `dist\` Cleanup:** `package_release.ps1` now removes older `ShutterSix-Setup-v*.exe` and `ShutterSix-v*-*.zip` files before staging so `dist\` always holds only the latest release.
+
 ## [0.2.0] - 2026-12-21
 
 ### Added

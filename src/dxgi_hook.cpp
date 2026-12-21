@@ -227,8 +227,9 @@ void PollIniHotReload() {
 }
 
 bool IsGameFocused() {
-    const HWND fg = GetForegroundWindow();
-    return g_gameHwnd && ((fg == g_gameHwnd) || (GetAncestor(g_gameHwnd, GA_ROOT) == fg));
+    DWORD fgPid = 0;
+    GetWindowThreadProcessId(GetForegroundWindow(), &fgPid);
+    return fgPid == GetCurrentProcessId();
 }
 
 void SetInspectorOpen(bool open) {
@@ -242,6 +243,7 @@ void SetInspectorOpen(bool open) {
 }
 
 void PollHotkeys(bool focused, bool textInputActive) {
+    textInputActive = textInputActive || (g_inspectorOpen && FreeCam::IsKeyCaptureActive());
     if (!focused) {
         g_hotkeyState = {};
         return;
@@ -269,36 +271,58 @@ void PollHotkeys(bool focused, bool textInputActive) {
     const bool gameHudDown = !textInputActive && vicesuite::ChordDown(ctl.keyGameHud, 0);
 
     if ((camDown && !g_hotkeyState.prevCam) || (camAltDown && !g_hotkeyState.prevCamAlt)) {
-        if (!FreeCam::IsScriptTickFresh(350u)) {
-            // Dead-man guard: script thread is stalled (e.g. Photo Mode paused all scripts).
-            // Release input capture immediately rather than locking the user out.
+        const auto snap = FreeCam::GetSnapshot();
+        const auto rt = FreeCam::GetRuntimeStatus();
+        const bool fresh = FreeCam::IsScriptTickFresh(350u);
+        FreeCam::LogEvent("Hotkey End: focused=%d tickFresh=%d ticks=%llu pauseFlags=0x%X active=%d cam=%d exists=%d isActive=%d isRender=%d rtState=%d",
+                          focused ? 1 : 0, fresh ? 1 : 0,
+                          static_cast<unsigned long long>(rt.scriptTicks),
+                          snap.pauseStateFlags, snap.active ? 1 : 0,
+                          snap.camHandle, snap.camExists ? 1 : 0,
+                          snap.camIsActive ? 1 : 0, snap.camIsRendering ? 1 : 0,
+                          static_cast<int>(rt.state));
+        if (!fresh) {
             FreeCam::ForceReleaseInput();
+            FreeCam::PushIpcToast("FREECAM", "PAUSED BY GAME", 0u);
         } else {
-            FreeCam::Toggle();
+            FreeCam::Toggle(); // the script tick announces the real outcome
         }
     }
     if (inspectorDown && !g_hotkeyState.prevInspector) {
-        SetInspectorOpen(!g_inspectorOpen);
+        const bool nextOpen = !g_inspectorOpen;
+        SetInspectorOpen(nextOpen);
+        FreeCam::LogEvent("Hotkey Tab: drawer=%d pipeActive=%d", nextOpen ? 1 : 0, FreeCam::IsPipeActive() ? 1 : 0);
+        FreeCam::PushIpcToast("DRAWER", nextOpen ? "OPEN" : "CLOSED", nextOpen ? 1u : 0u);
     }
     if (teleportDown && !g_hotkeyState.prevTeleport) {
         FreeCam::TeleportPlayerHere(FreeCam::TeleportGroundSnap());
+        FreeCam::PushIpcToast("TELEPORT", "PLAYER MOVED", 2u);
     }
     if (shutterDown && !g_hotkeyState.prevShutter) {
         FreeCam::TriggerShutter();
+        FreeCam::LogEvent("Hotkey Shutter triggered");
+        FreeCam::PushIpcToast("SHUTTER", "CAPTURING", 2u);
     }
     if (timestopDown && !g_hotkeyState.prevTimestop) {
+        const bool nextPaused = !FreeCam::GetControls().timePaused;
         FreeCam::ToggleTimestop();
+        FreeCam::LogEvent("Hotkey Timestop: paused=%d", nextPaused ? 1 : 0);
+        FreeCam::PushIpcToast("TIMESTOP", nextPaused ? "ON" : "OFF", nextPaused ? 1u : 0u);
     }
     if (frameSkipDown && !g_hotkeyState.prevFrameSkip) {
         FreeCam::QueueFrameSkip(g_config.frameSkipCount);
+        char val[24]{};
+        std::snprintf(val, sizeof(val), "+%d", g_config.frameSkipCount);
+        FreeCam::PushIpcToast("FRAME SKIP", val, 1u);
     }
     if (gameHudDown && !g_hotkeyState.prevGameHud) {
+        const bool nextHidden = !FreeCam::GetControls().gameHudHidden;
         FreeCam::ToggleGameHud();
+        FreeCam::LogEvent("Hotkey GameHud: hidden=%d", nextHidden ? 1 : 0);
+        FreeCam::PushIpcToast("HUD", nextHidden ? "HIDDEN" : "VISIBLE", nextHidden ? 1u : 0u);
     }
     if (hudDown && !g_hotkeyState.prevHud) {
-        g_config.hudMode = (g_config.hudMode == HudMode::Minimal) ? HudMode::Hidden : HudMode::Minimal;
-        SaveHudMode(g_dataDir, g_config.hudMode);
-        GetIniWriteTime(g_lastIniWriteTime);
+        ToggleTelemetryStrip();
     }
     if (cornerDown && !g_hotkeyState.prevCorner) {
         g_config.hudCorner = static_cast<HudCorner>((static_cast<uint8_t>(g_config.hudCorner) + 1) % 4);
@@ -314,10 +338,14 @@ void PollHotkeys(bool focused, bool textInputActive) {
         const bool recallDown = !textInputActive && vicesuite::ChordDown(fvk, 0);
         const bool anyDown = saveDown || recallDown;
         if (anyDown && !g_hotkeyState.prevSlots[i]) {
+            char slotLbl[16]{};
+            std::snprintf(slotLbl, sizeof(slotLbl), "SLOT %zu", i + 1);
             if (saveDown) {
                 (void)FreeCam::SaveSlot(i);
+                FreeCam::PushIpcToast(slotLbl, "SAVED", 2u);
             } else {
-                (void)FreeCam::RecallSlot(i);
+                const bool ok = FreeCam::RecallSlot(i);
+                FreeCam::PushIpcToast(slotLbl, ok ? "RECALLED" : "EMPTY", ok ? 1u : 0u);
             }
         }
         g_hotkeyState.prevSlots[i] = anyDown;
@@ -336,6 +364,7 @@ void PollHotkeys(bool focused, bool textInputActive) {
 }
 
 void TickCamera(bool focused, bool textInputActive) {
+    textInputActive = textInputActive || (g_inspectorOpen && FreeCam::IsKeyCaptureActive());
     LARGE_INTEGER now{};
     LARGE_INTEGER freq{};
     QueryPerformanceCounter(&now);
@@ -989,17 +1018,32 @@ DWORD WINAPI PipePumpThreadProc(LPVOID) {
     Input::SetHotkeys(g_config);
     Input::Install(hwnd);
     FreeCam::Initialize(g_dataDir, g_config);
+    FreeCam::LogEvent("DxgiHook::PipePumpThreadProc started hwnd=0x%p", static_cast<void*>(hwnd));
     g_inputInstalled = true;
 
     while (!g_shuttingDown.load(std::memory_order_acquire)) {
         PollIniHotReload();
-        const HWND fg = GetForegroundWindow();
-        const bool focused = hwnd && ((fg == hwnd) || (GetAncestor(hwnd, GA_ROOT) == fg));
+        // Adopt ReShade's exact swapchain HWND once ShutterSix_Pipe publishes it over IPC.
+        if (const uint64_t pipeHwndRaw = FreeCam::GetPipeGameHwnd(); pipeHwndRaw != 0u) {
+            HWND pipeHwnd = reinterpret_cast<HWND>(static_cast<uintptr_t>(pipeHwndRaw));
+            if (IsWindow(pipeHwnd) && pipeHwnd != g_pumpHwnd) {
+                g_pumpHwnd = pipeHwnd;
+                g_gameHwnd = pipeHwnd;
+                hwnd = pipeHwnd;
+                FreeCam::LogEvent("Adopted ReShade swapchain hwnd=0x%p", static_cast<void*>(pipeHwnd));
+            }
+        }
+        DWORD fgPid = 0;
+        GetWindowThreadProcessId(GetForegroundWindow(), &fgPid);
+        const bool focused = (fgPid == GetCurrentProcessId());
         PollHotkeys(focused, false);
         TickCamera(focused, false);
         FreeCam::SyncIpc(g_config, hwnd, g_inspectorOpen);
         if (FreeCam::ConsumePipeDrawerCloseRequest() && g_inspectorOpen) {
             SetInspectorOpen(false);
+        }
+        if (FreeCam::ConsumePipeTelemetryToggleRequest()) {
+            ToggleTelemetryStrip();
         }
         Sleep(8);
     }
@@ -1057,6 +1101,15 @@ void Install(HMODULE hModule) {
     }
 
     g_hooksInstalled.store(true, std::memory_order_release);
+}
+
+void ToggleTelemetryStrip() {
+    g_config.hudMode = (g_config.hudMode == HudMode::Minimal) ? HudMode::Hidden : HudMode::Minimal;
+    SaveHudMode(g_dataDir, g_config.hudMode);
+    GetIniWriteTime(g_lastIniWriteTime);
+    const bool vis = (g_config.hudMode != HudMode::Hidden);
+    FreeCam::LogEvent("Telemetry strip: visible=%d", vis ? 1 : 0);
+    FreeCam::PushIpcToast("TELEMETRY", vis ? "ON" : "OFF", vis ? 1u : 0u);
 }
 
 bool ApplyHotsample(uint32_t width, uint32_t height) {

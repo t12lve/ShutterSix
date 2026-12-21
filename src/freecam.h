@@ -46,8 +46,26 @@ void ForceReleaseInput() noexcept;
 // Returns true once when ShutterSix_Pipe cleared kDrawerOpen via its Close button.
 bool ConsumePipeDrawerCloseRequest() noexcept;
 
+// Returns true once when the Telemetry Strip checkbox was clicked in ShutterSix_Pipe.
+bool ConsumePipeTelemetryToggleRequest() noexcept;
+
+// True while the Keys tab waits for a key: hotkeys and camera keys pause so the key only gets bound.
+bool IsKeyCaptureActive() noexcept;
+// Standalone drawer (same process): sets the capture state directly.
+void SetKeyCapture(bool active) noexcept;
+
 // Returns true when ShutterSix_Pipe.addon64 is loaded or actively heartbeating via IPC.
 bool IsPipeActive() noexcept;
+
+// Returns the exact swapchain HWND published by ShutterSix_Pipe via IPC (0 if unavailable).
+uint64_t GetPipeGameHwnd() noexcept;
+
+// Sends a discreet toast through IPC to ShutterSix_Pipe (and local Rangefinder UI in Standalone mode).
+// tone: 0 = Neutral, 1 = Active, 2 = Success.
+void PushIpcToast(const char* label, const char* value, uint8_t tone = 1u) noexcept;
+
+// Appends a concise timestamped diagnostic line to %LOCALAPPDATA%\ShutterSix\ShutterSix.log.
+void LogEvent(const char* fmt, ...) noexcept;
 
 // Last sampled input snapshot for live HUD telemetry diagnostics.
 CamInput GetLastInput();

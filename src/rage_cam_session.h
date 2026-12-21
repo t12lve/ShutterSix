@@ -91,6 +91,9 @@ public:
     static constexpr uint32_t kCamDefaultScripted = vise::game::joaat32("DEFAULT_SCRIPTED_CAMERA");
     static constexpr uint32_t kCamDefaultAnimated = vise::game::Camera::kCamDefaultAnimated;
 
+    // Counted in ticks, not in time: a long hitch stalls the ticks too and never releases by mistake.
+    static constexpr int kMaxLostTicks = 15;
+
     void InitFromConfig(const Config& cfg) noexcept;
 
     bool Activate(const vise_host_api_v1* host, const Config& cfg) noexcept;
@@ -174,6 +177,8 @@ private:
     uint32_t pauseStateFlags_ = 0u;
     uint32_t enteredPauseFlags_ = 0u;
     bool scriptPauseImmuneApplied_ = false;
+    bool nativeCam_ = false;  // driving the game's Photo Mode camera instead of a scripted one
+    int lostTicks_ = 0;       // consecutive ticks where the camera we must own is not on screen
     bool appliedPaused_ = false;
     bool appliedHardPause_ = true;
     int frameSkipRemaining_ = 0;

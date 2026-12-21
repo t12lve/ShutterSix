@@ -8,8 +8,10 @@
 // render the exact same 320px Right Drawer (Tab) and 28px Minimal Telemetry Strip (H).
 
 #include "../ipc/shuttersix_ipc.h"
+#include "../keybinds.h"
 
 #include <cstdint>
+#include <filesystem>
 #include <functional>
 #include <string>
 #include <vector>
@@ -23,6 +25,7 @@ enum class DrawerTab : uint8_t {
     Color   = 1,
     Capture = 2,
     Rig     = 3,
+    Keys    = 4,
 };
 
 struct CameraSlotUi {
@@ -37,6 +40,8 @@ struct RangefinderViewModel {
     bool freecamActive = false;
     bool drawerOpen = true;
     bool telemetryVisible = true;
+    bool keyCapture = false;                // Keys tab is waiting for a key (UI-owned, sent to the ASI)
+    std::filesystem::path dataDir;          // folder of ShutterSix.ini
     float uiScale = 1.0f;
     uint32_t viewportW = 1920u;
     uint32_t viewportH = 1080u;
@@ -183,6 +188,10 @@ struct RangefinderCallbacks {
     std::function<void(uint32_t w, uint32_t h)> onApplyHotsample;
     std::function<void()> onRestoreNativeRes;
     std::function<void(int frames)> onFrameSkip;
+    std::function<void()> onToggleTelemetry;
+    // ReShade drawer only: ShutterSix.asi owns these two states, the drawer asks it to flip them.
+    std::function<void()> onToggleTimestop;
+    std::function<void()> onToggleGameHud;
 
     // Paths / Dolly Cam
     std::function<void(const std::string& name)> onPathCreate;
@@ -216,6 +225,11 @@ struct RangefinderUiState {
     int customW = 3840;
     int customH = 2160;
     char newPathName[64] = "Path 1";
+    std::vector<s6::keys::Row> keyRows;
+    bool keysLoaded = false;
+    int keyListening = -1;                  // row waiting for a key, -1 = none
+    bool keyArmed = false;                  // true once all keys were released after the click
+    bool keyHold = false;                   // a key was just bound: keep hotkeys blocked until it is released
 };
 
 enum class ToastTone : uint8_t {

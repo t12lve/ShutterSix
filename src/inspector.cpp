@@ -217,9 +217,9 @@ bool IsOpen() {
 }
 
 void Render(bool* open, Config& config, const std::filesystem::path& moduleDir) {
-    (void)moduleDir;
     g_isOpen = (open != nullptr && *open);
     if (!g_isOpen) {
+        FreeCam::SetKeyCapture(false);
         Input::ResetMenuState();
         return;
     }
@@ -293,6 +293,8 @@ void Render(bool* open, Config& config, const std::filesystem::path& moduleDir) 
         std::snprintf(buf, sizeof(buf), "+%d", frames);
         s6::ui::PushToast("FRAME SKIP", buf, s6::ui::ToastTone::Neutral, "frameskip");
     };
+
+    cb.onToggleTelemetry = []() { DxgiHook::ToggleTelemetryStrip(); };
 
     cb.onPathCreate = [](const std::string& name) {
         const size_t idx = FreeCam::Paths().CreatePath(name);
@@ -408,7 +410,9 @@ void Render(bool* open, Config& config, const std::filesystem::path& moduleDir) 
         g_isOpen = false;
     };
 
+    g_vm.dataDir = moduleDir;
     s6::ui::RenderRangefinderDrawer(g_vm, cb, g_uiState);
+    FreeCam::SetKeyCapture(g_vm.keyCapture);
 
     // Ensure rig/path/control edits made directly in widgets are pushed every frame while open.
     PushRuntimeControlsFromVm(config);

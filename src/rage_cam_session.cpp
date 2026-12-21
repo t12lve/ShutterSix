@@ -4,6 +4,8 @@
 
 #include "rage_cam_session.h"
 
+#include "rage/photo_cam.h"
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -345,6 +347,10 @@ void RageCamSession::SeedFromPlayer(const vise_host_api_v1* host, const Config& 
 }
 
 void RageCamSession::QueryCamState(const vise_host_api_v1* host) noexcept {
+    if (nativeCam_) {
+        camExists_ = camIsActive_ = camIsRendering_ = rage::photo_cam::IsLive();
+        return;
+    }
     if (!host || camHandle_ == 0) {
         camExists_ = false;
         camIsActive_ = false;
@@ -382,6 +388,10 @@ void RageCamSession::AssertCamActiveAndRendering(const vise_host_api_v1* host) n
 }
 
 void RageCamSession::ApplyPoseToCam(const vise_host_api_v1* host) noexcept {
+    if (nativeCam_) {
+        rage::photo_cam::Publish(rage::photo_cam::MakePose(cam_));
+        return;
+    }
     if (!host || camHandle_ == 0) {
         return;
     }
@@ -480,7 +490,14 @@ bool RageCamSession::Activate(const vise_host_api_v1* host, const Config& cfg) n
         camHandle_ = 0;
     }
 
-    if (!CreateAndActivateCam(host)) {
+    // The engine never renders a scripted camera over its Photo Mode camera: drive that one instead.
+    nativeCam_ = rage::photo_cam::IsLive();
+    lostTicks_ = 0;
+    if (nativeCam_) {
+        camType_ = "PHOTO_MODE";
+        ApplyPoseToCam(host);
+        QueryCamState(host);
+    } else if (!CreateAndActivateCam(host)) {
         active_ = false;
         char buf[96]{};
         std::snprintf(buf, sizeof(buf), "CREATE_CAM returned 0 (status=%d)", lastCreateStatus_);
@@ -521,6 +538,7 @@ void RageCamSession::Deactivate(const vise_host_api_v1* host, const Config& cfg)
         scriptPauseImmuneApplied_ = false;
     }
     enteredPauseFlags_ = 0u;
+    rage::photo_cam::Release();
     if (host && appliedTimeScale_ != 1.0f) {
         vise::game::World(host).reset_time_scale();
         appliedTimeScale_ = 1.0f;
@@ -537,7 +555,7 @@ void RageCamSession::Deactivate(const vise_host_api_v1* host, const Config& cfg)
         appliedPlayerVisible_ = true;
     }
 
-    if (host && host->invoke_native && (active_ || camHandle_ != 0)) {
+    if (host && host->invoke_native && !nativeCam_ && (active_ || camHandle_ != 0)) {
         vise::NativeCall nc{};
         nc.push_bool(false);
         nc.push_bool(false);
@@ -556,6 +574,7 @@ void RageCamSession::Deactivate(const vise_host_api_v1* host, const Config& cfg)
             (void)cam.destroy_cam(camHandle_, false);
         }
     }
+    nativeCam_ = false;
     camHandle_ = 0;
     camExists_ = false;
     camIsActive_ = false;
@@ -906,7 +925,7 @@ void RageCamSession::ApplyControls(const vise_host_api_v1* host, const SessionCo
 }
 
 void RageCamSession::ApplyOpticsNatives(const vise_host_api_v1* host, const SessionControls& controls) noexcept {
-    if (!host || !active_ || camHandle_ == 0) {
+    if (!host || !active_ || (camHandle_ == 0 && !nativeCam_)) {
         return;
     }
     if (controls.foliageLodPersist) {
@@ -1227,8 +1246,16 @@ void RageCamSession::Tick(const vise_host_api_v1* host,
         return;
     }
 
+    if (!nativeCam_ && rage::photo_cam::IsLive()) {
+        Deactivate(host, cfg);
+        lastStatus_ = "Native Photo Mode took the view";
+        return;
+    }
+
     QueryCamState(host);
-    if (!camExists_) {
+    if (nativeCam_) {
+        // Nothing to assert: the engine renders this camera by itself.
+    } else if (!camExists_) {
         (void)CreateAndActivateCam(host);
         if (camHandle_ == 0) {
             return;
@@ -1238,6 +1265,16 @@ void RageCamSession::Tick(const vise_host_api_v1* host,
         // so the engine's internal camera cannot silently reclaim rendering.
         AssertCamActiveAndRendering(host);
         QueryCamState(host);
+    }
+
+    // Active means the user's input goes to our camera. Give it back when that camera is not on screen:
+    // native Photo Mode was closed, or the game refused a scripted camera while it was already paused.
+    const bool mustRender = nativeCam_ || (enteredPauseFlags_ != 0u && pauseStateFlags_ != 0u);
+    lostTicks_ = (mustRender && !camIsRendering_) ? lostTicks_ + 1 : 0;
+    if (lostTicks_ >= kMaxLostTicks) {
+        Deactivate(host, cfg);
+        lastStatus_ = "Released: the game does not render our camera";
+        return;
     }
 
     if (controls.pathPlaying) {

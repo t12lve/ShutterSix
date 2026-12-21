@@ -6,9 +6,14 @@
 #include "input.h"
 #include "ipc/ipc_channel.h"
 #include "optics/focal_math.h"
+#include "rage/photo_cam.h"
+#include "ui/rangefinder_ui.h"
 
 #include <algorithm>
 #include <atomic>
+#include <cstdarg>
+#include <cstdio>
+#include <cstring>
 #include <mutex>
 #include <vector>
 
@@ -76,8 +81,41 @@ ULONGLONG g_lastPipeBeatTick = 0;
 std::atomic<uint64_t> g_lastScriptTickMs{ 0 };
 std::atomic<bool> g_shutterRequested{ false };
 std::atomic<bool> g_pipeClosedDrawer{ false };
+std::atomic<bool> g_pipeToggledTelemetry{ false };
+std::atomic<bool> g_keyCaptureLocal{ false };
+std::atomic<bool> g_keyCapturePipe{ false };
+std::atomic<bool> g_loggedFirstTick{ false };
+std::atomic<uint64_t> g_pipeGameHwnd{ 0u };
 bool g_lastSentDrawerOpen = false;
 bool g_haveSentDrawerOpen = false;
+
+std::mutex g_logMutex;
+std::filesystem::path g_logPath;
+
+struct PendingToast {
+    bool valid = false;
+    uint8_t tone = 1u;
+    char label[24]{};
+    char value[40]{};
+};
+PendingToast g_pendingToast{};
+uint32_t g_localToastSeq = 0u;
+
+void InitLogFile(const std::filesystem::path& dataDir) noexcept {
+    std::lock_guard<std::mutex> lock(g_logMutex);
+    std::error_code ec;
+    std::filesystem::create_directories(dataDir, ec);
+    g_logPath = dataDir / L"ShutterSix.log";
+    FILE* fp = nullptr;
+    if (_wfopen_s(&fp, g_logPath.c_str(), L"w") == 0 && fp) {
+        SYSTEMTIME st{};
+        GetLocalTime(&st);
+        std::fprintf(fp, "[%02u:%02u:%02u.%03u] ShutterSix log initialized\n",
+                     st.wHour, st.wMinute, st.wSecond, st.wMilliseconds);
+        std::fflush(fp);
+        std::fclose(fp);
+    }
+}
 
 RageCamSession g_scriptSession;
 IGameBackend* g_backend = nullptr;
@@ -93,10 +131,16 @@ void PushCommand(Command cmd) {
 
 void VISE_CALL OnScriptTick(const vise_host_api_v1* host, float dtSeconds) {
     g_lastScriptTickMs.store(GetTickCount64(), std::memory_order_release);
+    if (!g_loggedFirstTick.exchange(true, std::memory_order_acq_rel)) {
+        LogEvent("First script tick received (dt=%.4f) photoCamHook=%d",
+                 static_cast<double>(dtSeconds), rage::photo_cam::Installed() ? 1 : 0);
+    }
     Config cfg{};
     CamInput in{};
     SessionControls ctrls{};
     std::vector<Command> cmds;
+    const bool activeBefore = g_scriptSession.Snapshot().active;
+    bool toggled = false;
     {
         std::lock_guard<std::mutex> lock(g_mailboxMutex);
         cfg = g_sharedCfg;
@@ -113,9 +157,18 @@ void VISE_CALL OnScriptTick(const vise_host_api_v1* host, float dtSeconds) {
 
     for (const Command& cmd : cmds) {
         switch (cmd.type) {
-            case CmdType::Toggle:
+            case CmdType::Toggle: {
+                toggled = true;
+                const bool wasActive = g_scriptSession.Snapshot().active;
                 g_scriptSession.Toggle(host, cfg);
+                const SessionSnapshot after = g_scriptSession.Snapshot();
+                LogEvent("Cmd Toggle: %d->%d cam=%d exists=%d active=%d render=%d type=%s pauseFlags=0x%X status=\"%s\"",
+                         wasActive ? 1 : 0, after.active ? 1 : 0,
+                         after.camHandle, after.camExists ? 1 : 0,
+                         after.camIsActive ? 1 : 0, after.camIsRendering ? 1 : 0,
+                         after.camType.c_str(), after.pauseStateFlags, after.lastStatus.c_str());
                 break;
+            }
             case CmdType::SetActive:
                 if (cmd.flag) {
                     (void)g_scriptSession.Activate(host, cfg);
@@ -169,12 +222,27 @@ void VISE_CALL OnScriptTick(const vise_host_api_v1* host, float dtSeconds) {
         std::lock_guard<std::mutex> lock(g_mailboxMutex);
         g_snapshot = updated;
     }
+
+    // Announce what the camera really did, not what the key asked for.
+    if (updated.active != activeBefore) {
+        const bool refused = !updated.active && !toggled && updated.nativePaused;
+        LogEvent("FreeCam %s type=%s render=%d pauseFlags=0x%X status=\"%s\"",
+                 updated.active ? "ON" : "OFF", updated.camType.c_str(), updated.camIsRendering ? 1 : 0,
+                 updated.pauseStateFlags, updated.lastStatus.c_str());
+        PushIpcToast("FREECAM",
+                     updated.active ? (updated.camType == "PHOTO_MODE" ? "PHOTO MODE" : "ON")
+                                    : (refused ? "NO CAMERA ACCESS" : "OFF"),
+                     updated.active ? 1u : 0u);
+    } else if (toggled && !updated.active) {
+        PushIpcToast("FREECAM", "UNAVAILABLE", 0u);
+    }
 }
 
 } // namespace
 
 void Initialize(const std::filesystem::path& moduleDir, const Config& cfg) {
     g_moduleDir = moduleDir;
+    InitLogFile(moduleDir);
     g_waypointsPath = GetWaypointsPath(moduleDir);
     g_waypoints = LoadWaypoints(g_waypointsPath);
     g_activeWaypointIdx = g_waypoints.empty() ? -1 : 0;
@@ -205,6 +273,9 @@ void Initialize(const std::filesystem::path& moduleDir, const Config& cfg) {
 
     g_backend = &DetectRuntime();
     g_backend->Start(&OnScriptTick);
+    const auto rt = g_backend->Status();
+    LogEvent("FreeCam::Initialize runtime=%s state=%d natives=%u status=\"%s\"",
+             g_backend->Name(), static_cast<int>(rt.state), rt.nativeCount, rt.statusText.c_str());
 }
 
 void OnConfigReloaded(const Config& cfg) {
@@ -309,6 +380,18 @@ bool ConsumePipeDrawerCloseRequest() noexcept {
     return g_pipeClosedDrawer.exchange(false, std::memory_order_acq_rel);
 }
 
+bool IsKeyCaptureActive() noexcept {
+    return g_keyCaptureLocal.load(std::memory_order_relaxed) || g_keyCapturePipe.load(std::memory_order_relaxed);
+}
+
+void SetKeyCapture(bool active) noexcept {
+    g_keyCaptureLocal.store(active, std::memory_order_relaxed);
+}
+
+bool ConsumePipeTelemetryToggleRequest() noexcept {
+    return g_pipeToggledTelemetry.exchange(false, std::memory_order_acq_rel);
+}
+
 void SyncIpc(const Config& cfg, HWND gameHwnd, bool drawerOpen) {
     if (!g_ipc.IsOpen()) {
         (void)g_ipc.Open(true);
@@ -350,7 +433,14 @@ void SyncIpc(const Config& cfg, HWND gameHwnd, bool drawerOpen) {
         g_localIpc.lutReloadSeq = peer.lutReloadSeq;
         g_localIpc.maskTarget = peer.maskTarget;
         g_localIpc.maskPhase = peer.maskPhase;
+        g_localIpc.gameHwnd = peer.gameHwnd;
+        if (peer.gameHwnd != 0u) {
+            g_pipeGameHwnd.store(peer.gameHwnd, std::memory_order_release);
+        }
         std::memcpy(g_localIpc.activeLutName, peer.activeLutName, sizeof(g_localIpc.activeLutName));
+        if (s6::ipc::AcceptRequest(g_localIpc.telemetryToggleSeq, peer.telemetryToggleSeq)) {
+            g_pipeToggledTelemetry.store(true, std::memory_order_release);
+        }
         // If ReShade pipe cleared kDrawerOpen via its close button while we thought it was open, honor it.
         const bool peerDrawerOpen = (peer.uiFlags & s6::ipc::UiFlags::kDrawerOpen) != 0u;
         if (g_haveSentDrawerOpen && g_lastSentDrawerOpen && drawerOpen && !peerDrawerOpen) {
@@ -362,6 +452,11 @@ void SyncIpc(const Config& cfg, HWND gameHwnd, bool drawerOpen) {
         }
     }
 
+    // The pipe asks for it, but only while its drawer is open and it is alive: it can never lock the hotkeys.
+    g_keyCapturePipe.store(
+        readOk && drawerOpen && (peer.uiFlags & s6::ipc::UiFlags::kKeyCaptureActive) != 0u && IsPipeActive(),
+        std::memory_order_relaxed);
+
     SessionSnapshot snap{};
     SessionControls ctrls{};
     {
@@ -370,11 +465,13 @@ void SyncIpc(const Config& cfg, HWND gameHwnd, bool drawerOpen) {
             // Forward 2-frame differential cutout mask phase requests into the script thread.
             g_controls.maskTarget = peer.maskTarget;
             g_controls.maskPhase = peer.maskPhase;
-            if ((peer.uiFlags & s6::ipc::UiFlags::kTimePaused) != 0u) {
-                g_controls.timePaused = true;
+            // The pipe asks for a toggle with a counter. Copying its state flags back could never clear them:
+            // the ASI would read its own last write and set the state again.
+            if (s6::ipc::AcceptRequest(g_localIpc.timeToggleSeq, peer.timeToggleSeq)) {
+                g_controls.timePaused = !g_controls.timePaused;
             }
-            if ((peer.uiFlags & s6::ipc::UiFlags::kGameHudHidden) != 0u) {
-                g_controls.gameHudHidden = true;
+            if (s6::ipc::AcceptRequest(g_localIpc.hudToggleSeq, peer.hudToggleSeq)) {
+                g_controls.gameHudHidden = !g_controls.gameHudHidden;
             }
         }
         snap = g_snapshot;
@@ -384,7 +481,9 @@ void SyncIpc(const Config& cfg, HWND gameHwnd, bool drawerOpen) {
     g_localIpc.asiHeartbeat = ++g_asiHeartbeat;
 
     // Preserve pipe-owned kBypassAllShaders bit while updating ASI-owned uiFlags.
-    uint32_t uiFlags = readOk ? (peer.uiFlags & s6::ipc::UiFlags::kBypassAllShaders) : 0u;
+    uint32_t uiFlags = readOk
+        ? (peer.uiFlags & (s6::ipc::UiFlags::kBypassAllShaders | s6::ipc::UiFlags::kKeyCaptureActive))
+        : 0u;
     if (snap.active) uiFlags |= s6::ipc::UiFlags::kFreecamActive;
     const bool effectiveDrawerOpen = drawerOpen && !g_pipeClosedDrawer.load(std::memory_order_relaxed);
     if (effectiveDrawerOpen) uiFlags |= s6::ipc::UiFlags::kDrawerOpen;
@@ -423,6 +522,31 @@ void SyncIpc(const Config& cfg, HWND gameHwnd, bool drawerOpen) {
         g_localIpc.captureReqSeq = peer.captureReqSeq + 1u;
     }
 
+    // Flush queued toast to IPC mailbox (ASI -> ShutterSix_Pipe).
+    {
+        PendingToast toast{};
+        {
+            std::lock_guard<std::mutex> lock(g_mailboxMutex);
+            if (g_pendingToast.valid) {
+                toast = g_pendingToast;
+                g_pendingToast.valid = false;
+            }
+        }
+        if (toast.valid) {
+            g_localIpc.toastSeq = (readOk && peer.toastSeq > g_localToastSeq) ? (peer.toastSeq + 1u) : (g_localToastSeq + 1u);
+            g_localToastSeq = g_localIpc.toastSeq;
+            g_localIpc.toastTone = toast.tone;
+            s6::ipc::SetFixedString(g_localIpc.toastLabel, sizeof(g_localIpc.toastLabel), toast.label);
+            s6::ipc::SetFixedString(g_localIpc.toastValue, sizeof(g_localIpc.toastValue), toast.value);
+        } else if (readOk && peer.toastSeq >= g_localToastSeq) {
+            // An older peer value means the pipe wrote back a stale block over our toast: keep ours, it is resent.
+            g_localIpc.toastSeq = peer.toastSeq;
+            g_localIpc.toastTone = peer.toastTone;
+            std::memcpy(g_localIpc.toastLabel, peer.toastLabel, sizeof(g_localIpc.toastLabel));
+            std::memcpy(g_localIpc.toastValue, peer.toastValue, sizeof(g_localIpc.toastValue));
+        }
+    }
+
     if (!cfg.captureDir.empty()) {
         s6::ipc::SetFixedString(g_localIpc.captureDir, sizeof(g_localIpc.captureDir), cfg.captureDir.c_str());
     }
@@ -436,6 +560,48 @@ bool IsPipeActive() noexcept {
     }
     const ULONGLONG now = GetTickCount64();
     return g_lastPipeBeatTick != 0 && (now - g_lastPipeBeatTick) < 3000;
+}
+
+uint64_t GetPipeGameHwnd() noexcept {
+    return g_pipeGameHwnd.load(std::memory_order_acquire);
+}
+
+void PushIpcToast(const char* label, const char* value, uint8_t tone) noexcept {
+    const auto uiTone = (tone == 2u)
+        ? s6::ui::ToastTone::Success
+        : ((tone == 1u) ? s6::ui::ToastTone::Active : s6::ui::ToastTone::Neutral);
+    s6::ui::PushToast(label, value, uiTone, label);
+
+    std::lock_guard<std::mutex> lock(g_mailboxMutex);
+    g_pendingToast.valid = true;
+    g_pendingToast.tone = tone;
+    s6::ipc::SetFixedString(g_pendingToast.label, sizeof(g_pendingToast.label), label);
+    s6::ipc::SetFixedString(g_pendingToast.value, sizeof(g_pendingToast.value), value);
+}
+
+void LogEvent(const char* fmt, ...) noexcept {
+    if (!fmt) {
+        return;
+    }
+    char msg[512]{};
+    va_list args;
+    va_start(args, fmt);
+    std::vsnprintf(msg, sizeof(msg), fmt, args);
+    va_end(args);
+
+    std::lock_guard<std::mutex> lock(g_logMutex);
+    if (g_logPath.empty()) {
+        return;
+    }
+    FILE* fp = nullptr;
+    if (_wfopen_s(&fp, g_logPath.c_str(), L"a") == 0 && fp) {
+        SYSTEMTIME st{};
+        GetLocalTime(&st);
+        std::fprintf(fp, "[%02u:%02u:%02u.%03u] %s\n",
+                     st.wHour, st.wMinute, st.wSecond, st.wMilliseconds, msg);
+        std::fflush(fp);
+        std::fclose(fp);
+    }
 }
 
 void Toggle() { PushCommand(Command{ CmdType::Toggle }); }

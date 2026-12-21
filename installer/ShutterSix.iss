@@ -1,5 +1,5 @@
 #ifndef AppVersion
-  #define AppVersion "0.2.0"
+  #define AppVersion "0.3.0"
 #endif
 
 #define AppName "ShutterSix"
@@ -501,4 +501,36 @@ begin
     MemoTypeInfo + NewLine + NewLine +
     MemoComponentsInfo + NewLine + NewLine +
     'LUT storage:' + NewLine + Space + ExpandConstant('{localappdata}\ShutterSix\luts\');
+end;
+
+procedure PatchIniValue(const FilePath, OldLine, NewLine: string);
+var
+  Lines: TArrayOfString;
+  I: Integer;
+  Changed: Boolean;
+begin
+  if not FileExists(FilePath) then Exit;
+  if not LoadStringsFromFile(FilePath, Lines) then Exit;
+  Changed := False;
+  for I := 0 to GetArrayLength(Lines) - 1 do
+  begin
+    if CompareText(Trim(Lines[I]), OldLine) = 0 then
+    begin
+      Lines[I] := NewLine;
+      Changed := True;
+    end;
+  end;
+  if Changed then
+    SaveStringsToFile(FilePath, Lines, False);
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if CurStep = ssPostInstall then
+  begin
+    { Ensure existing ReShade.ini compiles ShutterSix_Optics.fx automatically on startup }
+    PatchIniValue(ExpandConstant('{app}\ReShade.ini'), 'NoReloadOnInit=1', 'NoReloadOnInit=0');
+    { Upgrade legacy default hidden telemetry bar to minimal so users see ShutterSix is live }
+    PatchIniValue(ExpandConstant('{localappdata}\ShutterSix\ShutterSix.ini'), 'mode=hidden', 'mode=minimal');
+  end;
 end;

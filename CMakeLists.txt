@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
 
-project(ShutterSix VERSION 0.2.0 LANGUAGES C CXX)
+project(ShutterSix VERSION 0.3.0 LANGUAGES C CXX)
 
 # One version source: project(VERSION) (+ prerelease suffix) -> build/gen/version.h, used by code, version.rc and packaging.
 set(VICECAM_VERSION_SUFFIX "")
@@ -79,6 +79,8 @@ add_library(ShutterSix SHARED
     src/backend.cpp
     src/config.h
     src/config.cpp
+    src/keybinds.h
+    src/keybinds.cpp
     src/camera.h
     src/camera.cpp
     src/hotsample.h
@@ -105,7 +107,9 @@ add_library(ShutterSix SHARED
     src/rage/inline_hook.h
     src/rage/inline_hook.cpp
     src/rage/script_scheduler.h
+    src/rage/photo_cam.h
     src/rage/rage_runtime.h
+    src/rage/photo_cam.cpp
     src/rage/rage_runtime.cpp
     src/rage_cam_session.h
     src/rage_cam_session.cpp
@@ -161,7 +165,14 @@ add_library(ShutterSix_Pipe SHARED
     src/pipe/pipe_lut_upload.cpp
     src/pipe/pipe_capture.h
     src/pipe/pipe_capture.cpp
+    src/pipe/pipe_dx12_ui.h
+    src/pipe/pipe_dx12_ui.cpp
+    src/pipe/pipe_viewport.h
     src/pipe/pipe_main.cpp
+    src/config.h
+    src/config.cpp
+    src/keybinds.h
+    src/keybinds.cpp
     src/ipc/shuttersix_ipc.h
     src/ipc/ipc_channel.h
     src/ipc/ipc_channel.cpp
@@ -192,21 +203,20 @@ set_target_properties(ShutterSix_Pipe PROPERTIES
 )
 
 target_include_directories(ShutterSix_Pipe PRIVATE
-    third_party/imgui_reshade
     src
     ${S6_THIRD_PARTY_DIRS}
 )
-target_compile_definitions(ShutterSix_Pipe PRIVATE ${VICECAM_DEFS} ImTextureID=ImU64)
+target_compile_definitions(ShutterSix_Pipe PRIVATE ${VICECAM_DEFS})
 if(MSVC)
-    target_compile_options(ShutterSix_Pipe PRIVATE
-        /W4 /permissive- /EHsc /utf-8
-        "/FI${CMAKE_CURRENT_SOURCE_DIR}/src/pipe/pipe_reshade_imgui.h"
-    )
+    target_compile_options(ShutterSix_Pipe PRIVATE /W4 /permissive- /EHsc /utf-8)
 endif()
 
-# Zero separate ImGui library linked: all ImGui::* calls dispatch through ReShade 6.8's host imgui_function_table_19250.
+# Owns an isolated ImGuiContext* inside reshade_present (zero conflict with ReShade's internal ImGui).
 target_link_libraries(ShutterSix_Pipe PRIVATE
     s6_miniz
+    imgui_dx12
+    d3d12.lib
+    dxgi.lib
 )
 
 # ----------------------------------------------------------------------------
@@ -231,6 +241,7 @@ add_executable(shuttersix_tests
     tests/shuttersix_unit_tests.cpp
     src/backend.cpp
     src/config.cpp
+    src/keybinds.cpp
     src/camera.cpp
     src/hotsample.cpp
     src/waypoints.cpp
@@ -246,6 +257,7 @@ add_executable(shuttersix_tests
     src/capture/capture_bundle.cpp
     src/rage/fault_guard.cpp
     src/rage/inline_hook.cpp
+    src/rage/photo_cam.cpp
     src/rage/rage_runtime.cpp
     src/rage_cam_session.cpp
 )

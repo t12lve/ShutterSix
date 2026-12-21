@@ -3,6 +3,7 @@
 #include "rangefinder_style.h"
 
 #include "../optics/focal_math.h"
+#include "../vicesuite.h"
 #include "version.h"
 
 #include <imgui.h>
@@ -83,8 +84,8 @@ void RenderPipeBadge(const RangefinderViewModel& vm, float scale) {
 }
 
 bool DrawUnderlineTabs(DrawerTab& activeTab, float width, float scale) {
-    constexpr const char* kLabels[4] = { "Optics", "Color", "Capture", "Rig" };
-    const float tabW = width * 0.25f;
+    constexpr const char* kLabels[5] = { "Optics", "Color", "Capture", "Rig", "Keys" };
+    const float tabW = width * 0.2f;
     const float tabH = std::round(30.0f * scale);
     const ImVec2 origin = ImGui::GetCursorScreenPos();
     ImDrawList* dl = ImGui::GetWindowDrawList();
@@ -92,7 +93,7 @@ bool DrawUnderlineTabs(DrawerTab& activeTab, float width, float scale) {
     const float fontSize = std::max(11.0f, ImGui::GetFontSize() * 0.92f);
 
     bool changed = false;
-    for (int i = 0; i < 4; ++i) {
+    for (int i = 0; i < 5; ++i) {
         const bool isSelected = (static_cast<int>(activeTab) == i);
         const ImVec2 tMin(origin.x + std::round(tabW * static_cast<float>(i)), origin.y);
         const ImVec2 tMax(origin.x + std::round(tabW * static_cast<float>(i + 1)), origin.y + tabH);
@@ -146,7 +147,6 @@ int g_lastToastRenderFrame = -1;
 
 struct AutoToastSnapshot {
     bool initialized = false;
-    bool freecamActive = false;
     bool timePaused = false;
     bool useHardPause = true;
     float timeScale = 1.0f;
@@ -183,7 +183,6 @@ std::string ToUpperAscii(const std::string& s) {
 void UpdateAutoToasts(const RangefinderViewModel& vm) {
     if (!g_autoSnap.initialized) {
         g_autoSnap.initialized = true;
-        g_autoSnap.freecamActive = vm.freecamActive;
         g_autoSnap.timePaused = vm.timePaused;
         g_autoSnap.useHardPause = vm.useHardPause;
         g_autoSnap.timeScale = vm.timeScale;
@@ -206,18 +205,14 @@ void UpdateAutoToasts(const RangefinderViewModel& vm) {
         return;
     }
 
-    if (vm.freecamActive != g_autoSnap.freecamActive) {
-        g_autoSnap.freecamActive = vm.freecamActive;
-        PushToast("FREECAM", vm.freecamActive ? "ON" : "OFF",
-                  vm.freecamActive ? ToastTone::Active : ToastTone::Neutral, "freecam");
-    }
+    // FREECAM is announced by FreeCam (freecam.cpp) with the real outcome.
     if (vm.timePaused != g_autoSnap.timePaused || vm.useHardPause != g_autoSnap.useHardPause) {
         g_autoSnap.timePaused = vm.timePaused;
         g_autoSnap.useHardPause = vm.useHardPause;
         if (vm.timePaused) {
-            PushToast("TIMESTOP", vm.useHardPause ? "HARD PAUSE" : "0.0001x", ToastTone::Active, "timestop");
+            PushToast("TIMESTOP", vm.useHardPause ? "HARD PAUSE" : "0.0001x", ToastTone::Active);
         } else {
-            PushToast("TIMESTOP", "RESUMED", ToastTone::Neutral, "timestop");
+            PushToast("TIMESTOP", "RESUMED", ToastTone::Neutral);
         }
     }
     if (std::fabs(vm.timeScale - g_autoSnap.timeScale) >= 0.05f) {
@@ -229,7 +224,7 @@ void UpdateAutoToasts(const RangefinderViewModel& vm) {
     if (vm.gameHudHidden != g_autoSnap.gameHudHidden) {
         g_autoSnap.gameHudHidden = vm.gameHudHidden;
         PushToast("HUD", vm.gameHudHidden ? "HIDDEN" : "VISIBLE",
-                  vm.gameHudHidden ? ToastTone::Active : ToastTone::Neutral, "hud");
+                  vm.gameHudHidden ? ToastTone::Active : ToastTone::Neutral);
     }
     if (vm.nativeDofDisabled != g_autoSnap.nativeDofDisabled) {
         g_autoSnap.nativeDofDisabled = vm.nativeDofDisabled;
@@ -628,6 +623,7 @@ void RenderCaptureTab(RangefinderViewModel& vm,
     DrawSectionHeader("Time & Frame Control", scale);
     if (ToggleChip(vm.timePaused ? "Timestop: PAUSED" : "Timestop: LIVE", vm.timePaused, ImVec2(halfW, 0.0f))) {
         vm.timePaused = !vm.timePaused;
+        if (cb.onToggleTimestop) { cb.onToggleTimestop(); }
         MarkDirty(cb);
     }
     ImGui::SameLine();
@@ -651,8 +647,12 @@ void RenderCaptureTab(RangefinderViewModel& vm,
 
     DrawSectionHeader("Viewport Guards", scale);
     if (ImGui::Checkbox("Alt-Tab Focus-Loss Guard", &vm.focusLossGuard)) { MarkDirty(cb); }
-    if (ImGui::Checkbox("Hide Game HUD / Minimap", &vm.gameHudHidden)) { MarkDirty(cb); }
+    if (ImGui::Checkbox("Hide Game HUD / Minimap", &vm.gameHudHidden)) {
+        if (cb.onToggleGameHud) { cb.onToggleGameHud(); }
+        MarkDirty(cb);
+    }
     if (ImGui::Checkbox("Remove Cutscene Black Bars", &vm.letterboxRemoved)) { MarkDirty(cb); }
+    if (ImGui::Checkbox("Telemetry Strip (H)", &vm.telemetryVisible) && cb.onToggleTelemetry) { cb.onToggleTelemetry(); }
 }
 
 void RenderRigTab(RangefinderViewModel& vm,
@@ -818,6 +818,86 @@ void RenderRigTab(RangefinderViewModel& vm,
     }
 }
 
+uint32_t PollPressedKey() {
+    for (uint32_t vk = 0x08u; vk <= 0xFEu; ++vk) {
+        if (s6::keys::IsBindableVk(vk) && vicesuite::RawKeyDown(static_cast<int>(vk))) {
+            return vk;
+        }
+    }
+    return 0u;
+}
+
+void RenderKeysTab(RangefinderViewModel& vm, RangefinderUiState& state, float scale) {
+    if (vm.dataDir.empty()) {
+        ImGui::TextColored(Palette::kInkMuted, "Key bindings are not available.");
+        return;
+    }
+    if (!state.keysLoaded) {
+        state.keyRows = s6::keys::LoadRows(vm.dataDir);
+        state.keysLoaded = true;
+    }
+
+    ImGui::PushStyleColor(ImGuiCol_Text, Palette::kInkMuted);
+    ImGui::TextWrapped("Click a key, then press the new one. Esc cancels.");
+    ImGui::PopStyleColor();
+
+    const float availW = ImGui::GetContentRegionAvail().x;
+    const float btnW = std::round(118.0f * scale);
+    const char* group = nullptr;
+    for (size_t i = 0; i < state.keyRows.size(); ++i) {
+        const s6::keys::Row& row = state.keyRows[i];
+        if (group == nullptr || std::strcmp(group, row.group) != 0) {
+            group = row.group;
+            DrawSectionHeader(group, scale);
+        }
+        ImGui::PushID(static_cast<int>(i));
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextColored(row.conflict ? Palette::kStateWarn : Palette::kInkPrimary, "%s", row.label);
+        ImGui::SameLine(availW - btnW);
+        const bool listening = (state.keyListening == static_cast<int>(i));
+        char text[48]{};
+        if (listening) {
+            std::snprintf(text, sizeof(text), "Press a key...");
+        } else {
+            std::snprintf(text, sizeof(text), "%s%s", row.prefix.c_str(), row.name.c_str());
+        }
+        if (ImGui::Button(text, ImVec2(btnW, 0.0f))) {
+            state.keyListening = static_cast<int>(i);
+            state.keyArmed = false;
+        }
+        if (row.conflict && ImGui::IsItemHovered()) {
+            ImGui::SetTooltip("Another action uses the same key.");
+        }
+        ImGui::PopID();
+    }
+
+    ImGui::Dummy(ImVec2(0.0f, std::round(6.0f * scale)));
+    if (ImGui::Button("Reset all to defaults", ImVec2(availW, 0.0f))) {
+        s6::keys::ResetAll(vm.dataDir);
+        state.keyListening = -1;
+        state.keysLoaded = false;
+    }
+    ImGui::PushStyleColor(ImGuiCol_Text, Palette::kInkMuted);
+    ImGui::TextWrapped("Fixed: F1-F5 recall a camera slot, Ctrl+F1-F5 save it. Orange names share a key with another action.");
+    ImGui::PopStyleColor();
+
+    if (state.keyListening >= 0 && static_cast<size_t>(state.keyListening) < state.keyRows.size()) {
+        const bool esc = vicesuite::RawKeyDown(VK_ESCAPE);
+        const uint32_t pressed = PollPressedKey();
+        if (!state.keyArmed) {
+            state.keyArmed = (!esc && pressed == 0u); // ignore the key that was already down at the click
+        } else if (esc) {
+            state.keyListening = -1;
+            state.keyHold = true;
+        } else if (pressed != 0u) {
+            (void)s6::keys::SetBinding(vm.dataDir, static_cast<size_t>(state.keyListening), pressed);
+            state.keyListening = -1;
+            state.keyHold = true;
+            state.keysLoaded = false;
+        }
+    }
+}
+
 } // namespace
 
 void RangefinderViewModel::SyncFromIpc(const s6::ipc::ShutterSixIpcBlock& ipc) noexcept {
@@ -892,6 +972,7 @@ void RangefinderViewModel::WriteToIpc(s6::ipc::ShutterSixIpcBlock& ipc) const no
     if (timePaused) ui |= s6::ipc::UiFlags::kTimePaused;
     if (pathPlayerRelative) ui |= s6::ipc::UiFlags::kPlayerRelativePath;
     if (bypassAllShaders) ui |= s6::ipc::UiFlags::kBypassAllShaders;
+    if (keyCapture) ui |= s6::ipc::UiFlags::kKeyCaptureActive;
     ipc.uiFlags = ui;
 
     uint32_t cap = 0u;
@@ -1137,12 +1218,21 @@ void RenderRangefinderDrawer(RangefinderViewModel& vm,
         // 4. Scrollable body
         const float bodyH = std::max(60.0f, ImGui::GetContentRegionAvail().y - footerH - std::round(4.0f * scale));
         ImGui::BeginChild("##DrawerBody", ImVec2(0.0f, bodyH), false);
+        if (state.activeTab != DrawerTab::Keys) {
+            state.keyListening = -1;
+        }
         switch (state.activeTab) {
             case DrawerTab::Optics:  RenderOpticsTab(vm, cb, scale); break;
             case DrawerTab::Color:   RenderColorTab(vm, cb, scale); break;
             case DrawerTab::Capture: RenderCaptureTab(vm, cb, state, scale); break;
             case DrawerTab::Rig:     RenderRigTab(vm, cb, state, scale); break;
+            case DrawerTab::Keys:    RenderKeysTab(vm, state, scale); break;
         }
+        // The bound key is still down for a few frames: the ASI would read it as a hotkey press.
+        if (state.keyHold && PollPressedKey() == 0u && !vicesuite::RawKeyDown(VK_ESCAPE)) {
+            state.keyHold = false;
+        }
+        vm.keyCapture = (state.keyListening >= 0) || state.keyHold;
         ImGui::EndChild();
 
         // 5. Pinned footer action bar

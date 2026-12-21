@@ -36,6 +36,7 @@ inline constexpr uint32_t kFocusLossGuard = 1u << 6;
 inline constexpr uint32_t kTimePaused = 1u << 7;
 inline constexpr uint32_t kPlayerRelativePath = 1u << 8;
 inline constexpr uint32_t kBypassAllShaders = 1u << 9;
+inline constexpr uint32_t kKeyCaptureActive = 1u << 10; // pipe -> ASI: the Keys tab waits for a key, hotkeys pause
 } // namespace UiFlags
 
 namespace CaptureFlags {
@@ -134,8 +135,22 @@ struct alignas(64) ShutterSixIpcBlock {
     char activeLutName[64]{};
     char captureDir[128]{};
 
-    // 0x180: Reserved for future ABI-compatible expansion
-    uint8_t reserved[128]{};
+    // 0x180: Swapchain HWND (pipe -> ASI) & discreet toast mailbox (ASI -> pipe)
+    uint64_t gameHwnd = 0u;
+    uint32_t toastSeq = 0u;
+    uint8_t toastTone = 0u; // 0 = Neutral, 1 = Active, 2 = Success
+    uint8_t toastPad[3]{};
+    char toastLabel[24]{};
+    char toastValue[40]{};
+
+    // 0x1D0: Toggle requests (pipe -> ASI), each counter is bumped once per click. A counter cannot be
+    // cleared by a stale write the way a state flag can, so the ASI never turns a toggle back by itself.
+    uint32_t telemetryToggleSeq = 0u;
+    uint32_t timeToggleSeq = 0u;
+    uint32_t hudToggleSeq = 0u;
+
+    // 0x1DC: Reserved for future ABI-compatible expansion
+    uint8_t reserved[36]{};
 };
 
 static_assert(sizeof(ShutterSixIpcBlock) == 512, "ShutterSixIpcBlock must be exactly 512 bytes");
@@ -185,6 +200,15 @@ inline bool SeqlockRead(const ShutterSixIpcBlock* src, ShutterSixIpcBlock& out, 
         }
     }
     return false;
+}
+
+// True once per new value of a peer-owned request counter; an older value is a stale write, not a request.
+inline bool AcceptRequest(uint32_t& seen, uint32_t peerSeq) noexcept {
+    if (peerSeq <= seen) {
+        return false;
+    }
+    seen = peerSeq;
+    return true;
 }
 
 inline void SetFixedString(char* dst, std::size_t dstSize, const char* src) noexcept {

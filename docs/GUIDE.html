@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ShutterSix — Guide d'utilisation v0.2.0</title>
+<title>ShutterSix — Guide d'utilisation v0.3.0</title>
 <style>
   :root {
     --bg-void: #0F1012;
@@ -562,7 +562,7 @@
       </svg>
       <div>
         <div class="brand-title">SHUTTERSIX</div>
-        <div class="brand-sub">Guide d'utilisation v0.2.0</div>
+        <div class="brand-sub">Guide d'utilisation v0.3.0</div>
       </div>
     </div>
 
@@ -599,7 +599,7 @@
     <!-- 1. Premier lancement -->
     <section id="demarrage">
       <h2><span class="sec-num">01</span> Premier lancement (VODKA / VISE + ReShade 6.9.1)</h2>
-      <p>L'installeur <code>ShutterSix-Setup-v0.2.0.0.exe</code> détecte automatiquement votre installation <strong>VODKA</strong> (<code>mods\</code>) ou <strong>VISE</strong> (<code>plugins\</code>). Si vous sélectionnez directement le dossier <code>mods</code> ou <code>plugins</code>, il remonte automatiquement d'un niveau pour éviter tout doublon <code>mods\mods\</code>.</p>
+      <p>L'installeur <code>ShutterSix-Setup-v0.3.0.exe</code> détecte automatiquement votre installation <strong>VODKA</strong> (<code>mods\</code>) ou <strong>VISE</strong> (<code>plugins\</code>). Si vous sélectionnez directement le dossier <code>mods</code> ou <code>plugins</code>, il remonte automatiquement d'un niveau pour éviter tout doublon <code>mods\mods\</code>.</p>
 
       <div class="grid-2">
         <div class="card">
@@ -615,13 +615,14 @@
       <ul>
         <li><strong>Menu ReShade :</strong> appuyez sur <span class="kbd">Home</span> (Origine). L'effet pré-configuré <code>ShutterSix_Optics.fx</code> est chargé automatiquement via <code>ShutterSix_Default.ini</code> avec des valeurs neutres.</li>
         <li><strong>Tiroir ShutterSix :</strong> appuyez sur <span class="kbd">Tab</span> pour ouvrir ou fermer le panneau droit (320 px).</li>
-        <li><strong>Bandeau télémétrie :</strong> appuyez sur <span class="kbd">H</span> pour afficher/masquer la barre minimale en bas à gauche (les toasts discrets restent actifs même bandeau masqué).</li>
+        <li><strong>Bandeau télémétrie :</strong> appuyez sur <span class="kbd">H</span> pour afficher/masquer la barre minimale en bas à gauche, ou décochez <strong>Telemetry Strip (H)</strong> dans l'onglet Capture du tiroir. Le choix est mémorisé (les toasts discrets restent actifs même bandeau masqué).</li>
       </ul>
     </section>
 
     <!-- 2. Raccourcis complets -->
     <section id="raccourcis">
       <h2><span class="sec-num">02</span> Raccourcis complets</h2>
+      <p>Chaque touche peut être changée : ouvrez le tiroir (<kbd>Tab</kbd>), onglet <strong>Keys</strong>, cliquez sur une touche puis appuyez sur la nouvelle (<kbd>Échap</kbd> annule). Le choix est écrit dans <code>ShutterSix.ini</code> et appliqué à chaud. Un nom en orange signale deux actions sur la même touche. <strong>Reset all to defaults</strong> rétablit la disposition AZERTY/QWERTY. Les emplacements <kbd>F1</kbd>–<kbd>F5</kbd> (rappel) et <kbd>Ctrl</kbd>+<kbd>F1</kbd>–<kbd>F5</kbd> (enregistrement) restent fixes.</p>
       <div class="switcher-bar">
         <p style="margin:0;">Disposition clavier détectée automatiquement au premier lancement. Basculez ci-dessous pour consulter les touches :</p>
         <div class="segmented" role="group" aria-label="Disposition clavier">
@@ -855,7 +856,7 @@
     </section>
 
     <footer class="footer">
-      <span>ShutterSix v0.2.0 — Fork de PEVsufferer/ViceCam (GNU GPL v3)</span>
+      <span>ShutterSix v0.3.0 — Fork de PEVsufferer/ViceCam (GNU GPL v3)</span>
       <span>100% local · Zéro réseau · Zéro télémétrie</span>
     </footer>
   </main>

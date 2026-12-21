@@ -52,6 +52,15 @@ if (-not (Test-Path -LiteralPath $plusDir -PathType Container)) {
 $dist = Join-Path $root "dist"
 New-Item -ItemType Directory -Path $dist -Force | Out-Null
 
+# Remove older versioned installers/archives so dist\ only keeps the latest release
+Get-ChildItem -LiteralPath $dist -File -ErrorAction SilentlyContinue |
+    Where-Object {
+        $_.Name -like "ShutterSix-Setup-v*.exe" -or
+        $_.Name -like "ShutterSix-v*-Core.zip" -or
+        $_.Name -like "ShutterSix-v*-Full-With-ShutterSixPLUS.zip"
+    } |
+    Remove-Item -Force -ErrorAction SilentlyContinue
+
 function Copy-StageTree {
     param(
         [string]$StageDir,
