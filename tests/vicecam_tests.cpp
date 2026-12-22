@@ -8,6 +8,7 @@
 #include "keybinds.h"
 #include "freecam.h"
 #include "input.h"
+#include "optics/photo_studio_presets.h"
 #include "vicesuite.h"
 #include "rage/fault_guard.h"
 #include "pipe/pipe_viewport.h"
@@ -404,6 +405,17 @@ struct MockWorld {
     int closestPedBadAbiCalls = 0;
     int drawLightCalls = 0;
     int managedLightShadowCalls = 0;
+    bool cutscenePlaying = false;
+    bool screenFadedIn = true;
+    int unlockTimeScaleCalls = 0;
+    int setTimeScaleCalls = 0;
+    bool zeroTimeScaleCalled = false;
+    float lastTimeScale = 1.0f;
+    uint32_t lastTimecycleHash = 0u;
+    float lastTimecycleStrength = 0.0f;
+    int setTimecycleCalls = 0;
+    int setTimecycleStrengthCalls = 0;
+    int clearTimecycleCalls = 0;
 };
 
 vise::Vec3 UnpackVec3Args(const uint64_t* args) {
@@ -635,6 +647,44 @@ vise_status_t VISE_CALL MockInvokeNative(void* user, uint64_t hash, vise_native_
         } else {
             ++m->gamePausedFalseCalls;
         }
+        return VISE_OK;
+    }
+    if (hash == N::ANIMSCENE::_IS_CUTSCENE_PLAYING) {
+        ctx->return_count = 1u;
+        ctx->returns[0] = m->cutscenePlaying ? 1u : 0u;
+        return VISE_OK;
+    }
+    if (hash == N::CAMERA::IS_SCREEN_FADED_IN) {
+        ctx->return_count = 1u;
+        ctx->returns[0] = m->screenFadedIn ? 1u : 0u;
+        return VISE_OK;
+    }
+    if (hash == N::MISC::_UNLOCK_TIME_SCALE) {
+        ++m->unlockTimeScaleCalls;
+        return VISE_OK;
+    }
+    if (hash == N::MISC::SET_TIME_SCALE) {
+        ++m->setTimeScaleCalls;
+        const float scale = std::bit_cast<float>(static_cast<uint32_t>(ctx->args[0]));
+        if (scale == 0.0f) {
+            m->zeroTimeScaleCalled = true;
+        }
+        m->lastTimeScale = scale;
+        return VISE_OK;
+    }
+    if (hash == N::GRAPHICS::_SET_TIMECYCLE_MODIFIER_BY_HASH) {
+        ++m->setTimecycleCalls;
+        m->lastTimecycleHash = static_cast<uint32_t>(ctx->args[0]);
+        return VISE_OK;
+    }
+    if (hash == N::GRAPHICS::SET_TIMECYCLE_MODIFIER_STRENGTH) {
+        ++m->setTimecycleStrengthCalls;
+        m->lastTimecycleStrength = std::bit_cast<float>(static_cast<uint32_t>(ctx->args[0]));
+        return VISE_OK;
+    }
+    if (hash == N::GRAPHICS::CLEAR_TIMECYCLE_MODIFIER) {
+        ++m->clearTimecycleCalls;
+        m->lastTimecycleHash = 0u;
         return VISE_OK;
     }
     if (hash == N::CAMERA::DESTROY_CAM) {
@@ -1091,6 +1141,115 @@ void TestSessionReleasesWhenGameRefusesScriptedCam() {
         session.Tick(&host, vc::CamInput{}, cfg, 0.03f);
     }
     CHECK(!session.Snapshot().active && !world.camExists && !world.frozen);
+}
+
+void TestCutscenePhotoModeAndFilters() {
+    // 1. Cutscene FreeCam activation, fade-in guard, no-ped tolerance, safe 0.0001x slow-time, and filter lifecycle.
+    MockWorld world{};
+    world.cutscenePlaying = true;
+    world.playerValid = false; // Cutscene without valid player ped
+    world.hasFinalRenderedCam = true;
+    world.finalCamPos = { 120.0f, -45.0f, 18.0f };
+    world.finalCamFov = 38.0f;
+    world.screenFadedIn = false;
+    const vise_host_api_v1 host = MakeMockHost(world);
+    vc::Config cfg{};
+    cfg.cutsceneAutoPause = true;
+    cfg.freezePlayer = true;
+    vc::RageCamSession session;
+
+    // Faded-out screen must refuse activation cleanly.
+    CHECK(!session.Activate(&host, cfg));
+    CHECK(!session.Snapshot().active);
+
+    // Once faded in, activation succeeds even without a valid player ped, never freezes ped,
+    // and auto-engages script-safe 0.0001x slow-time (never 0.0f and never SET_GAME_PAUSED).
+    world.screenFadedIn = true;
+    CHECK(session.Activate(&host, cfg));
+    {
+        const vc::SessionSnapshot snap = session.Snapshot();
+        CHECK(snap.active && snap.cutscenePlaying && snap.cutsceneAutoPaused);
+        CHECK(!world.frozen);
+        CHECK(Near(world.camPos.x, 120.0f) && Near(world.camFov, 38.0f));
+        CHECK(world.gamePausedTrueCalls == 0 && !world.zeroTimeScaleCalled);
+        CHECK(world.unlockTimeScaleCalls >= 1 && Near(world.lastTimeScale, 0.0001f));
+    }
+
+    // Even when hardPause=true, pausing during a cutscene stays on script-safe 0.0001x and applies native Photo Mode filters.
+    vc::SessionControls ctrls{};
+    ctrls.timePaused = true;
+    ctrls.hardPause = true;
+    ctrls.photoFilterIndex = 1; // PhotoMode_FilterSpecial05
+    ctrls.photoFilterStrength = 0.75f;
+    session.Tick(&host, vc::CamInput{}, cfg, ctrls, 0.016f);
+    CHECK(world.gamePausedTrueCalls == 0 && !world.zeroTimeScaleCalled && Near(world.lastTimeScale, 0.0001f));
+    CHECK(world.setTimecycleCalls == 1 &&
+          world.lastTimecycleHash == s6::optics::PhotoJoaat32("PhotoMode_FilterSpecial05") &&
+          Near(world.lastTimecycleStrength, 0.75f));
+
+    // Strength update does not re-set the modifier hash.
+    ctrls.photoFilterStrength = 0.40f;
+    session.Tick(&host, vc::CamInput{}, cfg, ctrls, 0.016f);
+    CHECK(world.setTimecycleCalls == 1 && Near(world.lastTimecycleStrength, 0.40f));
+
+    // Deactivate from cutscene restores 1.0x time scale and clears the timecycle modifier.
+    session.Deactivate(&host, cfg);
+    CHECK(!session.Snapshot().active && !session.Snapshot().cutsceneAutoPaused);
+    CHECK(Near(world.lastTimeScale, 1.0f) && world.clearTimecycleCalls == 1);
+
+    // 2. If a cutscene refuses scripted cameras, session releases automatically after kMaxLostTicks.
+    world.refuseScriptCams = true;
+    CHECK(session.Activate(&host, cfg));
+    for (int i = 0; i < vc::RageCamSession::kMaxLostTicks; ++i) {
+        session.Tick(&host, vc::CamInput{}, cfg, ctrls, 0.016f);
+    }
+    CHECK(!session.Snapshot().active && Near(world.lastTimeScale, 1.0f));
+
+    // 3. Framing guide aspect math & photo filter lookup.
+    CHECK(s6::optics::FindPhotoFilterById("photo_05") == 1);
+    CHECK(s6::optics::FindPhotoFilterById("EquipmentNightVision") == 12);
+    const auto scope = s6::optics::ComputeFrameGuideRect(1920.0f, 1080.0f, 2); // 2.39:1 on 16:9
+    CHECK(scope.letterboxed && !scope.pillarboxed && scope.y0 > 130.0f && scope.y1 < 950.0f);
+    const auto square = s6::optics::ComputeFrameGuideRect(1920.0f, 1080.0f, 4); // 1:1 on 16:9
+    CHECK(square.pillarboxed && !square.letterboxed && Near(square.x0, 420.0f) && Near(square.x1, 1500.0f));
+    const auto portrait = s6::optics::ComputeFrameGuideRect(1920.0f, 1080.0f, 5); // 9:16 on 16:9
+    CHECK(portrait.pillarboxed && Near(portrait.x1 - portrait.x0, 607.5f));
+
+    // 4. Drawer state + 512-byte IPC seqlock round-trip + INI persistence for cutscene_auto_pause.
+    s6::ui::RangefinderViewModel vm{};
+    vm.cutscenePlaying = true;
+    vm.cutsceneAutoPause = false;
+    vm.photoFilterIndex = 6;
+    vm.photoFilterStrength = 0.65f;
+    vm.frameGuidePreset = 2;
+    vm.guideRuleOfThirds = true;
+    vm.guideCenterMark = true;
+    const s6::drawer::State dState = s6::drawer::FromViewModel(vm);
+    s6::ui::RangefinderViewModel vm2{};
+    s6::drawer::ToViewModel(dState, vm2);
+    CHECK(vm2.cutscenePlaying && !vm2.cutsceneAutoPause);
+    CHECK(vm2.photoFilterIndex == 6 && Near(vm2.photoFilterStrength, 0.65f));
+    CHECK(vm2.frameGuidePreset == 2 && vm2.guideRuleOfThirds && vm2.guideCenterMark);
+
+    s6::ipc::ShutterSixIpcBlock srcBlk{}, dstBlk{}, outBlk{};
+    srcBlk.uiFlags = s6::ipc::UiFlags::kCutscenePlaying | s6::ipc::UiFlags::kCutsceneAutoPause;
+    srcBlk.frameGuidePreset = 2u;
+    srcBlk.frameGuideFlags = s6::ipc::FrameGuideFlags::kRuleOfThirds | s6::ipc::FrameGuideFlags::kCenterMark;
+    srcBlk.photoFilterIndex = 6u;
+    srcBlk.photoFilterStrengthPct = 65u;
+    s6::ipc::SeqlockWrite(&dstBlk, srcBlk);
+    CHECK(s6::ipc::SeqlockRead(&dstBlk, outBlk));
+    CHECK((outBlk.uiFlags & s6::ipc::UiFlags::kCutscenePlaying) != 0u);
+    CHECK((outBlk.uiFlags & s6::ipc::UiFlags::kCutsceneAutoPause) != 0u);
+    CHECK(outBlk.frameGuidePreset == 2u && outBlk.photoFilterIndex == 6u && outBlk.photoFilterStrengthPct == 65u);
+
+    const std::filesystem::path dir = TempDir(L"vicecam_cutscene_cfg_tests");
+    vc::Config loaded = vc::LoadOrCreateConfig(dir);
+    CHECK(loaded.cutsceneAutoPause); // default ON
+    vc::SaveCutsceneAutoPause(dir, false);
+    loaded = vc::LoadOrCreateConfig(dir);
+    CHECK(!loaded.cutsceneAutoPause);
+    std::filesystem::remove_all(dir);
 }
 
 void TestPipeViewportOnScaledDesktop() {
@@ -1618,6 +1777,7 @@ int main() {
     TestPhotoCamHook();
     TestSessionDrivesNativePhotoCam();
     TestSessionReleasesWhenGameRefusesScriptedCam();
+    TestCutscenePhotoModeAndFilters();
     TestPipeViewportOnScaledDesktop();
     TestKeybinds();
     TestGameKeyMigration();

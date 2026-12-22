@@ -687,13 +687,18 @@ void RenderImGuiFrame() {
         ImGui::NewFrame();
 
         const SessionSnapshot snap = FreeCam::GetSnapshot();
+        const SessionControls ctrl = FreeCam::GetControls();
         PillStatus status{};
         status.freeCam = snap.active;
+        status.cutscenePlaying = snap.cutscenePlaying;
         status.mcpBridgeActive = s6::mcp::IsRunning();
         status.mcpClientConnected = s6::mcp::IsClientConnected();
         status.speed = snap.cam.speed;
         status.fov = snap.cam.fov;
         status.roll = snap.cam.roll;
+        status.frameGuidePreset = ctrl.frameGuidePreset;
+        status.guideRuleOfThirds = ctrl.guideRuleOfThirds;
+        status.guideCenterMark = ctrl.guideCenterMark;
         RenderOverlay(status, g_config, backbufferWidth, backbufferHeight);
 
         if (g_inspectorOpen) {
@@ -798,7 +803,10 @@ void OnPresent(IDXGISwapChain* pSwapChain, UINT Flags) {
         PollHotkeys(focused, textInputActive);
         TickCamera(focused, textInputActive);
         FreeCam::SyncIpc(g_config, g_gameHwnd, g_inspectorOpen);
-        if (g_config.hudMode != HudMode::Hidden || g_inspectorOpen) {
+        const SessionControls curCtrls = FreeCam::GetControls();
+        const bool guidesActive =
+            curCtrls.frameGuidePreset > 0 || curCtrls.guideRuleOfThirds || curCtrls.guideCenterMark;
+        if (g_config.hudMode != HudMode::Hidden || g_inspectorOpen || guidesActive) {
             RenderImGuiFrame();
         }
     }
@@ -990,14 +998,30 @@ bool ResolveDummyVtableAddresses() {
     return ok;
 }
 
-BOOL CALLBACK FindMainGameWindow(HWND hwnd, LPARAM outHwnd) {
+struct MainWindowSearch {
+    HWND hwnd = nullptr;
+    int64_t area = 0;
+};
+
+BOOL CALLBACK FindMainGameWindow(HWND hwnd, LPARAM outSearch) {
     DWORD pid = 0;
     GetWindowThreadProcessId(hwnd, &pid);
+    if (pid != GetCurrentProcessId() || !IsWindowVisible(hwnd)) {
+        return TRUE;
+    }
+    // Skip click-through/tool overlay windows (e.g. 1World-SpeedHUD DirectComposition/layered HUD).
+    const LONG_PTR exStyle = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+    if ((exStyle & (WS_EX_TOOLWINDOW | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE)) != 0) {
+        return TRUE;
+    }
     RECT rc{};
-    if (pid == GetCurrentProcessId() && IsWindowVisible(hwnd) && GetClientRect(hwnd, &rc) &&
-        rc.right >= 320 && rc.bottom >= 200) {
-        *reinterpret_cast<HWND*>(outHwnd) = hwnd;
-        return FALSE;
+    if (GetClientRect(hwnd, &rc) && rc.right >= 320 && rc.bottom >= 200) {
+        const int64_t area = static_cast<int64_t>(rc.right) * static_cast<int64_t>(rc.bottom);
+        auto* best = reinterpret_cast<MainWindowSearch*>(outSearch);
+        if (area > best->area) {
+            best->hwnd = hwnd;
+            best->area = area;
+        }
     }
     return TRUE;
 }
@@ -1007,7 +1031,9 @@ DWORD WINAPI PipePumpThreadProc(LPVOID) {
     // We skip hooking DXGI Present and run a lightweight ~120 Hz input/hotkey/IPC pump.
     HWND hwnd = nullptr;
     while (!hwnd && !g_shuttingDown.load(std::memory_order_acquire)) {
-        EnumWindows(&FindMainGameWindow, reinterpret_cast<LPARAM>(&hwnd));
+        MainWindowSearch search{};
+        EnumWindows(&FindMainGameWindow, reinterpret_cast<LPARAM>(&search));
+        hwnd = search.hwnd;
         if (!hwnd) {
             Sleep(100);
         }
@@ -1133,6 +1159,14 @@ void SetMcpEnabled(bool enabled) {
     GetIniWriteTime(g_lastIniWriteTime);
     s6::mcp::SetEnabled(enabled);
     FreeCam::PushIpcToast("MCP BRIDGE", enabled ? "LOCAL PIPE ON" : "OFF", enabled ? 2u : 0u);
+}
+
+void SetCutsceneAutoPause(bool enabled) {
+    g_config.cutsceneAutoPause = enabled;
+    SaveCutsceneAutoPause(g_dataDir, enabled);
+    GetIniWriteTime(g_lastIniWriteTime);
+    FreeCam::SetCutsceneAutoPause(enabled);
+    FreeCam::PushIpcToast("CUTSCENE", enabled ? "AUTO-SLOW ON" : "AUTO-SLOW OFF", enabled ? 1u : 0u);
 }
 
 void SetDrawerOpen(bool open) {

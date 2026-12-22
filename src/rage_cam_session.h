@@ -31,8 +31,18 @@ struct SessionControls {
     // Timestop / Slow-Mo / Frame-Skip
     bool timePaused = false;
     bool hardPause = true;         // true = SET_GAME_PAUSED, false = 0.0001x time scale fallback
+    bool cutsceneAutoPause = true; // auto-enable safe 0.0001x slow-time when opening FreeCam in a cutscene
     float timeScale = 1.0f;        // [0.01..4.0]
     int pendingFrameSkips = 0;     // +1..+10 frames
+
+    // GTA VI Native Photo Mode Filters (timecycle modifiers)
+    int photoFilterIndex = 0;         // 0 = Off, 1..12 = s6::optics::kPhotoFilters
+    float photoFilterStrength = 1.0f; // [0.0..1.0]
+
+    // Non-destructive Composition Framing Guides (overlay only, never baked into captures)
+    int frameGuidePreset = 0;         // 0 = Off, 1..5 = s6::optics::kFrameGuides
+    bool guideRuleOfThirds = false;
+    bool guideCenterMark = false;
 
     // Atmosphere & World
     bool overrideTimeOfDay = false;
@@ -77,6 +87,8 @@ struct SessionSnapshot {
     bool camIsActive = false;
     bool camIsRendering = false;
     bool photoModeLive = false;
+    bool cutscenePlaying = false;
+    bool cutsceneAutoPaused = false;
     int32_t lastCreateStatus = VISE_OK;
     int32_t lastRenderStatus = VISE_OK;
     std::string camType = "NONE";
@@ -163,6 +175,8 @@ private:
     void ApplyPoseToCam(const vise_host_api_v1* host) noexcept;
     void ApplyOpticsNatives(const vise_host_api_v1* host, const SessionControls& controls) noexcept;
     void StepTimeAndPause(const vise_host_api_v1* host, const SessionControls& controls) noexcept;
+    void StepPhotoFilter(const vise_host_api_v1* host, const SessionControls& controls) noexcept;
+    void ClearPhotoFilter(const vise_host_api_v1* host) noexcept;
     void StepAtmosphere(const vise_host_api_v1* host, const SessionControls& controls) noexcept;
     void StepActors(const vise_host_api_v1* host, const SessionControls& controls) noexcept;
     void RenderStudioLights(const vise_host_api_v1* host, const SessionControls& controls) noexcept;
@@ -190,11 +204,16 @@ private:
     uint32_t enteredPauseFlags_ = 0u;
     bool scriptPauseImmuneApplied_ = false;
     bool nativeCam_ = false;  // driving the game's Photo Mode camera instead of a scripted one
+    bool cutscenePlaying_ = false;
+    bool enteredInCutscene_ = false;
+    bool cutsceneAutoPaused_ = false;
     int lostTicks_ = 0;       // consecutive ticks where the camera we must own is not on screen
     bool appliedPaused_ = false;
     bool appliedHardPause_ = true;
     int frameSkipRemaining_ = 0;
     float appliedTimeScale_ = 1.0f;
+    int appliedPhotoFilterIndex_ = 0;
+    float appliedPhotoFilterStrength_ = 1.0f;
     bool appliedHudHidden_ = false;
     bool appliedPlayerVisible_ = true;
     bool appliedPlayerInvincible_ = false;

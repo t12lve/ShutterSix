@@ -4,6 +4,14 @@ All notable changes to **ShutterSix** (GPL-3.0-or-later fork of [PEVsufferer/Vic
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- **Photo Mode Anywhere (Cutscenes), Native Photo Filters & Framing Guides (`src/optics/photo_studio_presets.h`, `src/rage_cam_session.{h,cpp}`, `src/ui/rangefinder_ui.{h,cpp}`, `src/mcp/mcp_bridge.cpp`):** FreeCam during cutscenes (`ANIMSCENE::_IS_CUTSCENE_PLAYING` + `IS_SCREEN_FADED_IN` guard, no-ped tolerance, script-safe `0.0001x` auto-slow time persisted via `cutscene_auto_pause`), native GTA VI Photo Mode timecycle filters (`Photo 05–10`, `Color Temp`, `Vibrancy`, `Flashback`, `Night Vision` + strength slider), and non-destructive framing guides (`2.39:1`, `16:9`, `4:5`, `1:1`, `9:16`, rule of thirds, center mark) exposed in the drawer and MCP bridge.
+
+### Fixed
+- **Multi-Swapchain & DirectComposition Overlay Mod Compatibility (`src/pipe/pipe_runtime_filter.h`, `src/pipe/pipe_main.cpp`, `src/pipe/pipe_state.h`, `src/dxgi_hook.cpp`, `shaders/ShutterSix_Optics.fx`):** Locked `ShutterSix_Pipe.addon64` onto the primary Direct3D 12 game swapchain (requiring D3D12 + valid `HWND` + minimum viewport size and preventing smaller secondary runtimes from superseding an active viewport), made `activeRuntime` thread-safe across render/overlay threads (`std::atomic` + lifecycle mutex), filtered `init_swapchain` / `destroy_swapchain` resets strictly to the active game swapchain, disabled ReShade effects on offscreen/DirectComposition runtimes (`hwnd == nullptr`) and `ShutterSix_Optics` on secondary runtimes, preserved source alpha (`src.a`) in `ShutterSix_Optics.fx` so premultiplied-alpha HUD overlays never turn opaque black, and hardened `FindMainGameWindow` to skip click-through/tool overlay windows (`WS_EX_TOOLWINDOW | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE`) and select the largest game window. Fixes invisible UI, missing depth buffers, hijacked captures, and opaque black speedometer backgrounds when running alongside DirectComposition HUD mods such as **1World-SpeedHUD**.
+
 ## [0.5.0] - 2026-12-21
 
 ### Added

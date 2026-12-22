@@ -40,7 +40,14 @@ inline constexpr uint32_t kBypassAllShaders = 1u << 9;
 inline constexpr uint32_t kKeyCaptureActive = 1u << 10;   // pipe -> ASI: the Keys tab waits for a key, hotkeys pause
 inline constexpr uint32_t kMcpBridgeActive = 1u << 11;    // ASI -> pipe: Local MCP Named Pipe server is active
 inline constexpr uint32_t kMcpClientConnected = 1u << 12; // ASI -> pipe: an MCP client is connected / recently active
+inline constexpr uint32_t kCutscenePlaying = 1u << 13;    // ASI -> pipe: ANIMSCENE::_IS_CUTSCENE_PLAYING is active
+inline constexpr uint32_t kCutsceneAutoPause = 1u << 14;  // ASI -> pipe: auto-slow-time (0.0001x) on cutscene FreeCam
 } // namespace UiFlags
+
+namespace FrameGuideFlags {
+inline constexpr uint8_t kRuleOfThirds = 1u << 0;
+inline constexpr uint8_t kCenterMark   = 1u << 1;
+} // namespace FrameGuideFlags
 
 namespace CaptureFlags {
 inline constexpr uint32_t kExr = 1u << 0;
@@ -164,10 +171,14 @@ struct alignas(64) ShutterSixIpcBlock {
     uint8_t nrHookState = 0u;         // pipe -> UI: bit0=tuningWritable, bit1=multipassOk, bit2=dedicatedHandles
     uint8_t nrPad[2]{};
 
-    // 0x1F0: MCP fast-preview handshake (8 bytes) & reserved space (8 bytes)
-    uint32_t previewReqSeq = 0u;      // ASI/MCP -> pipe: request clean preview JPEG + depth grid
-    uint32_t previewAckSeq = 0u;      // pipe -> ASI/MCP: preview files written
-    uint8_t reserved[8]{};
+    // 0x1F0: MCP fast-preview handshake (8 bytes), framing guides & native Photo Mode filter (4 bytes), reserved (4 bytes)
+    uint32_t previewReqSeq = 0u;        // ASI/MCP -> pipe: request clean preview JPEG + depth grid
+    uint32_t previewAckSeq = 0u;        // pipe -> ASI/MCP: preview files written
+    uint8_t frameGuidePreset = 0u;      // 0=Off, 1=16:9, 2=2.39:1, 3=4:3, 4=1:1, 5=9:16
+    uint8_t frameGuideFlags = 0u;       // FrameGuideFlags (bit0=RuleOfThirds, bit1=CenterMark)
+    uint8_t photoFilterIndex = 0u;      // 0=Off, 1..12 = s6::optics::kPhotoFilters
+    uint8_t photoFilterStrengthPct = 100u; // 0..100 integer percent
+    uint8_t reserved[4]{};
 };
 
 static_assert(sizeof(ShutterSixIpcBlock) == 512, "ShutterSixIpcBlock must be exactly 512 bytes");

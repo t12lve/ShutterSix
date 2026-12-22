@@ -96,6 +96,7 @@ std::string BuildDefaultIni(bool isAzerty) {
        << "focus_loss_guard=1  ; keep game unpaused when Alt-Tabbing during FreeCam\n"
        << "disable_native_dof=0\n"
        << "remove_letterbox=0\n"
+       << "cutscene_auto_pause=1 ; auto-slow-time (0.0001x safe) when opening FreeCam in a cutscene\n"
        << "\n"
        << "[capture]\n"
        << "default_nr_mode=0   ; 0=Off, 1=Live, 2=CaptureOnly\n"
@@ -548,6 +549,7 @@ Config LoadOrCreateConfig(const std::filesystem::path& moduleDir) {
     ReadBool(ini, L"camera", L"focus_loss_guard", c.focusLossGuard);
     ReadBool(ini, L"camera", L"disable_native_dof", c.disableNativeDof);
     ReadBool(ini, L"camera", L"remove_letterbox", c.removeLetterbox);
+    ReadBool(ini, L"camera", L"cutscene_auto_pause", c.cutsceneAutoPause);
 
     ReadInt(ini, L"capture", L"default_nr_mode", c.defaultNrMode, 0, 2);
     ReadInt(ini, L"capture", L"frame_skip_count", c.frameSkipCount, 1, 10);
@@ -656,6 +658,10 @@ void SaveControlTuning(const std::filesystem::path& moduleDir, float padLookRate
 
 void SaveMcpEnabled(const std::filesystem::path& moduleDir, bool enabled) {
     WritePrivateProfileStringW(L"mcp", L"enabled", enabled ? L"1" : L"0", GetIniPath(moduleDir).c_str());
+}
+
+void SaveCutsceneAutoPause(const std::filesystem::path& moduleDir, bool enabled) {
+    WritePrivateProfileStringW(L"camera", L"cutscene_auto_pause", enabled ? L"1" : L"0", GetIniPath(moduleDir).c_str());
 }
 
 void SaveCameraSlots(const std::filesystem::path& moduleDir, const std::array<CameraSlot, kNumCameraSlots>& slots) {

@@ -27,6 +27,9 @@ void SetControlTuning(float padLookRate, float responseExpo, float mouseSens);
 // Enables or disables the opt-in local-only MCP Named Pipe bridge and persists to ShutterSix.ini.
 void SetMcpEnabled(bool enabled);
 
+// Persists and applies Cutscene Auto-Slow-Time (0.0001x safe) in ShutterSix.ini.
+void SetCutsceneAutoPause(bool enabled);
+
 // Opens or closes the Rangefinder Right Drawer programmatically (e.g., from MCP).
 void SetDrawerOpen(bool open);
 

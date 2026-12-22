@@ -82,19 +82,14 @@ void RenderOverlay(const PillStatus& st, const Config& config, uint32_t backbuff
     }
 
     const float uiScale = std::clamp(s6::pipe::UiScaleForHeight(backbufferHeight) * config.menuScale, 0.75f, 2.25f);
-    if (config.hudMode == HudMode::Hidden) {
-        // Keep discreet Rangefinder toasts visible even when the telemetry strip (H) is hidden.
-        s6::ui::RenderToasts(Inspector::IsOpen(), false, uiScale, backbufferWidth, g_fontRegular);
-        return;
-    }
-
     s6::ui::RangefinderViewModel vm;
     vm.isReshadePipe = false;
     vm.freecamActive = st.freeCam;
+    vm.cutscenePlaying = st.cutscenePlaying;
     vm.mcpBridgeActive = st.mcpBridgeActive;
     vm.mcpClientConnected = st.mcpClientConnected;
     vm.drawerOpen = Inspector::IsOpen();
-    vm.telemetryVisible = true;
+    vm.telemetryVisible = (config.hudMode != HudMode::Hidden);
     vm.hudCorner = static_cast<int>(config.hudCorner);
     vm.uiScale = uiScale;
     vm.viewportW = backbufferWidth;
@@ -103,8 +98,19 @@ void RenderOverlay(const PillStatus& st, const Config& config, uint32_t backbuff
     vm.focalMm = s6::optics::VFovDegToFocalMm(st.fov);
     vm.rot[2] = st.roll;
     vm.speed = st.speed;
+    vm.frameGuidePreset = st.frameGuidePreset;
+    vm.guideRuleOfThirds = st.guideRuleOfThirds;
+    vm.guideCenterMark = st.guideCenterMark;
     vm.frametimeMs = ImGui::GetIO().DeltaTime * 1000.0f;
     vm.nrDetected = false;
+
+    s6::ui::RenderFramingGuides(vm);
+
+    if (config.hudMode == HudMode::Hidden) {
+        // Keep discreet Rangefinder toasts visible even when the telemetry strip (H) is hidden.
+        s6::ui::RenderToasts(Inspector::IsOpen(), false, uiScale, backbufferWidth, g_fontRegular);
+        return;
+    }
 
     s6::ui::RenderTelemetryStrip(vm, g_fontRegular);
 

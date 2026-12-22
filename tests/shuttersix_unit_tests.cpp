@@ -15,6 +15,7 @@
 #include "optics/dlss_nr_presets.h"
 #include "optics/focal_math.h"
 #include "paths/spline_path.h"
+#include "pipe/pipe_runtime_filter.h"
 
 #include <algorithm>
 #include <cmath>
@@ -1226,6 +1227,55 @@ void TestMcpFramingAndPreviewIpc(const std::filesystem::path& tempDir) {
     std::cout << "[PASS] MCP Framing Math, Preview IPC, JPEG & Config\n";
 }
 
+void TestPipeMultiSwapchainCompatibility() {
+    using namespace s6::pipe;
+
+    // 1. Primary 4K DX12 game runtime is adopted when no runtime is bound yet.
+    const RuntimeCandidate game4k{ true, true, 3840u, 2160u };
+    Expect(IsEligibleGameRuntime(game4k), "pipe.game_4k_eligible");
+    Expect(ShouldAdoptEffectRuntime(false, 0u, 0u, game4k), "pipe.adopt_initial_game_4k");
+
+    // 2. 1World-SpeedHUD (D3D11 DirectComposition 456x426, hwnd == nullptr) is NEVER adopted.
+    const RuntimeCandidate speedHud{ false, false, 456u, 426u };
+    Expect(!IsEligibleGameRuntime(speedHud), "pipe.reject_speedhud_d3d11_dcomp");
+    Expect(!ShouldAdoptEffectRuntime(false, 0u, 0u, speedHud), "pipe.never_adopt_speedhud_even_first");
+    Expect(!ShouldAdoptEffectRuntime(true, 3840u, 2160u, speedHud), "pipe.never_hijack_with_speedhud");
+
+    // 3. Secondary DirectComposition surface (897x1159, hwnd == nullptr) — even if D3D12 — is rejected.
+    const RuntimeCandidate dcompSurface{ true, false, 897u, 1159u };
+    Expect(!IsEligibleGameRuntime(dcompSurface), "pipe.reject_d3d12_dcomp_no_hwnd");
+    Expect(!ShouldAdoptEffectRuntime(true, 3840u, 2160u, dcompSurface), "pipe.never_hijack_with_dcomp");
+
+    // 4. Small auxiliary DX12 HWND window cannot hijack an active 4K game runtime.
+    const RuntimeCandidate auxWindow{ true, true, 800u, 600u };
+    Expect(IsEligibleGameRuntime(auxWindow), "pipe.aux_window_eligible_alone");
+    Expect(!ShouldAdoptEffectRuntime(true, 3840u, 2160u, auxWindow), "pipe.aux_cannot_hijack_4k");
+    // Tiny dummy windows (<320x200) are never eligible.
+    Expect(!IsEligibleGameRuntime(RuntimeCandidate{ true, true, 100u, 100u }), "pipe.reject_tiny_dummy");
+
+    // 5. Larger main viewport CAN supersede a smaller splash viewport.
+    Expect(ShouldAdoptEffectRuntime(true, 800u, 600u, game4k), "pipe.4k_supersedes_splash");
+
+    // 6. Swapchain lifecycle filtering isolates secondary devices/overlays from resetting DX12 UI / DLSS NR.
+    const int devGame = 1;
+    const int devHud = 2;
+    const int hwndGame = 10;
+    Expect(SwapchainMatchesActiveRuntime(&devGame, &hwndGame, 0x1000u, &devGame, &hwndGame, 0x1000u),
+           "pipe.sc_match_exact");
+    Expect(SwapchainMatchesActiveRuntime(&devGame, &hwndGame, 0u, &devGame, &hwndGame, 0x1000u),
+           "pipe.sc_match_when_native_zero");
+    Expect(!SwapchainMatchesActiveRuntime(&devGame, &hwndGame, 0x1000u, &devHud, nullptr, 0x2000u),
+           "pipe.sc_reject_speedhud_device_and_null_hwnd");
+    Expect(!SwapchainMatchesActiveRuntime(&devGame, &hwndGame, 0x1000u, &devGame, nullptr, 0x2000u),
+           "pipe.sc_reject_same_device_dcomp_null_hwnd");
+    Expect(!SwapchainMatchesActiveRuntime(&devGame, &hwndGame, 0x1000u, &devGame, &hwndGame, 0x2000u),
+           "pipe.sc_reject_different_native_swapchain");
+    Expect(!SwapchainMatchesActiveRuntime(nullptr, nullptr, 0u, &devGame, &hwndGame, 0x1000u),
+           "pipe.sc_reject_no_active");
+
+    std::cout << "[PASS] Pipe Multi-Swapchain & Overlay Compatibility\n";
+}
+
 } // namespace
 
 namespace shuttersix::tests {
@@ -1248,6 +1298,7 @@ int RunShutterSixUnitTests() {
     TestCaptureIO(tempDir);
     TestDlss5NrFilters(tempDir);
     TestMcpFramingAndPreviewIpc(tempDir);
+    TestPipeMultiSwapchainCompatibility();
 
     std::filesystem::remove_all(tempDir, ec);
 

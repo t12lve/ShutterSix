@@ -92,6 +92,13 @@ void SyncVmFromRuntime(const Config& config) {
     g_vm.mcpClientConnected = s6::mcp::IsClientConnected();
     g_vm.timePaused = ctrl.timePaused;
     g_vm.useHardPause = ctrl.hardPause;
+    g_vm.cutscenePlaying = snap.cutscenePlaying;
+    g_vm.cutsceneAutoPause = ctrl.cutsceneAutoPause;
+    g_vm.photoFilterIndex = ctrl.photoFilterIndex;
+    g_vm.photoFilterStrength = ctrl.photoFilterStrength;
+    g_vm.frameGuidePreset = ctrl.frameGuidePreset;
+    g_vm.guideRuleOfThirds = ctrl.guideRuleOfThirds;
+    g_vm.guideCenterMark = ctrl.guideCenterMark;
     g_vm.timeScale = ctrl.timeScale;
     g_vm.timeOfDayHours = ctrl.timeOfDayHours;
     g_vm.weatherIndex = ctrl.weatherIndex;
@@ -181,6 +188,14 @@ void ApplyEdits(const s6::drawer::State& a, const s6::drawer::State& b) {
     if (a.focusLossGuard != b.focusLossGuard) Input::SetFocusLossGuard(b.focusLossGuard != 0);
     if (a.mcpEnabled != b.mcpEnabled) DxgiHook::SetMcpEnabled(b.mcpEnabled != 0);
     if (a.useHardPause != b.useHardPause) FreeCam::SetTimestop(FreeCam::GetControls().timePaused, b.useHardPause != 0);
+    if (a.cutsceneAutoPause != b.cutsceneAutoPause) DxgiHook::SetCutsceneAutoPause(b.cutsceneAutoPause != 0);
+    if (a.photoFilterIndex != b.photoFilterIndex || a.photoFilterStrength != b.photoFilterStrength) {
+        FreeCam::SetPhotoFilter(b.photoFilterIndex, b.photoFilterStrength);
+    }
+    if (a.frameGuidePreset != b.frameGuidePreset || a.guideRuleOfThirds != b.guideRuleOfThirds ||
+        a.guideCenterMark != b.guideCenterMark) {
+        FreeCam::SetFrameGuides(b.frameGuidePreset, b.guideRuleOfThirds != 0, b.guideCenterMark != 0);
+    }
     if (a.timeScale != b.timeScale) FreeCam::SetTimeScale(b.timeScale);
     if (a.timeOfDayHours != b.timeOfDayHours) FreeCam::SetTimeOfDay(true, b.timeOfDayHours);
     if (a.weatherIndex != b.weatherIndex) FreeCam::SetWeatherIndex(b.weatherIndex);

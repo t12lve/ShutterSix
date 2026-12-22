@@ -6,6 +6,7 @@
 #include "input.h"
 #include "ipc/ipc_channel.h"
 #include "optics/focal_math.h"
+#include "optics/photo_studio_presets.h"
 #include "rage/photo_cam.h"
 #include "ui/rangefinder_ui.h"
 
@@ -59,6 +60,7 @@ bool g_hideMenuDuringTour = true;
 std::mutex g_mailboxMutex;
 Config g_sharedCfg{};
 SessionControls g_controls{};
+bool g_cutsceneAutoPauseOwned = false;
 std::array<CameraSlot, kNumCameraSlots> g_slots{};
 float g_heldMove[3]{};
 float g_heldSpeedMul = 1.0f;
@@ -148,7 +150,9 @@ void VISE_CALL OnScriptTick(const vise_host_api_v1* host, float dtSeconds) {
     CamInput in{};
     SessionControls ctrls{};
     std::vector<Command> cmds;
-    const bool activeBefore = g_scriptSession.Snapshot().active;
+    const SessionSnapshot snapBefore = g_scriptSession.Snapshot();
+    const bool activeBefore = snapBefore.active;
+    const bool cutsceneBefore = snapBefore.cutscenePlaying;
     bool toggled = false;
     {
         std::lock_guard<std::mutex> lock(g_mailboxMutex);
@@ -172,11 +176,12 @@ void VISE_CALL OnScriptTick(const vise_host_api_v1* host, float dtSeconds) {
                 const bool wasActive = g_scriptSession.Snapshot().active;
                 g_scriptSession.Toggle(host, cfg);
                 const SessionSnapshot after = g_scriptSession.Snapshot();
-                LogEvent("Cmd Toggle: %d->%d cam=%d exists=%d active=%d render=%d type=%s pauseFlags=0x%X status=\"%s\"",
+                LogEvent("Cmd Toggle: %d->%d cam=%d exists=%d active=%d render=%d type=%s cutscene=%d autoPause=%d pauseFlags=0x%X status=\"%s\"",
                          wasActive ? 1 : 0, after.active ? 1 : 0,
                          after.camHandle, after.camExists ? 1 : 0,
                          after.camIsActive ? 1 : 0, after.camIsRendering ? 1 : 0,
-                         after.camType.c_str(), after.pauseStateFlags, after.lastStatus.c_str());
+                         after.camType.c_str(), after.cutscenePlaying ? 1 : 0,
+                         after.cutsceneAutoPaused ? 1 : 0, after.pauseStateFlags, after.lastStatus.c_str());
                 break;
             }
             case CmdType::SetActive:
@@ -233,23 +238,61 @@ void VISE_CALL OnScriptTick(const vise_host_api_v1* host, float dtSeconds) {
         }
     }
 
+    // Sync cutscene auto-pause & cleanup between RageCamSession and g_controls before ticking.
+    {
+        const SessionSnapshot afterCmd = g_scriptSession.Snapshot();
+        if (!activeBefore && afterCmd.active && afterCmd.cutsceneAutoPaused && !ctrls.timePaused) {
+            ctrls.timePaused = true;
+            std::lock_guard<std::mutex> lock(g_mailboxMutex);
+            g_controls.timePaused = true;
+            g_cutsceneAutoPauseOwned = true;
+        } else if (activeBefore && !afterCmd.active) {
+            std::lock_guard<std::mutex> lock(g_mailboxMutex);
+            if (g_cutsceneAutoPauseOwned) {
+                g_cutsceneAutoPauseOwned = false;
+                g_controls.timePaused = false;
+                ctrls.timePaused = false;
+            }
+            if (cutsceneBefore && g_controls.photoFilterIndex != 0) {
+                g_controls.photoFilterIndex = 0;
+                ctrls.photoFilterIndex = 0;
+            }
+        }
+    }
+
     g_scriptSession.Tick(host, in, cfg, ctrls, dtSeconds);
     const SessionSnapshot updated = g_scriptSession.Snapshot();
     {
         std::lock_guard<std::mutex> lock(g_mailboxMutex);
+        // Also handle auto-release inside Tick() (e.g. cutscene refused scripted cam or native Photo Mode closed).
+        if (activeBefore && !updated.active) {
+            if (g_cutsceneAutoPauseOwned) {
+                g_cutsceneAutoPauseOwned = false;
+                g_controls.timePaused = false;
+            }
+            if (cutsceneBefore && g_controls.photoFilterIndex != 0) {
+                g_controls.photoFilterIndex = 0;
+            }
+        }
         g_snapshot = updated;
     }
 
     // Announce what the camera really did, not what the key asked for.
     if (updated.active != activeBefore) {
-        const bool refused = !updated.active && !toggled && updated.nativePaused;
-        LogEvent("FreeCam %s type=%s render=%d pauseFlags=0x%X status=\"%s\"",
+        const bool refused = !updated.active && !toggled && (updated.nativePaused || updated.cutscenePlaying);
+        LogEvent("FreeCam %s type=%s render=%d cutscene=%d autoPause=%d pauseFlags=0x%X status=\"%s\"",
                  updated.active ? "ON" : "OFF", updated.camType.c_str(), updated.camIsRendering ? 1 : 0,
+                 updated.cutscenePlaying ? 1 : 0, updated.cutsceneAutoPaused ? 1 : 0,
                  updated.pauseStateFlags, updated.lastStatus.c_str());
-        PushIpcToast("FREECAM",
-                     updated.active ? (updated.camType == "PHOTO_MODE" ? "PHOTO MODE" : "ON")
-                                    : (refused ? "NO CAMERA ACCESS" : "OFF"),
-                     updated.active ? 1u : 0u);
+        const char* onLabel = (updated.camType == "PHOTO_MODE")
+            ? "PHOTO MODE"
+            : (updated.cutscenePlaying
+                   ? (updated.cutsceneAutoPaused ? "CUTSCENE (0.0001x)" : "CUTSCENE")
+                   : "ON");
+        const char* offLabel = refused
+            ? (updated.cutscenePlaying ? "CUTSCENE LOCKED" : "NO CAMERA ACCESS")
+            : "OFF";
+        PushIpcToast("FREECAM", updated.active ? onLabel : offLabel, updated.active ? 1u : 0u);
     } else if (toggled && !updated.active) {
         PushIpcToast("FREECAM", "UNAVAILABLE", 0u);
     }
@@ -282,6 +325,7 @@ void Initialize(const std::filesystem::path& moduleDir, const Config& cfg) {
         g_controls.foliageLodPersist = cfg.foliageLodPersist;
         g_controls.nativeDofDisabled = cfg.disableNativeDof;
         g_controls.removeLetterbox = cfg.removeLetterbox;
+        g_controls.cutsceneAutoPause = cfg.cutsceneAutoPause;
         g_controls.activeRig = g_activeRig;
         g_snapshot.cam = MakeInitialCamState(cfg);
     }
@@ -302,6 +346,7 @@ void OnConfigReloaded(const Config& cfg) {
     g_controls.foliageLodPersist = cfg.foliageLodPersist;
     g_controls.nativeDofDisabled = cfg.disableNativeDof;
     g_controls.removeLetterbox = cfg.removeLetterbox;
+    g_controls.cutsceneAutoPause = cfg.cutsceneAutoPause;
 }
 
 void TickRender(const Config& cfg, float dt, bool focused, bool textInputActive) {
@@ -505,6 +550,7 @@ void SyncIpc(const Config& cfg, HWND gameHwnd, bool drawerOpen) {
             // the ASI would read its own last write and set the state again.
             if (s6::ipc::AcceptRequest(g_localIpc.timeToggleSeq, peer.timeToggleSeq)) {
                 g_controls.timePaused = !g_controls.timePaused;
+                g_cutsceneAutoPauseOwned = false;
             }
             if (s6::ipc::AcceptRequest(g_localIpc.hudToggleSeq, peer.hudToggleSeq)) {
                 g_controls.gameHudHidden = !g_controls.gameHudHidden;
@@ -531,6 +577,8 @@ void SyncIpc(const Config& cfg, HWND gameHwnd, bool drawerOpen) {
     if (ctrls.removeLetterbox) uiFlags |= s6::ipc::UiFlags::kLetterboxRemoved;
     if (cfg.focusLossGuard) uiFlags |= s6::ipc::UiFlags::kFocusLossGuard;
     if (ctrls.timePaused) uiFlags |= s6::ipc::UiFlags::kTimePaused;
+    if (snap.cutscenePlaying) uiFlags |= s6::ipc::UiFlags::kCutscenePlaying;
+    if (ctrls.cutsceneAutoPause) uiFlags |= s6::ipc::UiFlags::kCutsceneAutoPause;
     if (g_mcpBridgeActive.load(std::memory_order_relaxed)) {
         uiFlags |= s6::ipc::UiFlags::kMcpBridgeActive;
         if (IsMcpClientConnected()) {
@@ -550,6 +598,13 @@ void SyncIpc(const Config& cfg, HWND gameHwnd, bool drawerOpen) {
     g_localIpc.nearClip = snap.cam.nearClip;
     g_localIpc.timeScale = ctrls.timeScale;
     g_localIpc.timeOfDayHours = ctrls.timeOfDayHours;
+    g_localIpc.frameGuidePreset = static_cast<uint8_t>(s6::optics::ClampFrameGuideIndex(ctrls.frameGuidePreset));
+    g_localIpc.frameGuideFlags =
+        (ctrls.guideRuleOfThirds ? s6::ipc::FrameGuideFlags::kRuleOfThirds : 0u) |
+        (ctrls.guideCenterMark ? s6::ipc::FrameGuideFlags::kCenterMark : 0u);
+    g_localIpc.photoFilterIndex = static_cast<uint8_t>(s6::optics::ClampPhotoFilterIndex(ctrls.photoFilterIndex));
+    g_localIpc.photoFilterStrengthPct =
+        static_cast<uint8_t>(std::clamp(static_cast<int>(std::lround(ctrls.photoFilterStrength * 100.0f)), 0, 100));
 
     const auto hs = s6::hotsample::GetState();
     g_localIpc.nativeW = hs.nativeW;
@@ -870,12 +925,33 @@ void SetRemoveLetterbox(bool removed) {
 void ToggleTimestop() {
     std::lock_guard<std::mutex> lock(g_mailboxMutex);
     g_controls.timePaused = !g_controls.timePaused;
+    g_cutsceneAutoPauseOwned = false;
 }
 
 void SetTimestop(bool paused, bool hardPause) {
     std::lock_guard<std::mutex> lock(g_mailboxMutex);
     g_controls.timePaused = paused;
     g_controls.hardPause = hardPause;
+    g_cutsceneAutoPauseOwned = false;
+}
+
+void SetCutsceneAutoPause(bool enabled) {
+    std::lock_guard<std::mutex> lock(g_mailboxMutex);
+    g_sharedCfg.cutsceneAutoPause = enabled;
+    g_controls.cutsceneAutoPause = enabled;
+}
+
+void SetPhotoFilter(int index, float strength) {
+    std::lock_guard<std::mutex> lock(g_mailboxMutex);
+    g_controls.photoFilterIndex = s6::optics::ClampPhotoFilterIndex(index);
+    g_controls.photoFilterStrength = std::clamp(strength, 0.0f, 1.0f);
+}
+
+void SetFrameGuides(int presetIndex, bool ruleOfThirds, bool centerMark) {
+    std::lock_guard<std::mutex> lock(g_mailboxMutex);
+    g_controls.frameGuidePreset = s6::optics::ClampFrameGuideIndex(presetIndex);
+    g_controls.guideRuleOfThirds = ruleOfThirds;
+    g_controls.guideCenterMark = centerMark;
 }
 
 void SetTimeScale(float scale) {

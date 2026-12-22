@@ -12,6 +12,7 @@
 #include "../lut/cube_lut.h"
 #include "../optics/dlss_nr_presets.h"
 #include "../optics/focal_math.h"
+#include "../optics/photo_studio_presets.h"
 #include "../paths/spline_path.h"
 #include "../vicesuite.h"
 #include "version.h"
@@ -232,6 +233,7 @@ json BuildStateJson() {
             { "active", snap.active },
             { "cam_type", snap.camType },
             { "photo_mode_live", snap.photoModeLive },
+            { "cutscene_playing", snap.cutscenePlaying },
             { "cam_is_rendering", snap.camIsRendering },
             { "pos", { snap.cam.pos[0], snap.cam.pos[1], snap.cam.pos[2] } },
             { "pitch", snap.cam.pitch },
@@ -256,6 +258,8 @@ json BuildStateJson() {
         { "time", {
             { "paused", ctrl.timePaused },
             { "hard_pause", ctrl.hardPause },
+            { "cutscene_auto_pause", ctrl.cutsceneAutoPause },
+            { "cutscene_auto_paused", snap.cutsceneAutoPaused },
             { "native_paused", snap.nativePaused },
             { "time_scale", ctrl.timeScale },
             { "time_of_day_hours", ctrl.timeOfDayHours },
@@ -279,12 +283,18 @@ json BuildStateJson() {
             { "dof_focus_dist", ipc.dofFocusDist },
             { "dof_aperture_fstop", ipc.dofApertureFStop },
             { "dof_focus_uv", { ipc.dofFocusUv[0], ipc.dofFocusUv[1] } },
+            { "frame_guide", s6::optics::GetFrameGuidePreset(ctrl.frameGuidePreset).shortId },
+            { "guide_thirds", ctrl.guideRuleOfThirds },
+            { "guide_center", ctrl.guideCenterMark },
             { "bypass_all_shaders", (ipc.uiFlags & s6::ipc::UiFlags::kBypassAllShaders) != 0u },
         } },
         { "color", {
             { "lut_name", std::string(ipc.activeLutName) },
             { "lut_intensity", ipc.lutIntensity },
             { "lut_loaded", (ipc.pipeFlags & s6::ipc::PipeFlags::kLutLoaded) != 0u },
+            { "photo_filter", s6::optics::GetPhotoFilterPreset(ctrl.photoFilterIndex).shortId },
+            { "photo_filter_index", ctrl.photoFilterIndex },
+            { "photo_filter_strength", ctrl.photoFilterStrength },
             { "grain", ipc.grainIntensity },
             { "vignette", ipc.vignetteIntensity },
         } },
@@ -401,6 +411,9 @@ json HandleSetMode(const json& args) {
     }
     if (args.contains("remove_letterbox") && args["remove_letterbox"].is_boolean()) {
         vc::FreeCam::SetRemoveLetterbox(args["remove_letterbox"].get<bool>());
+    }
+    if (args.contains("cutscene_auto_pause") && args["cutscene_auto_pause"].is_boolean()) {
+        vc::DxgiHook::SetCutsceneAutoPause(args["cutscene_auto_pause"].get<bool>());
     }
     WaitMsSafe(args.value("wait_ms", 40u));
     return BuildStateJson();
@@ -611,6 +624,23 @@ json HandleSetOptics(const json& args) {
 }
 
 json HandleSetColor(const json& args) {
+    if (args.contains("photo_filter") || args.contains("photo_filter_index") || args.contains("photo_filter_strength")) {
+        const auto cur = vc::FreeCam::GetControls();
+        int filterIdx = cur.photoFilterIndex;
+        float strength = cur.photoFilterStrength;
+        if (args.contains("photo_filter_index") && args["photo_filter_index"].is_number_integer()) {
+            filterIdx = s6::optics::ClampPhotoFilterIndex(args["photo_filter_index"].get<int>());
+        } else if (args.contains("photo_filter") && args["photo_filter"].is_string()) {
+            const int found = s6::optics::FindPhotoFilterById(args["photo_filter"].get<std::string>());
+            if (found >= 0) {
+                filterIdx = found;
+            }
+        }
+        if (args.contains("photo_filter_strength") && args["photo_filter_strength"].is_number()) {
+            strength = std::clamp(args["photo_filter_strength"].get<float>(), 0.0f, 1.0f);
+        }
+        vc::FreeCam::SetPhotoFilter(filterIdx, strength);
+    }
     vc::FreeCam::PatchPipeIpc([args](s6::ipc::ShutterSixIpcBlock& ipc) {
         if (args.contains("lut_name") && args["lut_name"].is_string()) {
             const std::string name = args["lut_name"].get<std::string>();

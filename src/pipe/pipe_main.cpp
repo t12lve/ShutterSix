@@ -7,6 +7,7 @@
 #include "pipe_dlss_nr.h"
 #include "pipe_dx12_ui.h"
 #include "pipe_lut_upload.h"
+#include "pipe_runtime_filter.h"
 #include "pipe_state.h"
 #include "pipe_viewport.h"
 
@@ -22,12 +23,14 @@
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
+#include <mutex>
 #include <string>
 #include <vector>
 
 namespace {
 
 s6::pipe::PipeContext g_pipe;
+std::mutex g_runtimeMutex; // serializes effect_runtime & swapchain lifecycle across render/overlay threads
 s6::ui::RangefinderUiState g_uiState{};
 s6::ui::RangefinderViewModel g_uiVm{};
 std::vector<s6::pipe::lut_upload::DiscoveredLut> g_cachedLuts;
@@ -223,9 +226,9 @@ void RefreshPipeFlags(s6::ipc::ShutterSixIpcBlock& snap) {
     snap.nrDetected = g_pipe.nr.detected ? 1u : 0u;
     snap.nrActivePasses = g_pipe.nr.activePasses;
     snap.nrHookState = g_pipe.nr.hookState;
-    if (g_pipe.activeRuntime) {
+    if (auto* rt = g_pipe.activeRuntime.load(std::memory_order_acquire)) {
         snap.gameHwnd = static_cast<uint64_t>(
-            reinterpret_cast<uintptr_t>(g_pipe.activeRuntime->get_hwnd()));
+            reinterpret_cast<uintptr_t>(rt->get_hwnd()));
     }
 }
 
@@ -282,9 +285,62 @@ void UpdateIpcAutoToasts(const s6::ipc::ShutterSixIpcBlock& cur) {
     g_prevToastSnap = cur;
 }
 
+s6::pipe::RuntimeCandidate InspectRuntimeCandidate(reshade::api::effect_runtime* runtime) {
+    s6::pipe::RuntimeCandidate c{};
+    if (!runtime) {
+        return c;
+    }
+    if (auto* dev = runtime->get_device()) {
+        c.isD3D12 = (dev->get_api() == reshade::api::device_api::d3d12);
+    }
+    HWND hwnd = static_cast<HWND>(runtime->get_hwnd());
+    c.hasValidHwnd = (hwnd != nullptr && IsWindow(hwnd) != FALSE);
+    runtime->get_screenshot_width_and_height(&c.width, &c.height);
+    if ((c.width == 0u || c.height == 0u) && c.hasValidHwnd) {
+        RECT rc{};
+        if (GetClientRect(hwnd, &rc) && rc.right > 0 && rc.bottom > 0) {
+            c.width = static_cast<uint32_t>(rc.right);
+            c.height = static_cast<uint32_t>(rc.bottom);
+        }
+    }
+    return c;
+}
+
+void DisableOpticsOnSecondaryRuntime(reshade::api::effect_runtime* runtime) {
+    if (!runtime) {
+        return;
+    }
+    // DirectComposition / offscreen overlay swapchains (hwnd == nullptr, e.g. 1World-SpeedHUD)
+    // use premultiplied alpha transparency: disable ReShade effects completely on them so no
+    // shader pass can clobber alpha to 1.0 and turn the transparent HUD background opaque black.
+    if (runtime->get_hwnd() == nullptr) {
+        runtime->set_effects_state(false);
+    }
+    // Also explicitly turn off ShutterSix_Optics on any secondary runtime (even windowed ones).
+    const auto tech = runtime->find_technique("ShutterSix_Optics.fx", "ShutterSix_Optics");
+    if (tech.handle != 0u) {
+        runtime->set_technique_state(tech, false);
+    }
+}
+
+bool IsActiveRuntimeSwapchain(reshade::api::swapchain* swapchain) {
+    auto* active = g_pipe.activeRuntime.load(std::memory_order_acquire);
+    if (!active || !swapchain) {
+        return false;
+    }
+    return s6::pipe::SwapchainMatchesActiveRuntime(
+        active->get_device(),
+        active->get_hwnd(),
+        active->get_native(),
+        swapchain->get_device(),
+        swapchain->get_hwnd(),
+        swapchain->get_native());
+}
+
 // Effects compile after init_effect_runtime, and every reload invalidates the handles.
 void OnReloadedEffects(reshade::api::effect_runtime* runtime) {
-    if (runtime != g_pipe.activeRuntime) {
+    if (runtime != g_pipe.activeRuntime.load(std::memory_order_acquire)) {
+        DisableOpticsOnSecondaryRuntime(runtime);
         return;
     }
     s6::pipe::lut_upload::CacheOpticsUniforms(runtime, g_pipe.uniforms);
@@ -307,7 +363,33 @@ void OnReloadedEffects(reshade::api::effect_runtime* runtime) {
 }
 
 void OnInitEffectRuntime(reshade::api::effect_runtime* runtime) {
-    g_pipe.activeRuntime = runtime;
+    std::lock_guard<std::mutex> lock(g_runtimeMutex);
+    const auto cand = InspectRuntimeCandidate(runtime);
+    auto* current = g_pipe.activeRuntime.load(std::memory_order_acquire);
+    const bool sameRuntime = (current == runtime);
+    if (!sameRuntime && !s6::pipe::ShouldAdoptEffectRuntime(
+                            current != nullptr, g_pipe.activeRuntimeWidth, g_pipe.activeRuntimeHeight, cand)) {
+        DisableOpticsOnSecondaryRuntime(runtime);
+        char msg[256]{};
+        const int apiId = (runtime && runtime->get_device())
+            ? static_cast<int>(runtime->get_device()->get_api())
+            : -1;
+        std::snprintf(msg, sizeof(msg),
+                      "ShutterSix_Pipe: ignoring secondary effect_runtime (api=%d, hwnd=0x%llX, %ux%u)",
+                      apiId,
+                      static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(runtime ? runtime->get_hwnd() : nullptr)),
+                      cand.width, cand.height);
+        reshade::log::message(reshade::log::level::info, msg);
+        return;
+    }
+
+    if (current != nullptr && !sameRuntime) {
+        s6::pipe::dlss_nr::Shutdown();
+        s6::pipe::dx12_ui::OnSwapchainReset();
+    }
+
+    g_pipe.activeRuntimeWidth = cand.width;
+    g_pipe.activeRuntimeHeight = cand.height;
     g_pipe.gameDir = GetHostProcessDir();
     const bool ipcOk = g_pipe.ipc.Open(true);
 
@@ -319,6 +401,8 @@ void OnInitEffectRuntime(reshade::api::effect_runtime* runtime) {
     g_lutsScanned = false;
     g_loggedFirstBeginEffects = false;
     g_loggedDepthFound = false;
+
+    g_pipe.activeRuntime.store(runtime, std::memory_order_release);
 
     if (ipcOk) {
         s6::ipc::ShutterSixIpcBlock snap{};
@@ -334,7 +418,9 @@ void OnInitEffectRuntime(reshade::api::effect_runtime* runtime) {
 
     char msg[256]{};
     std::snprintf(msg, sizeof(msg),
-                  "ShutterSix_Pipe: init_effect_runtime | IPC=%s | Optics=%d | Depth=%d | DLSS5_NR=%d (%s)",
+                  "ShutterSix_Pipe: init_effect_runtime (%ux%u, hwnd=0x%llX) | IPC=%s | Optics=%d | Depth=%d | DLSS5_NR=%d (%s)",
+                  cand.width, cand.height,
+                  static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(runtime->get_hwnd())),
                   ipcOk ? "connected" : "failed",
                   g_pipe.shaderActive ? 1 : 0,
                   g_pipe.depthAvailable ? 1 : 0,
@@ -349,10 +435,13 @@ void OnInitEffectRuntime(reshade::api::effect_runtime* runtime) {
 }
 
 void OnDestroyEffectRuntime(reshade::api::effect_runtime* runtime) {
-    if (g_pipe.activeRuntime == runtime) {
+    std::lock_guard<std::mutex> lock(g_runtimeMutex);
+    if (g_pipe.activeRuntime.load(std::memory_order_acquire) == runtime) {
+        g_pipe.activeRuntime.store(nullptr, std::memory_order_release);
+        g_pipe.activeRuntimeWidth = 0u;
+        g_pipe.activeRuntimeHeight = 0u;
         s6::pipe::dlss_nr::Shutdown();
         s6::pipe::dx12_ui::OnSwapchainReset();
-        g_pipe.activeRuntime = nullptr;
         g_pipe.uniforms = {};
         g_pipe.shaderActive = false;
         g_loggedDepthFound = false;
@@ -360,14 +449,29 @@ void OnDestroyEffectRuntime(reshade::api::effect_runtime* runtime) {
     }
 }
 
-void OnInitSwapchain(reshade::api::swapchain* /*swapchain*/, bool resize) {
-    if (resize) {
-        s6::pipe::dlss_nr::OnSwapchainReset();
-        s6::pipe::dx12_ui::OnSwapchainReset();
+void OnInitSwapchain(reshade::api::swapchain* swapchain, bool resize) {
+    std::lock_guard<std::mutex> lock(g_runtimeMutex);
+    if (!resize || !IsActiveRuntimeSwapchain(swapchain)) {
+        return;
     }
+    if (auto* active = g_pipe.activeRuntime.load(std::memory_order_acquire)) {
+        uint32_t w = 0u;
+        uint32_t h = 0u;
+        active->get_screenshot_width_and_height(&w, &h);
+        if (w > 0u && h > 0u) {
+            g_pipe.activeRuntimeWidth = w;
+            g_pipe.activeRuntimeHeight = h;
+        }
+    }
+    s6::pipe::dlss_nr::OnSwapchainReset();
+    s6::pipe::dx12_ui::OnSwapchainReset();
 }
 
-void OnDestroySwapchain(reshade::api::swapchain* /*swapchain*/, bool /*resize*/) {
+void OnDestroySwapchain(reshade::api::swapchain* swapchain, bool /*resize*/) {
+    std::lock_guard<std::mutex> lock(g_runtimeMutex);
+    if (!IsActiveRuntimeSwapchain(swapchain)) {
+        return;
+    }
     s6::pipe::dlss_nr::OnSwapchainReset();
     s6::pipe::dx12_ui::OnSwapchainReset();
 }
@@ -376,7 +480,7 @@ void OnReshadeBeginEffects(reshade::api::effect_runtime* runtime,
                            reshade::api::command_list* /*cmdList*/,
                            reshade::api::resource_view rtv,
                            reshade::api::resource_view /*rtvSrgb*/) {
-    if (runtime != g_pipe.activeRuntime) {
+    if (runtime != g_pipe.activeRuntime.load(std::memory_order_acquire)) {
         return;
     }
     if (!g_loggedFirstBeginEffects) {
@@ -459,7 +563,7 @@ void OnReshadeFinishEffects(reshade::api::effect_runtime* runtime,
                             reshade::api::command_list* /*cmdList*/,
                             reshade::api::resource_view /*rtv*/,
                             reshade::api::resource_view /*rtvSrgb*/) {
-    if (runtime != g_pipe.activeRuntime) {
+    if (runtime != g_pipe.activeRuntime.load(std::memory_order_acquire)) {
         return;
     }
     if (!g_pipe.hasSnapshot) {
@@ -512,6 +616,9 @@ void DrawOverlayCallback(uint32_t vpW, uint32_t vpH, void* /*userData*/) {
     if (g_uiVm.captureBusy) {
         return;
     }
+
+    // Composition framing guides draw behind the drawer, telemetry strip, and toasts.
+    s6::ui::RenderFramingGuides(g_uiVm);
 
     // Toasts ALWAYS render (even when the telemetry strip and the drawer are closed).
     s6::ui::RenderToasts(g_uiVm.drawerOpen, g_uiVm.captureBusy, g_uiVm.uiScale, g_uiVm.viewportW, nullptr);
@@ -602,7 +709,7 @@ void DrawOverlayCallback(uint32_t vpW, uint32_t vpH, void* /*userData*/) {
 }
 
 void OnReshadePresent(reshade::api::effect_runtime* runtime) {
-    if (runtime != g_pipe.activeRuntime) {
+    if (runtime != g_pipe.activeRuntime.load(std::memory_order_acquire)) {
         return;
     }
     if (!g_pipe.ipc.IsOpen()) {

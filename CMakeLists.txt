@@ -172,6 +172,7 @@ add_library(ShutterSix_Pipe SHARED
     src/pipe/pipe_capture.cpp
     src/pipe/pipe_dx12_ui.h
     src/pipe/pipe_dx12_ui.cpp
+    src/pipe/pipe_runtime_filter.h
     src/pipe/pipe_viewport.h
     src/pipe/pipe_main.cpp
     src/config.h

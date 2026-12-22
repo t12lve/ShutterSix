@@ -74,8 +74,19 @@ struct RangefinderViewModel {
     bool mcpClientConnected = false;
     bool timePaused = false;
     bool useHardPause = true;
+    bool cutscenePlaying = false;
+    bool cutsceneAutoPause = true;
     float timeScale = 1.0f;
     int frameSkipCount = 1;
+
+    // GTA VI Native Photo Mode Filters (timecycle modifiers)
+    int photoFilterIndex = 0;         // 0=Off, 1..12 = s6::optics::kPhotoFilters
+    float photoFilterStrength = 1.0f; // 0.0..1.0
+
+    // Non-destructive Composition Framing Guides (overlay only, never baked into captures)
+    int frameGuidePreset = 0;         // 0=Off, 1..5 = s6::optics::kFrameGuides
+    bool guideRuleOfThirds = false;
+    bool guideCenterMark = false;
 
     // Atmosphere & world
     float timeOfDayHours = 12.0f;
@@ -280,6 +291,9 @@ void RenderToasts(bool drawerOpen,
 void RenderRangefinderDrawer(RangefinderViewModel& vm,
                              const RangefinderCallbacks& cb,
                              RangefinderUiState& state);
+
+// Render non-destructive composition framing guides (aspect matte, rule of thirds, center mark) behind UI.
+void RenderFramingGuides(const RangefinderViewModel& vm);
 
 // Render the 28px Minimal Telemetry Strip.
 void RenderTelemetryStrip(const RangefinderViewModel& vm,

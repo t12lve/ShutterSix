@@ -4,6 +4,7 @@
 #include "../ipc/ipc_channel.h"
 #include "../ipc/shuttersix_ipc.h"
 
+#include <atomic>
 #include <cstdint>
 #include <filesystem>
 #include <string>
@@ -77,7 +78,9 @@ struct PipeContext {
     s6::ipc::ShutterSixIpcBlock lastSnapshot{};
     bool hasSnapshot = false;
 
-    reshade::api::effect_runtime* activeRuntime = nullptr;
+    std::atomic<reshade::api::effect_runtime*> activeRuntime{ nullptr };
+    uint32_t activeRuntimeWidth = 0u;
+    uint32_t activeRuntimeHeight = 0u;
     uint64_t frameCounter = 0u;
     bool depthAvailable = false;
     bool lutLoaded = false;

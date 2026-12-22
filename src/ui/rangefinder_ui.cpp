@@ -4,6 +4,7 @@
 
 #include "../optics/dlss_nr_presets.h"
 #include "../optics/focal_math.h"
+#include "../optics/photo_studio_presets.h"
 #include "../vicesuite.h"
 #include "version.h"
 
@@ -212,6 +213,8 @@ struct AutoToastSnapshot {
     uint32_t hotsampleW = 0u;
     uint32_t hotsampleH = 0u;
     bool pathPlaying = false;
+    int photoFilterIndex = 0;
+    int frameGuidePreset = 0;
 };
 
 AutoToastSnapshot g_autoSnap{};
@@ -250,6 +253,8 @@ void UpdateAutoToasts(const RangefinderViewModel& vm) {
         g_autoSnap.hotsampleW = vm.hotsampleW;
         g_autoSnap.hotsampleH = vm.hotsampleH;
         g_autoSnap.pathPlaying = vm.pathPlaying;
+        g_autoSnap.photoFilterIndex = vm.photoFilterIndex;
+        g_autoSnap.frameGuidePreset = vm.frameGuidePreset;
         return;
     }
 
@@ -258,10 +263,23 @@ void UpdateAutoToasts(const RangefinderViewModel& vm) {
         g_autoSnap.timePaused = vm.timePaused;
         g_autoSnap.useHardPause = vm.useHardPause;
         if (vm.timePaused) {
-            PushToast("TIMESTOP", vm.useHardPause ? "HARD PAUSE" : "0.0001x", ToastTone::Active);
+            const bool safeSlow = !vm.useHardPause || vm.cutscenePlaying;
+            PushToast("TIMESTOP", safeSlow ? "0.0001x SAFE" : "HARD PAUSE", ToastTone::Active);
         } else {
             PushToast("TIMESTOP", "RESUMED", ToastTone::Neutral);
         }
+    }
+    if (vm.photoFilterIndex != g_autoSnap.photoFilterIndex) {
+        g_autoSnap.photoFilterIndex = vm.photoFilterIndex;
+        const auto& preset = s6::optics::GetPhotoFilterPreset(vm.photoFilterIndex);
+        PushToast("PHOTO FILTER", vm.photoFilterIndex > 0 ? ToUpperAscii(preset.uiLabel).c_str() : "OFF",
+                  vm.photoFilterIndex > 0 ? ToastTone::Active : ToastTone::Neutral, "photo_filter");
+    }
+    if (vm.frameGuidePreset != g_autoSnap.frameGuidePreset) {
+        g_autoSnap.frameGuidePreset = vm.frameGuidePreset;
+        const auto& guide = s6::optics::GetFrameGuidePreset(vm.frameGuidePreset);
+        PushToast("FRAME GUIDE", vm.frameGuidePreset > 0 ? ToUpperAscii(guide.shortId).c_str() : "OFF",
+                  vm.frameGuidePreset > 0 ? ToastTone::Active : ToastTone::Neutral, "frame_guide");
     }
     if (std::fabs(vm.timeScale - g_autoSnap.timeScale) >= 0.05f) {
         g_autoSnap.timeScale = vm.timeScale;
@@ -533,6 +551,34 @@ void RenderOpticsTab(RangefinderViewModel& vm, const RangefinderCallbacks& cb, f
         }
     }
 
+    DrawSectionHeader("Composition Guides", scale);
+    const int curGuide = s6::optics::ClampFrameGuideIndex(vm.frameGuidePreset);
+    ImGui::SetNextItemWidth(availW);
+    if (ImGui::BeginCombo("##frame_guide", s6::optics::GetFrameGuidePreset(curGuide).uiLabel)) {
+        for (int i = 0; i < s6::optics::kFrameGuideCount; ++i) {
+            const bool selected = (curGuide == i);
+            ImGui::PushID(i);
+            if (ImGui::Selectable(s6::optics::kFrameGuides[static_cast<std::size_t>(i)].uiLabel, selected)) {
+                vm.frameGuidePreset = i;
+                MarkDirty(cb);
+            }
+            if (selected) {
+                ImGui::SetItemDefaultFocus();
+            }
+            ImGui::PopID();
+        }
+        ImGui::EndCombo();
+    }
+    if (ToggleChip("Rule of Thirds", vm.guideRuleOfThirds, ImVec2(halfW, 0.0f))) {
+        vm.guideRuleOfThirds = !vm.guideRuleOfThirds;
+        MarkDirty(cb);
+    }
+    ImGui::SameLine();
+    if (ToggleChip("Center Mark", vm.guideCenterMark, ImVec2(halfW, 0.0f))) {
+        vm.guideCenterMark = !vm.guideCenterMark;
+        MarkDirty(cb);
+    }
+
     DrawSectionHeader("Camera Save Slots", scale);
     const float slotW = (availW - ImGui::GetStyle().ItemSpacing.x * 4.0f) / 5.0f;
     for (int i = 0; i < 5; ++i) {
@@ -797,6 +843,42 @@ void RenderColorTab(RangefinderViewModel& vm,
         MarkDirty(cb);
     }
 
+    DrawSectionHeader("GTA VI Photo Mode Filters", scale);
+    const int curFilter = s6::optics::ClampPhotoFilterIndex(vm.photoFilterIndex);
+    const float clearBtnW = std::round(64.0f * scale);
+    ImGui::SetNextItemWidth(curFilter > 0 ? (availW - clearBtnW - ImGui::GetStyle().ItemSpacing.x) : availW);
+    if (ImGui::BeginCombo("##photo_filter", s6::optics::GetPhotoFilterPreset(curFilter).uiLabel, ImGuiComboFlags_HeightLarge)) {
+        for (int i = 0; i < s6::optics::kPhotoFilterCount; ++i) {
+            const bool selected = (curFilter == i);
+            ImGui::PushID(i);
+            if (ImGui::Selectable(s6::optics::kPhotoFilters[static_cast<std::size_t>(i)].uiLabel, selected)) {
+                vm.photoFilterIndex = i;
+                MarkDirty(cb);
+            }
+            if (selected) {
+                ImGui::SetItemDefaultFocus();
+            }
+            ImGui::PopID();
+        }
+        ImGui::EndCombo();
+    }
+    if (curFilter > 0) {
+        ImGui::SameLine();
+        if (ImGui::Button("Clear##pf", ImVec2(clearBtnW, 0.0f))) {
+            vm.photoFilterIndex = 0;
+            MarkDirty(cb);
+        }
+        ImGui::SetNextItemWidth(availW);
+        float pct = std::clamp(vm.photoFilterStrength, 0.0f, 1.0f) * 100.0f;
+        if (ImGui::SliderFloat("##pf_str", &pct, 0.0f, 100.0f, "Filter Strength %.0f%%")) {
+            vm.photoFilterStrength = std::clamp(pct / 100.0f, 0.0f, 1.0f);
+            MarkDirty(cb);
+        }
+    }
+    ImGui::PushStyleColor(ImGuiCol_Text, Palette::kInkMuted);
+    ImGui::TextWrapped("Native game timecycle filters. Work in cutscenes and stack with 3D LUTs & DLSS 5 NR.");
+    ImGui::PopStyleColor();
+
     DrawSectionHeader("Optical Finish", scale);
     ImGui::SetNextItemWidth(availW);
     if (ImGui::SliderFloat("##grain", &vm.grainIntensity, 0.0f, 0.25f, "Film Grain %.3f")) {
@@ -907,6 +989,17 @@ void RenderCaptureTab(RangefinderViewModel& vm,
     if (ToggleChip(vm.useHardPause ? "Hard Pause" : "0.0001x Fallback", vm.useHardPause, ImVec2(halfW, 0.0f))) {
         vm.useHardPause = !vm.useHardPause;
         MarkDirty(cb);
+    }
+    if (ImGui::Checkbox("Auto-Slow Time in Cutscenes (0.0001x)", &vm.cutsceneAutoPause)) {
+        MarkDirty(cb);
+    }
+    if (ImGui::IsItemHovered()) {
+        ImGui::SetTooltip("When opening FreeCam during a cutscene, automatically engage script-safe 0.0001x slow-time and restore 1.0x on close.");
+    }
+    if (vm.cutscenePlaying) {
+        ImGui::PushStyleColor(ImGuiCol_Text, Palette::kStateWarn);
+        ImGui::TextWrapped("Cutscene active: using script-safe 0.0001x slow-time (never stalls script ticks).");
+        ImGui::PopStyleColor();
     }
 
     ImGui::SetNextItemWidth(availW);
@@ -1193,6 +1286,8 @@ void RangefinderViewModel::SyncFromIpc(const s6::ipc::ShutterSixIpcBlock& ipc) n
     mcpBridgeActive = (ipc.uiFlags & s6::ipc::UiFlags::kMcpBridgeActive) != 0u;
     mcpClientConnected = (ipc.uiFlags & s6::ipc::UiFlags::kMcpClientConnected) != 0u;
     timePaused = (ipc.uiFlags & s6::ipc::UiFlags::kTimePaused) != 0u;
+    cutscenePlaying = (ipc.uiFlags & s6::ipc::UiFlags::kCutscenePlaying) != 0u;
+    cutsceneAutoPause = (ipc.uiFlags & s6::ipc::UiFlags::kCutsceneAutoPause) != 0u;
     pathPlayerRelative = (ipc.uiFlags & s6::ipc::UiFlags::kPlayerRelativePath) != 0u;
     bypassAllShaders = (ipc.uiFlags & s6::ipc::UiFlags::kBypassAllShaders) != 0u;
 
@@ -1249,6 +1344,12 @@ void RangefinderViewModel::SyncFromIpc(const s6::ipc::ShutterSixIpcBlock& ipc) n
 
     activeLutName = ipc.activeLutName;
     captureDir = ipc.captureDir;
+
+    frameGuidePreset = s6::optics::ClampFrameGuideIndex(static_cast<int>(ipc.frameGuidePreset));
+    guideRuleOfThirds = (ipc.frameGuideFlags & s6::ipc::FrameGuideFlags::kRuleOfThirds) != 0u;
+    guideCenterMark = (ipc.frameGuideFlags & s6::ipc::FrameGuideFlags::kCenterMark) != 0u;
+    photoFilterIndex = s6::optics::ClampPhotoFilterIndex(static_cast<int>(ipc.photoFilterIndex));
+    photoFilterStrength = std::clamp(static_cast<float>(ipc.photoFilterStrengthPct) / 100.0f, 0.0f, 1.0f);
 }
 
 void RangefinderViewModel::WriteToIpc(s6::ipc::ShutterSixIpcBlock& ipc) const noexcept {
@@ -1263,6 +1364,8 @@ void RangefinderViewModel::WriteToIpc(s6::ipc::ShutterSixIpcBlock& ipc) const no
     if (mcpBridgeActive) ui |= s6::ipc::UiFlags::kMcpBridgeActive;
     if (mcpClientConnected) ui |= s6::ipc::UiFlags::kMcpClientConnected;
     if (timePaused) ui |= s6::ipc::UiFlags::kTimePaused;
+    if (cutscenePlaying) ui |= s6::ipc::UiFlags::kCutscenePlaying;
+    if (cutsceneAutoPause) ui |= s6::ipc::UiFlags::kCutsceneAutoPause;
     if (pathPlayerRelative) ui |= s6::ipc::UiFlags::kPlayerRelativePath;
     if (bypassAllShaders) ui |= s6::ipc::UiFlags::kBypassAllShaders;
     if (keyCapture) ui |= s6::ipc::UiFlags::kKeyCaptureActive;
@@ -1323,6 +1426,14 @@ void RangefinderViewModel::WriteToIpc(s6::ipc::ShutterSixIpcBlock& ipc) const no
 
     s6::ipc::SetFixedString(ipc.activeLutName, sizeof(ipc.activeLutName), activeLutName.c_str());
     s6::ipc::SetFixedString(ipc.captureDir, sizeof(ipc.captureDir), captureDir.c_str());
+
+    ipc.frameGuidePreset = static_cast<uint8_t>(s6::optics::ClampFrameGuideIndex(frameGuidePreset));
+    ipc.frameGuideFlags =
+        (guideRuleOfThirds ? s6::ipc::FrameGuideFlags::kRuleOfThirds : 0u) |
+        (guideCenterMark ? s6::ipc::FrameGuideFlags::kCenterMark : 0u);
+    ipc.photoFilterIndex = static_cast<uint8_t>(s6::optics::ClampPhotoFilterIndex(photoFilterIndex));
+    ipc.photoFilterStrengthPct =
+        static_cast<uint8_t>(std::clamp(static_cast<int>(std::lround(photoFilterStrength * 100.0f)), 0, 100));
 }
 
 void PushToast(const char* label,
@@ -1525,6 +1636,14 @@ void RenderRangefinderDrawer(RangefinderViewModel& vm,
                            vm.mcpClientConnected ? Palette::kU32StateLive : Palette::kU32StateWarn,
                            scale);
         }
+        if (vm.cutscenePlaying) {
+            ImGui::SameLine(0.0f, std::round(6.0f * scale));
+            DrawStatusChip("CUTSCENE",
+                           Palette::kU32InkPrimary,
+                           true,
+                           vm.freecamActive ? Palette::kU32AccentRange : Palette::kU32StateWarn,
+                           scale);
+        }
         ImGui::Dummy(ImVec2(0.0f, std::round(4.0f * scale)));
 
         // 3. Underline section tabs
@@ -1585,6 +1704,71 @@ void RenderRangefinderDrawer(RangefinderViewModel& vm,
     }
 }
 
+void RenderFramingGuides(const RangefinderViewModel& vm) {
+    if (vm.captureBusy || vm.viewportW == 0u || vm.viewportH == 0u) {
+        return;
+    }
+    const int preset = s6::optics::ClampFrameGuideIndex(vm.frameGuidePreset);
+    if (preset == 0 && !vm.guideRuleOfThirds && !vm.guideCenterMark) {
+        return;
+    }
+
+    const float vpW = static_cast<float>(vm.viewportW);
+    const float vpH = static_cast<float>(vm.viewportH);
+    const auto r = s6::optics::ComputeFrameGuideRect(vpW, vpH, preset);
+    const float frameW = r.x1 - r.x0;
+    const float frameH = r.y1 - r.y0;
+    if (frameW <= 1.0f || frameH <= 1.0f) {
+        return;
+    }
+
+    ImDrawList* dl = ImGui::GetBackgroundDrawList();
+    constexpr ImU32 kMatteCol   = IM_COL32(8, 10, 14, 172);
+    constexpr ImU32 kBorderCol  = IM_COL32(232, 234, 239, 120);
+    constexpr ImU32 kLineShadow = IM_COL32(0, 0, 0, 115);
+    constexpr ImU32 kLineCol    = IM_COL32(236, 238, 242, 138);
+
+    if (r.letterboxed) {
+        dl->AddRectFilled(ImVec2(0.0f, 0.0f), ImVec2(vpW, r.y0), kMatteCol);
+        dl->AddRectFilled(ImVec2(0.0f, r.y1), ImVec2(vpW, vpH), kMatteCol);
+        dl->AddLine(ImVec2(0.0f, r.y0), ImVec2(vpW, r.y0), kBorderCol, 1.0f);
+        dl->AddLine(ImVec2(0.0f, r.y1), ImVec2(vpW, r.y1), kBorderCol, 1.0f);
+    } else if (r.pillarboxed) {
+        dl->AddRectFilled(ImVec2(0.0f, 0.0f), ImVec2(r.x0, vpH), kMatteCol);
+        dl->AddRectFilled(ImVec2(r.x1, 0.0f), ImVec2(vpW, vpH), kMatteCol);
+        dl->AddLine(ImVec2(r.x0, 0.0f), ImVec2(r.x0, vpH), kBorderCol, 1.0f);
+        dl->AddLine(ImVec2(r.x1, 0.0f), ImVec2(r.x1, vpH), kBorderCol, 1.0f);
+    }
+
+    if (vm.guideRuleOfThirds) {
+        for (int i = 1; i <= 2; ++i) {
+            const float x = std::round(r.x0 + frameW * (static_cast<float>(i) / 3.0f));
+            const float y = std::round(r.y0 + frameH * (static_cast<float>(i) / 3.0f));
+            dl->AddLine(ImVec2(x + 1.0f, r.y0), ImVec2(x + 1.0f, r.y1), kLineShadow, 1.0f);
+            dl->AddLine(ImVec2(x, r.y0), ImVec2(x, r.y1), kLineCol, 1.0f);
+            dl->AddLine(ImVec2(r.x0, y + 1.0f), ImVec2(r.x1, y + 1.0f), kLineShadow, 1.0f);
+            dl->AddLine(ImVec2(r.x0, y), ImVec2(r.x1, y), kLineCol, 1.0f);
+        }
+    }
+
+    if (vm.guideCenterMark) {
+        const float cx = std::round((r.x0 + r.x1) * 0.5f);
+        const float cy = std::round((r.y0 + r.y1) * 0.5f);
+        const float arm = std::round(std::clamp(std::min(frameW, frameH) * 0.018f, 10.0f, 24.0f));
+        const float gap = std::round(std::max(3.0f, arm * 0.25f));
+        // Four-segment rangefinder reticle with shadow for legibility on bright or dark scenes.
+        dl->AddLine(ImVec2(cx - arm, cy + 1.0f), ImVec2(cx - gap, cy + 1.0f), kLineShadow, 1.0f);
+        dl->AddLine(ImVec2(cx + gap, cy + 1.0f), ImVec2(cx + arm, cy + 1.0f), kLineShadow, 1.0f);
+        dl->AddLine(ImVec2(cx + 1.0f, cy - arm), ImVec2(cx + 1.0f, cy - gap), kLineShadow, 1.0f);
+        dl->AddLine(ImVec2(cx + 1.0f, cy + gap), ImVec2(cx + 1.0f, cy + arm), kLineShadow, 1.0f);
+
+        dl->AddLine(ImVec2(cx - arm, cy), ImVec2(cx - gap, cy), kLineCol, 1.0f);
+        dl->AddLine(ImVec2(cx + gap, cy), ImVec2(cx + arm, cy), kLineCol, 1.0f);
+        dl->AddLine(ImVec2(cx, cy - arm), ImVec2(cx, cy - gap), kLineCol, 1.0f);
+        dl->AddLine(ImVec2(cx, cy + gap), ImVec2(cx, cy + arm), kLineCol, 1.0f);
+    }
+}
+
 void RenderTelemetryStrip(const RangefinderViewModel& vm, ImFont* monoFont) {
     if (!vm.telemetryVisible || vm.viewportW == 0u || vm.viewportH == 0u) {
         return;
@@ -1636,8 +1820,11 @@ void RenderTelemetryStrip(const RangefinderViewModel& vm, ImFont* monoFont) {
     const float sepW = font->CalcTextSizeA(fontSize, FLT_MAX, 0.0f, sep).x;
     const float dotR = std::max(2.0f, 2.5f * scale);
 
+    const char* modeStr = vm.cutscenePlaying
+        ? (vm.freecamActive ? "CUT·FREE" : "CUTSCENE")
+        : (vm.freecamActive ? "FREE" : "STBY");
     const char* items[] = {
-        vm.freecamActive ? "FREE" : "STBY",
+        modeStr,
         focalStr,
         fovStr,
         rollStr,
@@ -1686,7 +1873,9 @@ void RenderTelemetryStrip(const RangefinderViewModel& vm, ImFont* monoFont) {
         }
         ImU32 col = Palette::kU32InkSecondary;
         if (i == 0) {
-            col = vm.freecamActive ? Palette::kU32AccentRange : Palette::kU32InkMuted;
+            col = vm.freecamActive
+                ? Palette::kU32AccentRange
+                : (vm.cutscenePlaying ? Palette::kU32StateWarn : Palette::kU32InkMuted);
         } else if (i == 1 || (i == 5 && vm.isReshadePipe)) {
             col = Palette::kU32InkPrimary;
         } else if (i == 6) {
@@ -1733,6 +1922,7 @@ void RenderRangefinderFromIpc(s6::ipc::ShutterSixIpcBlock& ipc,
     vm.frametimeMs = ImGui::GetIO().DeltaTime * 1000.0f;
 
     UpdateAutoToasts(vm);
+    RenderFramingGuides(vm);
 
     if (renderDrawer) {
         RenderRangefinderDrawer(vm, cb, state);

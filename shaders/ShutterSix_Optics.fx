@@ -455,8 +455,9 @@ float3 S6_ApplyVignette(float3 color, float2 uv, float intensity)
 
 float4 PS_ShutterSixOptics(float4 vpos : SV_Position, float2 texcoord : TexCoord) : SV_Target
 {
+    float4 src = tex2D(S6_BackBufferLinear, texcoord);
     if (S6_BypassAll)
-        return tex2D(S6_BackBufferLinear, texcoord);
+        return src;
 
     float2 workUV = texcoord;
     float3 color;
@@ -465,7 +466,7 @@ float4 PS_ShutterSixOptics(float4 vpos : SV_Position, float2 texcoord : TexCoord
     if (S6_FisheyeMode > 0 && S6_FisheyeStrength > 1e-4)
     {
         if (!S6_DistortFisheyeUV(texcoord, S6_FisheyeMode, S6_FisheyeStrength, S6_FisheyeCircular, workUV))
-            return float4(0.0, 0.0, 0.0, 1.0);
+            return float4(0.0, 0.0, 0.0, src.a);
 
         color = S6_SampleFisheyeChromatic(
             texcoord,
@@ -476,7 +477,7 @@ float4 PS_ShutterSixOptics(float4 vpos : SV_Position, float2 texcoord : TexCoord
     }
     else
     {
-        color = tex2D(S6_BackBufferLinear, texcoord).rgb;
+        color = src.rgb;
     }
 
     // 2. 6-blade hexagonal optical Depth of Field
@@ -498,7 +499,8 @@ float4 PS_ShutterSixOptics(float4 vpos : SV_Position, float2 texcoord : TexCoord
     // 5. Organic shadow/midtone fine film grain
     color = S6_ApplyGrain(color, vpos.xy, S6_GrainIntensity);
 
-    return float4(color, 1.0);
+    // Preserve source alpha so premultiplied DirectComposition overlays never turn opaque black.
+    return float4(color, src.a);
 }
 
 float PS_ExportDepth(float4 vpos : SV_Position, float2 texcoord : TexCoord) : SV_Target

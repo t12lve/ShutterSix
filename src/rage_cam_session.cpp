@@ -4,6 +4,7 @@
 
 #include "rage_cam_session.h"
 
+#include "optics/photo_studio_presets.h"
 #include "rage/photo_cam.h"
 
 #include <algorithm>
@@ -148,6 +149,60 @@ void InvokeSetThisScriptCanBePaused(const vise_host_api_v1* host, bool canBePaus
     vise::NativeCall nc{};
     nc.push_bool(canBePaused);
     (void)host->invoke_native(host->ctx, vise::natives::MISC::SET_THIS_SCRIPT_CAN_BE_PAUSED, &nc.ctx);
+}
+
+bool InvokeIsCutscenePlaying(const vise_host_api_v1* host) noexcept {
+    if (!host || !host->invoke_native) {
+        return false;
+    }
+    vise::NativeCall nc{};
+    if (host->invoke_native(host->ctx, vise::natives::ANIMSCENE::_IS_CUTSCENE_PLAYING, &nc.ctx) != VISE_OK) {
+        return false;
+    }
+    return nc.return_bool();
+}
+
+bool InvokeIsScreenFadedIn(const vise_host_api_v1* host) noexcept {
+    if (!host || !host->invoke_native) {
+        return true;
+    }
+    vise::NativeCall nc{};
+    if (host->invoke_native(host->ctx, vise::natives::CAMERA::IS_SCREEN_FADED_IN, &nc.ctx) != VISE_OK) {
+        return true; // Do not block on builds/mocks where this native is absent.
+    }
+    return nc.return_bool();
+}
+
+bool InvokeSetTimecycleModifier(const vise_host_api_v1* host, uint32_t modifierHash, float strength) noexcept {
+    if (!host || !host->invoke_native || modifierHash == 0u) {
+        return false;
+    }
+    vise::NativeCall nc{};
+    nc.push_u32(modifierHash);
+    if (host->invoke_native(host->ctx, vise::natives::GRAPHICS::_SET_TIMECYCLE_MODIFIER_BY_HASH, &nc.ctx) != VISE_OK) {
+        return false;
+    }
+    vise::NativeCall ns{};
+    ns.push_f32(std::clamp(strength, 0.0f, 1.0f));
+    (void)host->invoke_native(host->ctx, vise::natives::GRAPHICS::SET_TIMECYCLE_MODIFIER_STRENGTH, &ns.ctx);
+    return true;
+}
+
+void InvokeSetTimecycleStrength(const vise_host_api_v1* host, float strength) noexcept {
+    if (!host || !host->invoke_native) {
+        return;
+    }
+    vise::NativeCall ns{};
+    ns.push_f32(std::clamp(strength, 0.0f, 1.0f));
+    (void)host->invoke_native(host->ctx, vise::natives::GRAPHICS::SET_TIMECYCLE_MODIFIER_STRENGTH, &ns.ctx);
+}
+
+void InvokeClearTimecycleModifier(const vise_host_api_v1* host) noexcept {
+    if (!host || !host->invoke_native) {
+        return;
+    }
+    vise::NativeCall nc{};
+    (void)host->invoke_native(host->ctx, vise::natives::GRAPHICS::CLEAR_TIMECYCLE_MODIFIER, &nc.ctx);
 }
 
 bool TryReadFinalRenderedCam(const vise_host_api_v1* host,
@@ -483,8 +538,23 @@ bool RageCamSession::Activate(const vise_host_api_v1* host, const Config& cfg) n
     }
     InitFromConfig(cfg);
 
+    cutscenePlaying_ = InvokeIsCutscenePlaying(host);
+    if (!InvokeIsScreenFadedIn(host)) {
+        lastStatus_ = "Screen is faded out (wait for fade-in)";
+        return false;
+    }
+
     const auto ped = vise::game::Player::local(host).ped();
-    if (!ped.valid()) {
+    vise::Vec3 probePos{}, probeRot{};
+    float probeFov = 0.0f, probeNear = 0.0f;
+    bool hasProbePos = false, hasProbeRot = false, hasProbeFov = false, hasProbeNear = false;
+    const bool hasFinalCam = TryReadFinalRenderedCam(
+        host, probePos, probeRot, probeFov, probeNear,
+        hasProbePos, hasProbeRot, hasProbeFov, hasProbeNear);
+
+    // Cutscenes and non-player shots may not expose a valid player ped: allow activation whenever
+    // the rendered camera is readable, a cutscene is playing, or native Photo Mode is live.
+    if (!ped.valid() && !hasFinalCam && !cutscenePlaying_ && !rage::photo_cam::IsLive()) {
         lastStatus_ = "Player ped unavailable yet";
         return false;
     }
@@ -507,6 +577,8 @@ bool RageCamSession::Activate(const vise_host_api_v1* host, const Config& cfg) n
 
     // The engine never renders a scripted camera over its Photo Mode camera: drive that one instead.
     nativeCam_ = rage::photo_cam::IsLive();
+    enteredInCutscene_ = cutscenePlaying_;
+    cutsceneAutoPaused_ = false;
     lostTicks_ = 0;
     if (nativeCam_) {
         camType_ = "PHOTO_MODE";
@@ -514,6 +586,7 @@ bool RageCamSession::Activate(const vise_host_api_v1* host, const Config& cfg) n
         QueryCamState(host);
     } else if (!CreateAndActivateCam(host)) {
         active_ = false;
+        enteredInCutscene_ = false;
         char buf[96]{};
         std::snprintf(buf, sizeof(buf), "CREATE_CAM returned 0 (status=%d)", lastCreateStatus_);
         lastStatus_ = buf;
@@ -522,9 +595,21 @@ bool RageCamSession::Activate(const vise_host_api_v1* host, const Config& cfg) n
 
     active_ = true;
 
-    if (cfg.freezePlayer) {
+    // Never freeze the player ped during a cutscene: doing so can break cutscene actor choreography.
+    if (cfg.freezePlayer && ped.valid() && !cutscenePlaying_) {
         frozenPed_ = ped.handle();
         (void)ped.freeze_entity_position(true);
+    }
+
+    // Cutscene Photo Mode: auto-engage script-safe 0.0001x slow-time instead of SET_GAME_PAUSED
+    // so the cutscene freezes cleanly without halting the script thread.
+    if (cutscenePlaying_ && cfg.cutsceneAutoPause && enteredPauseFlags_ == 0u && !nativeCam_) {
+        InvokeUnlockTimeScale(host);
+        vise::game::World(host).set_time_scale(0.0001f, true);
+        cutsceneAutoPaused_ = true;
+        appliedPaused_ = true;
+        appliedHardPause_ = false;
+        appliedTimeScale_ = 0.0001f;
     }
 
     if (cfg.updateStreamingFocus) {
@@ -533,7 +618,9 @@ bool RageCamSession::Activate(const vise_host_api_v1* host, const Config& cfg) n
     }
 
     char buf[96]{};
-    std::snprintf(buf, sizeof(buf), "FreeCam active (%.1f, %.1f, %.1f)", cam_.pos[0], cam_.pos[1], cam_.pos[2]);
+    std::snprintf(buf, sizeof(buf), "%s (%.1f, %.1f, %.1f)",
+                  cutscenePlaying_ ? "Cutscene FreeCam active" : "FreeCam active",
+                  cam_.pos[0], cam_.pos[1], cam_.pos[2]);
     lastStatus_ = buf;
     return true;
 }
@@ -543,7 +630,7 @@ void RageCamSession::Deactivate(const vise_host_api_v1* host, const Config& cfg)
     RestoreHiddenMaskEntities(host);
 
     if (host && appliedPaused_) {
-        if (enteredPauseFlags_ == 0u) {
+        if (enteredPauseFlags_ == 0u && appliedHardPause_) {
             InvokeSetGamePaused(host, false);
         }
         appliedPaused_ = false;
@@ -554,10 +641,18 @@ void RageCamSession::Deactivate(const vise_host_api_v1* host, const Config& cfg)
     }
     enteredPauseFlags_ = 0u;
     rage::photo_cam::Release();
-    if (host && appliedTimeScale_ != 1.0f) {
+    if (host && (appliedTimeScale_ != 1.0f || cutsceneAutoPaused_)) {
+        if (appliedTimeScale_ < 0.01f || cutsceneAutoPaused_) {
+            InvokeUnlockTimeScale(host);
+        }
         vise::game::World(host).reset_time_scale();
         appliedTimeScale_ = 1.0f;
     }
+    if (host && enteredInCutscene_ && appliedPhotoFilterIndex_ != 0) {
+        ClearPhotoFilter(host);
+    }
+    cutsceneAutoPaused_ = false;
+    enteredInCutscene_ = false;
     if (host && appliedHudHidden_) {
         InvokeSetMinimapOverride(host, true);
         appliedHudHidden_ = false;
@@ -984,8 +1079,10 @@ void RageCamSession::ApplyControls(const vise_host_api_v1* host, const SessionCo
     if (controls.pendingFrameSkips > 0) {
         frameSkipRemaining_ += std::clamp(controls.pendingFrameSkips, 1, 10);
     }
+    cutscenePlaying_ = InvokeIsCutscenePlaying(host);
     StepTimeAndPause(host, controls);
     StepAtmosphere(host, controls);
+    StepPhotoFilter(host, controls);
     StepActors(host, controls);
 }
 
@@ -1020,7 +1117,10 @@ void RageCamSession::StepTimeAndPause(const vise_host_api_v1* host, const Sessio
     }
 
     if (controls.timePaused) {
-        if (controls.hardPause) {
+        // In cutscenes, avoid SET_GAME_PAUSED (can halt the script tick loop): always use the
+        // script-safe 0.0001x time-scale hold instead.
+        const bool useHardPauseNow = controls.hardPause && !cutscenePlaying_ && !cutsceneAutoPaused_;
+        if (useHardPauseNow) {
             if (!appliedPaused_ || !appliedHardPause_) {
                 InvokeSetGamePaused(host, true);
                 appliedPaused_ = true;
@@ -1040,8 +1140,9 @@ void RageCamSession::StepTimeAndPause(const vise_host_api_v1* host, const Sessio
         return;
     }
 
+    cutsceneAutoPaused_ = false;
     if (appliedPaused_) {
-        if (enteredPauseFlags_ == 0u) {
+        if (enteredPauseFlags_ == 0u && appliedHardPause_) {
             InvokeSetGamePaused(host, false);
         }
         appliedPaused_ = false;
@@ -1054,6 +1155,38 @@ void RageCamSession::StepTimeAndPause(const vise_host_api_v1* host, const Sessio
         }
         vise::game::World(host).set_time_scale(desiredScale, force);
         appliedTimeScale_ = desiredScale;
+    }
+}
+
+void RageCamSession::ClearPhotoFilter(const vise_host_api_v1* host) noexcept {
+    if (host && appliedPhotoFilterIndex_ != 0) {
+        InvokeClearTimecycleModifier(host);
+    }
+    appliedPhotoFilterIndex_ = 0;
+    appliedPhotoFilterStrength_ = 1.0f;
+}
+
+void RageCamSession::StepPhotoFilter(const vise_host_api_v1* host, const SessionControls& controls) noexcept {
+    if (!host) {
+        return;
+    }
+    const int desiredIdx = s6::optics::ClampPhotoFilterIndex(controls.photoFilterIndex);
+    const float desiredStrength = std::clamp(controls.photoFilterStrength, 0.0f, 1.0f);
+    if (desiredIdx == 0) {
+        if (appliedPhotoFilterIndex_ != 0) {
+            ClearPhotoFilter(host);
+        }
+        return;
+    }
+    if (desiredIdx != appliedPhotoFilterIndex_) {
+        const auto& preset = s6::optics::GetPhotoFilterPreset(desiredIdx);
+        if (InvokeSetTimecycleModifier(host, preset.modifierHash, desiredStrength)) {
+            appliedPhotoFilterIndex_ = desiredIdx;
+            appliedPhotoFilterStrength_ = desiredStrength;
+        }
+    } else if (std::fabs(desiredStrength - appliedPhotoFilterStrength_) > 1e-3f) {
+        InvokeSetTimecycleStrength(host, desiredStrength);
+        appliedPhotoFilterStrength_ = desiredStrength;
     }
 }
 
@@ -1281,8 +1414,10 @@ void RageCamSession::Tick(const vise_host_api_v1* host,
         inVehicle_ = false;
     }
 
+    cutscenePlaying_ = InvokeIsCutscenePlaying(host);
     StepTimeAndPause(host, controls);
     StepAtmosphere(host, controls);
+    StepPhotoFilter(host, controls);
     StepActors(host, controls);
     StepMaskResponder(host, controls);
     RenderStudioLights(host, controls);
@@ -1340,8 +1475,8 @@ void RageCamSession::Tick(const vise_host_api_v1* host,
     }
 
     // Active means the user's input goes to our camera. Give it back when that camera is not on screen:
-    // native Photo Mode was closed, or the game refused a scripted camera while it was already paused.
-    const bool mustRender = nativeCam_ || (enteredPauseFlags_ != 0u && pauseStateFlags_ != 0u);
+    // native Photo Mode was closed, or a cutscene/pause state refused our scripted camera.
+    const bool mustRender = nativeCam_ || (enteredPauseFlags_ != 0u && pauseStateFlags_ != 0u) || cutscenePlaying_;
     lostTicks_ = (mustRender && !camIsRendering_) ? lostTicks_ + 1 : 0;
     if (lostTicks_ >= kMaxLostTicks) {
         Deactivate(host, cfg);
@@ -1398,6 +1533,8 @@ SessionSnapshot RageCamSession::Snapshot() const noexcept {
     s.camIsActive = camIsActive_;
     s.camIsRendering = camIsRendering_;
     s.photoModeLive = rage::photo_cam::IsLive();
+    s.cutscenePlaying = cutscenePlaying_;
+    s.cutsceneAutoPaused = cutsceneAutoPaused_;
     s.lastCreateStatus = lastCreateStatus_;
     s.lastRenderStatus = lastRenderStatus_;
     s.camType = camType_;

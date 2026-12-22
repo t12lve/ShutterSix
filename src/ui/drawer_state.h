@@ -35,6 +35,12 @@ namespace s6::drawer {
     X(int32_t, focusLossGuard, focusLossGuard)            \
     X(int32_t, mcpEnabled, mcpEnabled)                    \
     X(int32_t, useHardPause, useHardPause)                \
+    X(int32_t, cutsceneAutoPause, cutsceneAutoPause)      \
+    X(int32_t, photoFilterIndex, photoFilterIndex)        \
+    X(float, photoFilterStrength, photoFilterStrength)    \
+    X(int32_t, frameGuidePreset, frameGuidePreset)        \
+    X(int32_t, guideRuleOfThirds, guideRuleOfThirds)      \
+    X(int32_t, guideCenterMark, guideCenterMark)          \
     X(float, timeScale, timeScale)                        \
     X(float, timeOfDayHours, timeOfDayHours)              \
     X(int32_t, weatherIndex, weatherIndex)                \
@@ -75,6 +81,7 @@ struct State {
 
     // Read-only for the drawer
     int32_t hudCorner = 3;
+    int32_t cutscenePlaying = 0;
     int32_t pathPlaying = 0;
     int32_t nodeCount = 0;
     float pathTotalDuration = 0.0f;
@@ -143,6 +150,7 @@ inline State FromViewModel(const s6::ui::RangefinderViewModel& vm) {
     S6_DRAWER_FIELDS(X)
 #undef X
     s.hudCorner = vm.hudCorner;
+    s.cutscenePlaying = vm.cutscenePlaying ? 1 : 0;
     s.pathPlaying = vm.pathPlaying ? 1 : 0;
     s.nodeCount = vm.nodeCount;
     s.pathTotalDuration = vm.pathTotalDuration;
@@ -161,6 +169,7 @@ inline void ToViewModel(const State& s, s6::ui::RangefinderViewModel& vm) {
 #undef X
     vm.focalMm = s6::optics::VFovDegToFocalMm(vm.vFovDeg);
     vm.hudCorner = s.hudCorner;
+    vm.cutscenePlaying = s.cutscenePlaying != 0;
     vm.pathPlaying = s.pathPlaying != 0;
     vm.nodeCount = s.nodeCount;
     vm.pathTotalDuration = s.pathTotalDuration;

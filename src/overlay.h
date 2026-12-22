@@ -9,11 +9,15 @@ namespace vc {
 
 struct PillStatus {
     bool freeCam = false;
+    bool cutscenePlaying = false;
     bool mcpBridgeActive = false;
     bool mcpClientConnected = false;
     float speed = 1.0f;
     float fov = 65.0f;
     float roll = 0.0f;
+    int frameGuidePreset = 0;
+    bool guideRuleOfThirds = false;
+    bool guideCenterMark = false;
 };
 
 void InitOverlayStyle();
