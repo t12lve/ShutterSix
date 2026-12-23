@@ -1,0 +1,36 @@
+name: Publish to LibertyCity.net
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    if: github.repository == 't12lve/ShutterSix' && !github.event.release.prerelease
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Update LibertyCity.net listing (#250926)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LIBERTYCITY_AGENT_KEY: ${{ secrets.LIBERTYCITY_AGENT_KEY }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          if [ -z "$LIBERTYCITY_AGENT_KEY" ]; then
+            echo "LIBERTYCITY_AGENT_KEY secret not set; skipping."
+            exit 0
+          fi
+          ASSET_URL=$(gh release view "$RELEASE_TAG" --json assets \
+            --jq '.assets[] | select(.name | endswith("-Full-With-ShutterSixPLUS.zip")) | .url' | head -n 1)
+          if [ -z "$ASSET_URL" ]; then
+            echo "::error::No -Full-With-ShutterSixPLUS.zip asset found on release $RELEASE_TAG"
+            exit 1
+          fi
+          python3 tools/publish_libertycity.py \
+            --file-id 250926 \
+            --version "$RELEASE_TAG" \
+            --asset-url "$ASSET_URL"

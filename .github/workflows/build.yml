@@ -84,3 +84,22 @@ jobs:
         uses: gta6mods-site/publish@v1
         with:
           file: dist/ShutterSix-*-Full-With-ShutterSixPLUS.zip
+
+      - name: Publish to LibertyCity.net
+        if: github.ref_type == 'tag' && startsWith(github.ref_name, 'v') && github.repository == 't12lve/ShutterSix'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LIBERTYCITY_AGENT_KEY: ${{ secrets.LIBERTYCITY_AGENT_KEY }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          if (-not $env:LIBERTYCITY_AGENT_KEY) {
+            Write-Host "LIBERTYCITY_AGENT_KEY secret not set; skipping."
+            exit 0
+          }
+          $asset = (gh release view $env:RELEASE_TAG --json assets | ConvertFrom-Json).assets | Where-Object { $_.name -like '*-Full-With-ShutterSixPLUS.zip' } | Select-Object -First 1
+          if (-not $asset -or -not $asset.url) {
+            Write-Error "No -Full-With-ShutterSixPLUS.zip asset found on release $env:RELEASE_TAG"
+            exit 1
+          }
+          python tools/publish_libertycity.py --file-id 250926 --version $env:RELEASE_TAG --asset-url $asset.url
