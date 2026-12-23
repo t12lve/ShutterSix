@@ -4,7 +4,7 @@ All notable changes to **ShutterSix** (GPL-3.0-or-later fork of [PEVsufferer/Vic
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.7.0] - 2026-12-23
 
 ### Added
 - **DJI Remote Layout (`src/input.{h,cpp}`, `src/camera.{h,cpp}`):** `[gamepad] control_mode=dji`, or the `DJI RC` button in the `Optics` tab, maps the gamepad like a DJI remote in Mode 2. Left stick: up / down and turn. Right stick: level flight that ignores the camera tilt. `RT` / `LT`: gimbal tilt up / down. `classic` stays the default.
