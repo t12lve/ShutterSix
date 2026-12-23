@@ -4,7 +4,7 @@ All notable changes to **ShutterSix** (GPL-3.0-or-later fork of [PEVsufferer/Vic
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.6.1] - 2026-12-23
 
 ### Changed
 - **Gamepad D-pad Left / Right Tilts the Camera (`src/input.{h,cpp}`):** With FreeCam active and the drawer closed, `D-pad Left` / `D-pad Right` now roll the camera like `LB` / `RB` (same `roll_rate`). Flight speed steps left the D-pad and stay on `+` / `-` and in the drawer.
