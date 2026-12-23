@@ -313,6 +313,27 @@ void VISE_CALL OnScriptTick(const vise_host_api_v1* host, float dtSeconds) {
         }
     }
 
+    // Same for the sky: a few ticks after a change, log what the game shows (native Photo Mode included).
+    const std::array<float, 4> skyAsked = {
+        static_cast<float>(ctrls.weatherIndex), ctrls.overrideTimeOfDay ? 1.0f : 0.0f, ctrls.timeCycleSpeed,
+        ctrls.timeCycleSpeed > 0.0f ? 0.0f : ctrls.timeOfDayHours,
+    };
+    static std::array<float, 4> skyBefore = skyAsked;
+    static int skyTicks = -1;
+    if (skyAsked != skyBefore) {
+        skyBefore = skyAsked;
+        skyTicks = 0;
+    }
+    if (skyTicks >= 0 && ++skyTicks > 10) {
+        skyTicks = -1;
+        const SkyReadback sky = ReadSky(host);
+        LogEvent("Sky check: asked time=%.2f held=%d cycle=%.2f weather=%s, game clock=%.2f sky=%.3f type=0x%08X "
+                 "sunrise=%.2f sunset=%.2f photoLive=%d pauseFlags=0x%X",
+                 ctrls.timeOfDayHours, ctrls.overrideTimeOfDay ? 1 : 0, ctrls.timeCycleSpeed,
+                 s6::world::WeatherId(ctrls.weatherIndex), updated.clockHours, sky.skyFraction, sky.weatherType,
+                 updated.sunriseHours, updated.sunsetHours, updated.photoModeLive ? 1 : 0, updated.pauseStateFlags);
+    }
+
     // Announce what the camera really did, not what the key asked for.
     if (updated.active != activeBefore) {
         const bool refused = !updated.active && !toggled && (updated.nativePaused || updated.cutscenePlaying);
@@ -409,6 +430,9 @@ void TickRender(const Config& cfg, float dt, bool focused, bool textInputActive)
         g_pendingDeltas.speedSteps += in.speedSteps;
         g_pendingDeltas.reset = g_pendingDeltas.reset || in.reset;
         g_pendingDeltas.toggleCam = g_pendingDeltas.toggleCam || in.toggleCam;
+
+        // Runs in real time, so the sun also moves while the world is frozen. A path with its own time wins below.
+        AdvanceTimeCycle(g_controls, dt);
 
         // Advance spline path playback if running.
         if (g_pathPlaying) {
@@ -634,7 +658,7 @@ void SyncIpc(const Config& cfg, HWND gameHwnd, bool drawerOpen) {
     g_localIpc.focalMm = s6::optics::VFovDegToFocalMm(snap.cam.fov);
     g_localIpc.nearClip = snap.cam.nearClip;
     g_localIpc.timeScale = ctrls.timeScale;
-    g_localIpc.timeOfDayHours = ctrls.timeOfDayHours;
+    g_localIpc.timeOfDayHours = ShownTimeOfDay(ctrls, snap);
     g_localIpc.frameGuidePreset = static_cast<uint8_t>(s6::optics::ClampFrameGuideIndex(ctrls.frameGuidePreset));
     g_localIpc.frameGuideFlags =
         (ctrls.guideRuleOfThirds ? s6::ipc::FrameGuideFlags::kRuleOfThirds : 0u) |
@@ -1015,6 +1039,14 @@ void SetTimeOfDay(bool overrideEnabled, float hours) {
     std::lock_guard<std::mutex> lock(g_mailboxMutex);
     g_controls.overrideTimeOfDay = overrideEnabled;
     g_controls.timeOfDayHours = hours;
+    if (!overrideEnabled) {
+        g_controls.timeCycleSpeed = 0.0f;
+    }
+}
+
+void SetTimeCycleSpeed(float hoursPerSecond) {
+    std::lock_guard<std::mutex> lock(g_mailboxMutex);
+    SetCycleSpeed(g_controls, g_snapshot, hoursPerSecond);
 }
 
 void SetClockPaused(bool paused) {
@@ -1024,7 +1056,7 @@ void SetClockPaused(bool paused) {
 
 void SetWeatherIndex(int index) {
     std::lock_guard<std::mutex> lock(g_mailboxMutex);
-    g_controls.weatherIndex = std::clamp(index, -1, 6);
+    g_controls.weatherIndex = s6::world::ClampWeatherIndex(index);
 }
 
 void SetWetnessOverride(float wetness) {

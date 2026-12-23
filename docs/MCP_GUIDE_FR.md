@@ -195,7 +195,7 @@ Si tu utilises un petit modèle rapide ou sans vision :
 | `list_luts` | Liste toutes les LUTs `.cube` installées (5 Starter + 40 ShutterSixPLUS + User). |
 | `set_color_and_luts` | Applique une LUT `.cube` (recherche floue ; `""` la retire), intensité, grain, vignettage, bypass shaders. |
 | `set_dlss5` | DLSS 5 NR (`off`/`live`/`capture_only`), 6 presets + Custom, `1–3` passes, style/structure/ton/peau et repli Standalone NR. |
-| `set_atmosphere` | Heure (`0–24h`), pause horloge, météo (`sun`, `rain`, `thunder`, `fog`, `hail`, `snow`, `wind`), humidité, flaques, suppression barres noires, `release_world`. |
+| `set_atmosphere` | Heure (`0–24h`), cycle jour/nuit (`cycle_hours_per_second`), pause horloge, météo (`sun`, `rain`, `thunder`, `fog`, `clouds`, `overcast`, `mist`, `drizzle`, `hurricane` ; un autre nom renvoie une erreur), humidité, flaques, suppression barres noires, `release_world`. |
 | `manage_studio_lights` | Lumières studio Point & Spot illimitées (attache `world`/`camera`/`subject`, Kelvin/RGB, cônes, ombres, sauvegarde/chargement JSON). |
 | `manage_slots_and_paths` | Sauvegarde/rappel des Slots caméra `1–5` et gestion complète des chemins Catmull-Rom Dolly Cam. |
 | `set_actor_and_hotsampling` | Visibilité/invulnérabilité/déplacement/téléportation du joueur, gel des PNJ et Hotsampling sans bordure (`4:5`, `2:3`, `1:1`, `21:9`, `4K`, `6K`, `8K`, `restore_native`). |

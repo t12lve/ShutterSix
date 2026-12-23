@@ -104,7 +104,11 @@ void SyncVmFromRuntime(const Config& config) {
     g_vm.guideRuleOfThirds = ctrl.guideRuleOfThirds;
     g_vm.guideCenterMark = ctrl.guideCenterMark;
     g_vm.timeScale = ctrl.timeScale;
-    g_vm.timeOfDayHours = ctrl.timeOfDayHours;
+    g_vm.timeOfDayHours = ShownTimeOfDay(ctrl, snap);
+    g_vm.timeOverride = ctrl.overrideTimeOfDay;
+    g_vm.timeCycleSpeed = ctrl.timeCycleSpeed;
+    g_vm.sunriseHours = snap.sunriseHours;
+    g_vm.sunsetHours = snap.sunsetHours;
     g_vm.weatherIndex = ctrl.weatherIndex;
     g_vm.wetness = ctrl.wetnessOverride >= 0.0f ? ctrl.wetnessOverride : 0.0f;
     g_vm.puddles = ctrl.puddleOverride >= 0.0f ? ctrl.puddleOverride : 0.0f;
@@ -205,7 +209,10 @@ void ApplyEdits(const s6::drawer::State& a, const s6::drawer::State& b) {
         FreeCam::SetFrameGuides(b.frameGuidePreset, b.guideRuleOfThirds != 0, b.guideCenterMark != 0);
     }
     if (a.timeScale != b.timeScale) FreeCam::SetTimeScale(b.timeScale);
-    if (a.timeOfDayHours != b.timeOfDayHours) FreeCam::SetTimeOfDay(true, b.timeOfDayHours);
+    if (a.timeOfDayHours != b.timeOfDayHours || a.timeOverride != b.timeOverride) {
+        FreeCam::SetTimeOfDay(b.timeOverride != 0, b.timeOfDayHours);
+    }
+    if (a.timeCycleSpeed != b.timeCycleSpeed) FreeCam::SetTimeCycleSpeed(b.timeCycleSpeed);
     if (a.weatherIndex != b.weatherIndex) FreeCam::SetWeatherIndex(b.weatherIndex);
     if (a.wetness != b.wetness) FreeCam::SetWetnessOverride(b.wetness);
     if (a.puddles != b.puddles) FreeCam::SetPuddleOverride(b.puddles);

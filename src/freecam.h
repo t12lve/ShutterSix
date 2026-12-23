@@ -126,6 +126,7 @@ void QueueFrameSkip(int count = 1);
 void ToggleGameHud();
 void SetGameHudHidden(bool hidden);
 void SetTimeOfDay(bool overrideEnabled, float hours);
+void SetTimeCycleSpeed(float hoursPerSecond); // > 0 runs the day from the time on screen, 0 holds it
 void SetClockPaused(bool paused);
 void SetWeatherIndex(int index);
 void SetWetnessOverride(float wetness);

@@ -24,6 +24,7 @@ from presets import (
     DLSS5_MODES,
     MOOD_PRESETS,
     SHOT_TYPES,
+    Weather,
     ZONE_TO_UV,
     pick_best_mood_lut,
     preset_cheatsheet,
@@ -123,7 +124,7 @@ def shoot_photo(
     dlss5: Literal["keep", "off", "natural", "cinematic", "portrait", "photoreal_2x", "editorial_3x"] = "keep",
     aspect: Literal["keep", "native", "4:5", "2:3", "1:1", "21:9", "4k"] = "keep",
     time_of_day: float | None = None,
-    weather: Literal["game", "sun", "rain", "thunder", "fog", "hail", "snow", "wind"] | None = None,
+    weather: Weather | None = None,
     lut_name: str | None = None,
     cutout_mask: Literal["none", "player", "vehicle", "npcs"] = "none",
     freeze_time: bool = True,
@@ -652,14 +653,16 @@ def set_dlss5(
 def set_atmosphere(
     time_of_day_hours: float | None = None,
     clock_paused: bool | None = None,
-    weather: Literal["game", "sun", "rain", "thunder", "fog", "hail", "snow", "wind"] | None = None,
+    cycle_hours_per_second: float | None = None,
+    weather: Weather | None = None,
     wetness: float | None = None,
     puddles: float | None = None,
     remove_letterbox: bool | None = None,
     release_world: bool = False,
 ) -> dict[str, Any]:
-    """Sets GTA VI time of day (0..24h), weather preset, surface wetness (0..1 or -1 to clear),
-    puddles (0..1 or -1 to clear), cutscene letterbox removal, or releases control back to the game."""
+    """Sets GTA VI time of day (0..24h), day/night cycle speed (game hours per real second, 0..2, 0 holds the time),
+    weather preset, surface wetness (0..1 or -1 to clear), puddles (0..1 or -1 to clear), cutscene letterbox removal,
+    or releases control back to the game. This game build has no snow, hail or wind weather."""
     args: dict[str, Any] = {}
     if release_world:
         args["release_world"] = True
@@ -668,6 +671,8 @@ def set_atmosphere(
             args["time_of_day_hours"] = float(time_of_day_hours)
         if clock_paused is not None:
             args["clock_paused"] = clock_paused
+        if cycle_hours_per_second is not None:
+            args["cycle_hours_per_second"] = float(cycle_hours_per_second)
         if weather is not None:
             args["weather"] = weather
         if wetness is not None:

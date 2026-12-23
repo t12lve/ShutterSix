@@ -469,6 +469,15 @@ struct MockWorld {
     int setTimecycleCalls = 0;
     int setTimecycleStrengthCalls = 0;
     int clearTimecycleCalls = 0;
+    // Weather as game build 1.0.2.1 keeps it: a script type stays until its "persist" slot is cleared.
+    uint32_t gameWeather = 0xCF3A0F21u;
+    uint32_t shownWeather = 0xCF3A0F21u;
+    bool weatherPersist = false;
+    bool weatherLock = false;
+    int clock[3] = { 9, 30, 0 };
+    int setClockCalls = 0;
+    float sunriseHours = 7.0f;
+    float sunsetHours = 18.25f;
 };
 
 vise::Vec3 UnpackVec3Args(const uint64_t* args) {
@@ -739,6 +748,52 @@ vise_status_t VISE_CALL MockInvokeNative(void* user, uint64_t hash, vise_native_
     if (hash == N::GRAPHICS::CLEAR_TIMECYCLE_MODIFIER) {
         ++m->clearTimecycleCalls;
         m->lastTimecycleHash = 0u;
+        return VISE_OK;
+    }
+    if (hash == N::MISC::SET_WEATHER_TYPE) {
+        // The only script names that the game resolves (read in its weather table), plus its own seasonal type.
+        static constexpr uint32_t kResolved[] = {
+            0xF5A87B65u, 0x614A1F91u, 0x36A83D84u, 0x5974E8E5u, 0xD61BDE01u, 0x30FDAF5Cu, 0xBB898D2Du, 0x19D4F1D9u,
+            0x995C7F44u, 0x54A69840u, 0xE72679D5u, 0xB677829Fu, 0x7C1C4A13u, 0x320D0951u, 0xCF3A0F21u,
+        };
+        const uint32_t type = static_cast<uint32_t>(ctx->args[0]);
+        if (std::find(std::begin(kResolved), std::end(kResolved), type) != std::end(kResolved)) {
+            m->shownWeather = type;
+            m->weatherPersist = ctx->args[2] != 0u;
+            m->weatherLock = ctx->args[5] != 0u;
+        }
+        return VISE_OK;
+    }
+    if (hash == N::MISC::CLEAR_WEATHER_TYPE_PERSIST) {
+        m->weatherPersist = false;
+        return VISE_OK;
+    }
+    if (hash == N::MISC::CLEAR_OVERRIDE_WEATHER) {
+        return VISE_OK; // clears another slot: it never releases a persisted type
+    }
+    if (hash == N::MISC::GET_CURR_WEATHER_STATE) {
+        *reinterpret_cast<uint32_t*>(static_cast<uintptr_t>(ctx->args[0])) = m->shownWeather;
+        *reinterpret_cast<uint32_t*>(static_cast<uintptr_t>(ctx->args[1])) = m->shownWeather;
+        *reinterpret_cast<float*>(static_cast<uintptr_t>(ctx->args[2])) = 0.0f;
+        return VISE_OK;
+    }
+    if (hash == N::CLOCK::SET_CLOCK_TIME) {
+        ++m->setClockCalls;
+        for (int i = 0; i < 3; ++i) {
+            m->clock[i] = static_cast<int32_t>(ctx->args[i]);
+        }
+        return VISE_OK;
+    }
+    if (hash == N::CLOCK::GET_CLOCK_HOURS || hash == N::CLOCK::GET_CLOCK_MINUTES || hash == N::CLOCK::GET_CLOCK_SECONDS) {
+        ctx->return_count = 1u;
+        ctx->returns[0] = static_cast<uint64_t>(
+            m->clock[hash == N::CLOCK::GET_CLOCK_HOURS ? 0 : (hash == N::CLOCK::GET_CLOCK_MINUTES ? 1 : 2)]);
+        return VISE_OK;
+    }
+    if (hash == N::CLOCK::_GET_SUNRISE_TIME || hash == N::CLOCK::_GET_SUNSET_TIME) {
+        ctx->return_count = 1u;
+        ctx->returns[0] = std::bit_cast<uint32_t>(
+            hash == N::CLOCK::_GET_SUNRISE_TIME ? m->sunriseHours : m->sunsetHours);
         return VISE_OK;
     }
     if (hash == N::CAMERA::DESTROY_CAM) {
@@ -1397,6 +1452,77 @@ struct FakeFoldImage {
     bool Install() { return vc::rage::time_fold::Install(reinterpret_cast<uint64_t>(base)); }
 };
 
+void TestWeatherAndTimeOfDay() {
+    MockWorld world{};
+    const vise_host_api_v1 host = MakeMockHost(world);
+    const vc::Config cfg{};
+    vc::RageCamSession session;
+    vc::SessionControls ctrls{};
+    const auto tick = [&] { session.Tick(&host, vc::CamInput{}, cfg, ctrls, 0.016f); };
+
+    tick();
+    CHECK(world.shownWeather == world.gameWeather && !world.weatherPersist && world.setClockCalls == 0);
+
+    // Every weather of the drawer reaches the game. "Sun" did nothing before: the game has no type of that name.
+    uint32_t last = world.gameWeather;
+    for (int i = 0; i < s6::world::kWeatherCount; ++i) {
+        ctrls.weatherIndex = i;
+        tick();
+        CHECK(world.shownWeather != last && world.weatherPersist);
+        CHECK(s6::world::FindWeather(s6::world::WeatherId(i)) == i);
+        last = world.shownWeather;
+    }
+
+    // Giving the weather back restores what the game showed and leaves nothing held.
+    ctrls.weatherIndex = -1;
+    tick();
+    CHECK(world.shownWeather == world.gameWeather && !world.weatherPersist && !world.weatherLock);
+
+    // A weather that the game does not have is an error, not a silent return to the game.
+    CHECK(s6::world::FindWeather("game") == s6::world::kGameWeather);
+    CHECK(!s6::world::FindWeather("snow") && !s6::world::FindWeather("hail") && !s6::world::FindWeather("wind"));
+
+    // Until the user holds the time, the real clock is shown and never written.
+    CHECK(world.setClockCalls == 0 && Near(vc::ShownTimeOfDay(ctrls, session.Snapshot()), 9.5f));
+
+    // The cycle starts from the time on screen, passes midnight, and holds where it stops.
+    world.clock[0] = 23;
+    world.clock[1] = 45;
+    tick();
+    vc::SetCycleSpeed(ctrls, session.Snapshot(), 1.0f);
+    CHECK(ctrls.overrideTimeOfDay && Near(ctrls.timeOfDayHours, 23.75f));
+    for (int i = 0; i < 5; ++i) {
+        vc::AdvanceTimeCycle(ctrls, 0.2f);
+    }
+    CHECK(Near(ctrls.timeOfDayHours, 0.75f));
+    vc::SetCycleSpeed(ctrls, session.Snapshot(), 0.0f);
+    vc::AdvanceTimeCycle(ctrls, 0.2f);
+    tick();
+    CHECK(Near(ctrls.timeOfDayHours, 0.75f) && world.clock[0] == 0 && world.clock[1] == 45);
+
+    // Reset returns to the clock from before the first change, once: then the game runs its own clock.
+    ctrls.overrideTimeOfDay = false;
+    tick();
+    CHECK(world.clock[0] == 23 && world.clock[1] == 45);
+    world.clock[1] = 50;
+    tick();
+    CHECK(world.clock[1] == 50);
+
+    // The moments follow the sun of the season. An answer that makes no sense falls back to the usual hours.
+    world.sunriseHours = 6.0f;
+    world.sunsetHours = 20.0f;
+    tick();
+    {
+        const vc::SessionSnapshot snap = session.Snapshot();
+        const auto moments = s6::world::DayMoments(snap.sunriseHours, snap.sunsetHours);
+        CHECK(std::string(moments[1].uiLabel) == "Noon" && Near(moments[1].hours, 13.0f));
+        CHECK(std::string(moments[2].uiLabel) == "Golden Hour" && Near(moments[2].hours, 19.25f));
+    }
+    world.sunsetHours = 0.0f;
+    tick();
+    CHECK(Near(session.Snapshot().sunriseHours, 7.0f) && Near(session.Snapshot().sunsetHours, 18.25f));
+}
+
 // In a cutscene the game applies the greatest time channel, so 0.0001x alone never froze anything.
 void TestCutscenePauseBeatsGreatestWins() {
     namespace fold = vc::rage::time_fold;
@@ -1613,6 +1739,8 @@ void TestDrawerState() {
     vm.useHardPause = false;
     vm.timeScale = 0.35f;
     vm.timeOfDayHours = 7.25f;
+    vm.sunriseHours = 6.5f;
+    vm.sunsetHours = 19.5f;
     vm.weatherIndex = 3;
     vm.wetness = 0.4f;
     vm.puddles = 0.6f;
@@ -1687,6 +1815,7 @@ void TestDrawerState() {
           out.lightCastShadows == vm.lightCastShadows);
     CHECK(out.hudCorner == vm.hudCorner && out.pathPlaying && out.nodeCount == vm.nodeCount &&
           Near(out.pathTotalDuration, vm.pathTotalDuration));
+    CHECK(Near(out.sunriseHours, 6.5f) && Near(out.sunsetHours, 19.5f));
     CHECK(out.pathNames == vm.pathNames && out.lightNames == vm.lightNames);
     CHECK(out.slots[1].valid && !out.slots[0].valid && out.slots[4].valid &&
           Near(out.slots[4].vFovDeg, vm.slots[4].vFovDeg) &&
@@ -1716,6 +1845,12 @@ void TestDrawerState() {
     CHECK(s6::drawer::HasEdits(s, edited));
     edited = s;
     edited.lightG += 0.1f;
+    CHECK(s6::drawer::HasEdits(s, edited));
+    edited = s;
+    edited.timeOverride = 1; // the time on screen can already be the one that the user picks
+    CHECK(s6::drawer::HasEdits(s, edited));
+    edited = s;
+    edited.timeCycleSpeed = 0.5f;
     CHECK(s6::drawer::HasEdits(s, edited));
     edited = s;
     edited.rollDeg = 5.0f;
@@ -2207,6 +2342,7 @@ int main() {
     TestSessionDrivesNativePhotoCam();
     TestSessionReleasesWhenGameRefusesScriptedCam();
     TestCutscenePhotoModeAndFilters();
+    TestWeatherAndTimeOfDay();
     TestCutscenePauseBeatsGreatestWins();
     TestPipeViewportOnScaledDesktop();
     TestKeybinds();

@@ -10,7 +10,12 @@ from __future__ import annotations
 from dataclasses import dataclass
 import json
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal, get_args
+
+# Same names as src/world/time_weather.h: the bridge refuses any other weather.
+Weather = Literal[
+    "game", "sun", "rain", "thunder", "fog", "clouds", "overcast", "mist", "drizzle", "hurricane"
+]
 
 
 @dataclass(frozen=True)
@@ -102,7 +107,7 @@ MOOD_PRESETS: dict[str, dict[str, Any]] = {
         "vignette": 0.22,
     },
     "blue_hour": {
-        "time_of_day_hours": 20.1,
+        "time_of_day_hours": 18.4,
         "weather": "sun",
         "wetness": 0.35,
         "puddles": 0.30,
@@ -299,5 +304,5 @@ def preset_cheatsheet() -> dict[str, Any]:
         "dlss5": list(DLSS5_MODES.keys()),
         "aspects": ["keep", "native", "4:5", "2:3", "1:1", "21:9", "4k"],
         "cutout_masks": ["none", "player", "vehicle", "npcs"],
-        "weather": ["game", "sun", "rain", "thunder", "fog", "hail", "snow", "wind"],
+        "weather": list(get_args(Weather)),
     }

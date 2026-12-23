@@ -72,7 +72,7 @@ Hook propre sur `_nvngx.dll` au-dessus de `nvngx_dlssnr.dll` (préserve la valid
 - **Chemins caméra Catmull-Rom (Dolly Cam) :** splines centripètes multi-nœuds, interpolation FoV / Roulis / Heure / LUT / DoF / Fisheye par nœud, boucle, suivi relatif au joueur, tremblement main levée et sauvegarde JSON (`ShutterSixPaths.json`).
 - **Hotsampling dynamique :** redimensionnement sans bordure à la volée (`4:5 IG`, `2:3 Poster`, `1:1`, `21:9`, `4K`, `6K`, `8K` ou sur-mesure) + bouton **Restore Native**.
 - **Éclairages studio illimités :** lumières Point et Spot avec température Kelvin (`1800K–12000K`) ou RGB, attache `World` / `Camera` / `Subject`, atténuation de l'ambiance et sauvegarde JSON (`ShutterSixRigs.json`).
-- **Timestop, Slow-Mo & Frame-Skip :** pause dure ou ralenti `0.0001x` (évite les bugs de cheveux/tissus), vitesse `0.01x–4.0x`, avance image par image (`+1..+10`), garde Alt-Tab, 5 Slots caméra, Heure / Météo / Flaques / Humidité, masquage HUD et contrôles Acteur / PNJ.
+- **Timestop, Slow-Mo & Frame-Skip :** pause dure ou ralenti `0.0001x` (évite les bugs de cheveux/tissus), vitesse `0.01x–4.0x`, avance image par image (`+1..+10`), garde Alt-Tab, 5 Slots caméra, Heure (lever, midi, golden hour, coucher, heure bleue, nuit), cycle jour/nuit, 9 météos, Flaques / Humidité, masquage HUD et contrôles Acteur / PNJ.
 
 ### ShutterSIX MCP (Bêta · 100 % gratuit, Opt-in, 100 % local)
 Demande en une phrase à **Antigravity, OpenCode, Claude Desktop, Claude Code, Codex CLI ou Cursor** — même avec de petits modèles comme **Mistral** ou **DeepSeek Flash** — de prendre la photo que tu veux :

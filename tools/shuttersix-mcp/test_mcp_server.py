@@ -9,6 +9,7 @@ from ctypes import wintypes
 import json
 import os
 from pathlib import Path
+import re
 import sys
 import tempfile
 import threading
@@ -130,6 +131,17 @@ class TestShutterSixMcp(unittest.TestCase):
         self.assertIn("portrait", sheet["shot_types"])
         self.assertIn("golden_hour", sheet["moods"])
         self.assertIn("photoreal_2x", sheet["dlss5"])
+
+    def test_weather_names_match_the_bridge(self) -> None:
+        header = Path(__file__).resolve().parents[2] / "src" / "world" / "time_weather.h"
+        in_bridge = re.findall(r'\{ "\w+",\s+"(\w+)",\s+s6::optics::PhotoJoaat32', header.read_text(encoding="utf-8"))
+        self.assertEqual(presets.preset_cheatsheet()["weather"], ["game", *in_bridge])
+        for name, mood in presets.MOOD_PRESETS.items():
+            self.assertIn(mood.get("weather", "game"), in_bridge + ["game"], name)
+
+    def test_set_atmosphere_runs_the_day_cycle(self) -> None:
+        server.set_atmosphere(cycle_hours_per_second=0.5, weather="hurricane")
+        self.assertEqual(self.fake.calls[-1], ("set_atmosphere", {"cycle_hours_per_second": 0.5, "weather": "hurricane"}))
 
     def test_depth_grid_sampling(self) -> None:
         center = presets.sample_depth_grid(self.fake.depth_path, 0.5, 0.5)

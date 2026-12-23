@@ -779,7 +779,7 @@
         <div class="step-card">
           <div class="step-kicker">ÉTAPE 3</div>
           <div class="step-title">Régler</div>
-          <p>Ajustez <code>Optics</code> (DoF 6 lames, fisheye, near clip), <code>Color</code> (LUT 3D, grain, vignettage) et <code>Rig</code> (lumières studio, météo, chemins).</p>
+          <p>Ajustez <code>Optics</code> (DoF 6 lames, fisheye, near clip), <code>Color</code> (LUT 3D, grain, vignettage) et <code>Rig</code> (heure, météo, chemins, lumières studio).</p>
         </div>
         <div class="step-card">
           <div class="step-kicker">ÉTAPE 4</div>
@@ -810,13 +810,26 @@
         </div>
         <div class="card">
           <div class="card-title">Rig</div>
-          <p>Chemins caméra Catmull-Rom (création, ajout/édition/suppression de nœuds, scrub, lecture en boucle, mode relatif au joueur, tremblement main levée, import/export JSON), éclairages studio illimités (Point/Spot, Kelvin/RGB, attache World/Camera/Subject, atténuation ambiante), météo/heure/flaques/humidité (météo laissée au jeu par défaut) et contrôles acteur (visibilité, invincibilité, freeze PNJ).</p>
+          <p>Heure et météo (moments de la journée, cycle jour/nuit, neuf météos, humidité, flaques ; tout est laissé au jeu par défaut), chemins caméra Catmull-Rom (création, ajout/édition/suppression de nœuds, scrub, lecture en boucle, mode relatif au joueur, tremblement main levée, import/export JSON), éclairages studio illimités (Point/Spot, Kelvin/RGB, attache World/Camera/Subject, atténuation ambiante) et contrôles acteur (visibilité, invincibilité, freeze PNJ).</p>
         </div>
         <div class="card wide">
           <div class="card-title">Keys</div>
           <p>Liste complète des raccourcis éditables, groupés en <code>General</code>, <code>Capture</code> et <code>Camera</code> : cliquez sur une touche puis appuyez sur la nouvelle (<kbd>Échap</kbd> annule) ; la liaison est écrite dans <code>ShutterSix.ini</code> et appliquée à chaud (moins de 500 ms). Un libellé orange signale un conflit (même touche avec les mêmes modificateurs, ou collision avec les emplacements fixes <code>F1–F4</code> / <code>Numpad 5</code>). Pendant l'attente d'une touche, les raccourcis ShutterSix sont suspendus. <strong>Reset all to defaults</strong> rétablit la disposition AZERTY/QWERTY.</p>
         </div>
       </div>
+
+      <h3>Heure, golden hour et météo (onglet <code>Rig</code>, en haut)</h3>
+      <ul>
+        <li><strong>Curseur d'heure :</strong> <code>Game Time</code> affiche l'horloge du jeu. Dès que vous le bougez, il affiche <code>Time</code> et ShutterSix tient cette heure.</li>
+        <li><strong>Moments :</strong> <code>Sunrise</code>, <code>Noon</code>, <code>Golden Hour</code>, <code>Sunset</code>, <code>Blue Hour</code> et <code>Night</code>. Sauf la nuit (23 h), ils suivent le lever et le coucher du soleil du jeu, qui changent avec la saison.</li>
+        <li><strong><code>Day/Night Cycle</code> :</strong> vitesse en heures de jeu par seconde réelle. <code>1.00</code> montre une journée en 24 secondes. Le cycle part de l'heure affichée. À <code>Off</code>, l'heure reste où elle est. Le cycle avance aussi pendant le Timestop : mettez-le à <code>Off</code> avant une capture avec masque cutout ou <strong>Dual NR</strong>, sinon la lumière change entre les images.</li>
+        <li><strong>Météo :</strong> <code>Sun</code>, <code>Rain</code>, <code>Thunder</code>, <code>Fog</code>, <code>Clouds</code>, <code>Overcast</code>, <code>Mist</code>, <code>Drizzle</code> et <code>Hurricane</code>. <code>Game</code> rend la météo au jeu.</li>
+        <li><strong>Pluie qui tombe :</strong> dans cette version du jeu, seule <code>Hurricane</code> contient des gouttes. Pour <code>Rain</code>, <code>Drizzle</code> et <code>Thunder</code>, activez le correctif de pluie (<em>Rain fix</em>) de VODKA. <code>Wetness</code> et <code>Puddles</code> mouillent le sol dans tous les cas.</li>
+        <li><strong>Pas de neige :</strong> cette version du jeu ne donne accès à aucune météo de neige, de grêle ou de vent seul. Les anciens choix <code>Snow</code>, <code>Hail</code> et <code>Wind</code> ne faisaient rien : ils sont retirés.</li>
+        <li><strong><code>Reset</code> à côté de l'heure :</strong> arrête le cycle et remet l'horloge à l'heure d'avant votre premier changement. Le jeu reprend ensuite la main.</li>
+        <li><strong><code>Reset</code> à côté de la météo :</strong> remet la météo d'avant votre premier changement et enlève les réglages <code>Wetness</code> et <code>Puddles</code>.</li>
+        <li><strong><code>Give Time and Weather Back to the Game</code> :</strong> fait les deux <code>Reset</code> d'un coup. Une mission qui imposait sa propre météo la perd à ce moment-là.</li>
+      </ul>
 
       <h3>Signification des toasts discrets (en haut à droite)</h3>
       <p>Les toasts se décalent automatiquement à gauche du tiroir lorsqu'il est ouvert, se dédoublonnent en place et ne sont <strong>jamais</strong> inclus dans les captures.</p>

@@ -14,7 +14,9 @@
 #include "paths/spline_path.h"
 #include "rage/vise_sdk.h"
 #include "waypoints.h"
+#include "world/time_weather.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -48,7 +50,8 @@ struct SessionControls {
     bool overrideTimeOfDay = false;
     float timeOfDayHours = 12.0f;
     bool pauseClock = false;
-    int weatherIndex = -1;         // -1 = untouched, 0..6 = SUN/RAIN/THUNDER/FOG/HAIL/SNOW/WIND
+    float timeCycleSpeed = 0.0f;   // game hours per real second while overrideTimeOfDay, 0 = the time holds
+    int weatherIndex = s6::world::kGameWeather; // -1 = untouched, else s6::world::kWeathers
     float wetnessOverride = -1.0f; // < 0 clears override
     float puddleOverride = -1.0f;  // < 0 clears override
     bool gameHudHidden = false;
@@ -95,8 +98,40 @@ struct SessionSnapshot {
     CamState cam{};
     float playerPos[3]{};
     float playerHeadingRad = 0.0f;
+    float clockHours = 12.0f; // clock of the game
+    float sunriseHours = s6::world::kDefaultSunrise;
+    float sunsetHours = s6::world::kDefaultSunset;
     std::string lastStatus = "Standby";
 };
+
+// Time of day to show: what the user holds, else the real clock of the game.
+inline float ShownTimeOfDay(const SessionControls& controls, const SessionSnapshot& snap) noexcept {
+    return controls.overrideTimeOfDay ? controls.timeOfDayHours : snap.clockHours;
+}
+
+// Runs the day from the time on screen. 0 holds the time that the cycle reached.
+inline void SetCycleSpeed(SessionControls& controls, const SessionSnapshot& snap, float hoursPerSecond) noexcept {
+    const float speed = std::clamp(hoursPerSecond, 0.0f, s6::world::kMaxCycleSpeed);
+    if (speed > 0.0f && !controls.overrideTimeOfDay) {
+        controls.timeOfDayHours = snap.clockHours;
+        controls.overrideTimeOfDay = true;
+    }
+    controls.timeCycleSpeed = speed;
+}
+
+inline void AdvanceTimeCycle(SessionControls& controls, float dtSeconds) noexcept {
+    if (controls.overrideTimeOfDay && controls.timeCycleSpeed > 0.0f) {
+        controls.timeOfDayHours = s6::world::WrapHours(
+            controls.timeOfDayHours + controls.timeCycleSpeed * std::clamp(dtSeconds, 0.0f, 0.25f));
+    }
+}
+
+// What the game really shows, to check that it took the time and the weather.
+struct SkyReadback {
+    float skyFraction = 0.0f; // 0.25 = sunrise, 0.5 = noon, 0.75 = sunset
+    uint32_t weatherType = 0u;
+};
+SkyReadback ReadSky(const vise_host_api_v1* host) noexcept;
 
 // Executes strictly on the hooked script thread (or a mock host in unit tests).
 class RageCamSession {
@@ -221,7 +256,13 @@ private:
     bool appliedPlayerVisible_ = true;
     bool appliedPlayerInvincible_ = false;
     bool appliedClockPaused_ = false;
-    int appliedWeatherIndex_ = -1;
+    int appliedWeatherIndex_ = s6::world::kGameWeather;
+    uint32_t gameWeatherType_ = 0u;   // shown by the game before our first weather, 0 = unknown
+    bool timeHeld_ = false;
+    float gameClockHours_ = 12.0f;    // clock of the game before our first change
+    float clockHours_ = 12.0f;
+    float sunriseHours_ = s6::world::kDefaultSunrise;
+    float sunsetHours_ = s6::world::kDefaultSunset;
     float appliedWetness_ = -1.0f;
     float appliedPuddle_ = -1.0f;
     bool appliedFreezeNpcs_ = false;

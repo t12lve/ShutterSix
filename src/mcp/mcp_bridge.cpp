@@ -15,6 +15,7 @@
 #include "../optics/photo_studio_presets.h"
 #include "../paths/spline_path.h"
 #include "../vicesuite.h"
+#include "../world/time_weather.h"
 #include "version.h"
 
 #include <Windows.h>
@@ -27,6 +28,8 @@
 #include <filesystem>
 #include <fstream>
 #include <mutex>
+#include <optional>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -69,27 +72,20 @@ std::filesystem::path GetHostProcessDir() {
     return std::filesystem::path(pathBuf).parent_path();
 }
 
-const char* WeatherNameFromIndex(int idx) noexcept {
-    static constexpr const char* kNames[] = { "game", "sun", "rain", "thunder", "fog", "hail", "snow", "wind" };
-    return kNames[std::clamp(idx + 1, 0, 7)];
-}
-
 int WeatherIndexFromJson(const json& val) {
     if (val.is_number_integer()) {
-        return std::clamp(val.get<int>(), -1, 6);
+        return s6::world::ClampWeatherIndex(val.get<int>());
     }
     if (val.is_string()) {
-        const std::string s = ToLowerAscii(val.get<std::string>());
-        if (s == "game" || s == "auto" || s == "default" || s == "clear_override") return -1;
-        if (s == "sun" || s == "sunny" || s == "clear") return 0;
-        if (s == "rain" || s == "rainy") return 1;
-        if (s == "thunder" || s == "storm") return 2;
-        if (s == "fog" || s == "foggy" || s == "mist") return 3;
-        if (s == "hail") return 4;
-        if (s == "snow" || s == "snowy") return 5;
-        if (s == "wind" || s == "windy") return 6;
+        if (const auto index = s6::world::FindWeather(ToLowerAscii(val.get<std::string>()))) {
+            return *index;
+        }
     }
-    return -1;
+    std::string known = "game";
+    for (const auto& w : s6::world::kWeathers) {
+        known += std::string(", ") + w.id;
+    }
+    throw std::runtime_error("The game has no weather " + val.dump() + ". Available: " + known);
 }
 
 const char* FisheyeName(int32_t mode) noexcept {
@@ -262,13 +258,14 @@ json BuildStateJson() {
             { "cutscene_auto_paused", snap.cutsceneAutoPaused },
             { "native_paused", snap.nativePaused },
             { "time_scale", ctrl.timeScale },
-            { "time_of_day_hours", ctrl.timeOfDayHours },
+            { "time_of_day_hours", vc::ShownTimeOfDay(ctrl, snap) },
             { "override_time", ctrl.overrideTimeOfDay },
+            { "cycle_hours_per_second", ctrl.timeCycleSpeed },
             { "clock_paused", ctrl.pauseClock },
         } },
         { "atmosphere", {
             { "weather_index", ctrl.weatherIndex },
-            { "weather", WeatherNameFromIndex(ctrl.weatherIndex) },
+            { "weather", s6::world::WeatherId(ctrl.weatherIndex) },
             { "wetness", ctrl.wetnessOverride },
             { "puddles", ctrl.puddleOverride },
             { "hud_hidden", ctrl.gameHudHidden },
@@ -761,17 +758,25 @@ json HandleSetAtmosphere(const json& args) {
         vc::FreeCam::SetWetnessOverride(-1.0f);
         vc::FreeCam::SetPuddleOverride(-1.0f);
     } else {
+        // Read first: a weather that does not exist must not leave the other settings half applied.
+        const std::optional<int> weather =
+            args.contains("weather") ? std::optional<int>(WeatherIndexFromJson(args["weather"])) : std::nullopt;
         if (args.contains("time_of_day_hours") && args["time_of_day_hours"].is_number()) {
             const bool overrideTime = args.value("override_time", true);
             vc::FreeCam::SetTimeOfDay(overrideTime, args["time_of_day_hours"].get<float>());
+            vc::FreeCam::SetTimeCycleSpeed(0.0f); // a time that was asked for stays, unless the call also runs the cycle
         } else if (args.contains("override_time") && args["override_time"].is_boolean()) {
-            vc::FreeCam::SetTimeOfDay(args["override_time"].get<bool>(), vc::FreeCam::GetControls().timeOfDayHours);
+            vc::FreeCam::SetTimeOfDay(args["override_time"].get<bool>(),
+                                      vc::ShownTimeOfDay(vc::FreeCam::GetControls(), vc::FreeCam::GetSnapshot()));
+        }
+        if (args.contains("cycle_hours_per_second") && args["cycle_hours_per_second"].is_number()) {
+            vc::FreeCam::SetTimeCycleSpeed(args["cycle_hours_per_second"].get<float>());
         }
         if (args.contains("clock_paused") && args["clock_paused"].is_boolean()) {
             vc::FreeCam::SetClockPaused(args["clock_paused"].get<bool>());
         }
-        if (args.contains("weather")) {
-            vc::FreeCam::SetWeatherIndex(WeatherIndexFromJson(args["weather"]));
+        if (weather) {
+            vc::FreeCam::SetWeatherIndex(*weather);
         }
         if (args.contains("wetness") && args["wetness"].is_number()) {
             vc::FreeCam::SetWetnessOverride(args["wetness"].get<float>());

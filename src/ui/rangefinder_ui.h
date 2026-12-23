@@ -93,8 +93,12 @@ struct RangefinderViewModel {
     bool guideCenterMark = false;
 
     // Atmosphere & world
-    float timeOfDayHours = 12.0f;
-    int weatherIndex = -1; // -1=game, 0=SUN,1=RAIN,2=THUNDER,3=FOG,4=HAIL,5=SNOW,6=WIND
+    float timeOfDayHours = 12.0f; // held by the user when timeOverride, else the clock of the game
+    bool timeOverride = false;
+    float timeCycleSpeed = 0.0f;  // game hours per real second, 0 = the time holds
+    float sunriseHours = 7.0f;
+    float sunsetHours = 18.25f;
+    int weatherIndex = -1; // -1=game, else s6::world::kWeathers
     float wetness = 0.0f;
     float puddles = 0.0f;
 

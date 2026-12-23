@@ -6,6 +6,7 @@
 #include "../optics/focal_math.h"
 #include "../optics/photo_studio_presets.h"
 #include "../vicesuite.h"
+#include "../world/time_weather.h"
 #include "version.h"
 
 #include <imgui.h>
@@ -61,10 +62,6 @@ constexpr const char* kMaskTargets[] = {
     "Player",
     "Vehicle",
     "NPCs"
-};
-
-constexpr const char* kWeatherPresets[] = {
-    "Game", "Sun", "Rain", "Thunder", "Fog", "Hail", "Snow", "Wind"
 };
 
 constexpr const char* kLightAttachModes[] = {
@@ -1050,7 +1047,73 @@ void RenderRigTab(RangefinderViewModel& vm,
     const float halfW = (availW - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
     const float thirdW = (availW - ImGui::GetStyle().ItemSpacing.x * 2.0f) / 3.0f;
 
-    // 1. Camera Paths (Dolly Cam)
+    // 1. Time & Weather
+    DrawSectionHeader("Time & Weather", scale);
+    const int shownMinutes = static_cast<int>(s6::world::WrapHours(vm.timeOfDayHours) * 60.0f);
+    char timeLabel[32]{};
+    std::snprintf(timeLabel, sizeof(timeLabel), "%s %02d:%02d", vm.timeOverride ? "Time" : "Game Time",
+                  shownMinutes / 60, shownMinutes % 60);
+    const float resetW = std::round(54.0f * scale);
+    const float besideResetW = availW - resetW - ImGui::GetStyle().ItemSpacing.x;
+    ImGui::SetNextItemWidth(besideResetW);
+    if (ImGui::SliderFloat("##tod", &vm.timeOfDayHours, 0.0f, 23.99f, timeLabel)) {
+        vm.timeOverride = true;
+        MarkDirty(cb);
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Reset##time", ImVec2(resetW, 0.0f))) {
+        vm.timeOverride = false; // also stops the cycle
+    }
+    if (ImGui::IsItemHovered()) {
+        ImGui::SetTooltip("Stops the cycle and returns to the time before your first change.");
+    }
+    int column = 0;
+    for (const auto& moment : s6::world::DayMoments(vm.sunriseHours, vm.sunsetHours)) {
+        if (column++ % 3 != 0) {
+            ImGui::SameLine();
+        }
+        const bool shown = vm.timeOverride && std::fabs(vm.timeOfDayHours - moment.hours) < 0.01f;
+        if (ToggleChip(moment.uiLabel, shown, ImVec2(thirdW, 0.0f))) {
+            vm.timeOfDayHours = moment.hours;
+            vm.timeOverride = true;
+        }
+    }
+    ImGui::SetNextItemWidth(availW);
+    ImGui::SliderFloat("##day_cycle", &vm.timeCycleSpeed, 0.0f, s6::world::kMaxCycleSpeed,
+                       vm.timeCycleSpeed > 0.0f ? "Day/Night Cycle %.2f h/s" : "Day/Night Cycle Off");
+    char curWeather[32]{};
+    std::snprintf(curWeather, sizeof(curWeather), "Weather: %s",
+                  vm.weatherIndex < 0 ? "Game" : s6::world::kWeathers[static_cast<std::size_t>(vm.weatherIndex)].uiLabel);
+    ImGui::SetNextItemWidth(besideResetW);
+    if (ImGui::BeginCombo("##weather", curWeather, ImGuiComboFlags_HeightLarge)) {
+        if (ImGui::Selectable("Game", vm.weatherIndex < 0)) { vm.weatherIndex = s6::world::kGameWeather; }
+        for (int i = 0; i < s6::world::kWeatherCount; ++i) {
+            if (ImGui::Selectable(s6::world::kWeathers[static_cast<std::size_t>(i)].uiLabel, vm.weatherIndex == i)) {
+                vm.weatherIndex = i;
+            }
+        }
+        ImGui::EndCombo();
+    }
+    ImGui::SameLine();
+    const bool resetWeather = ImGui::Button("Reset##weather", ImVec2(resetW, 0.0f));
+    if (ImGui::IsItemHovered()) {
+        ImGui::SetTooltip("Returns to the weather before your first change. Clears wetness and puddles.");
+    }
+    ImGui::SetNextItemWidth(halfW);
+    ImGui::SliderFloat("##wet", &vm.wetness, 0.0f, 1.0f, "Wetness %.2f");
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(halfW);
+    ImGui::SliderFloat("##pud", &vm.puddles, 0.0f, 1.0f, "Puddles %.2f");
+    if (resetWeather) { // after the sliders, so that they never show -1
+        vm.weatherIndex = s6::world::kGameWeather;
+        vm.wetness = -1.0f;
+        vm.puddles = -1.0f;
+    }
+    if (ImGui::Button("Give Time and Weather Back to the Game", ImVec2(availW, 0.0f)) && cb.onReleaseWorld) {
+        cb.onReleaseWorld();
+    }
+
+    // 2. Camera Paths (Dolly Cam)
     DrawSectionHeader("Camera Paths (Catmull-Rom)", scale);
     const char* curPath = (vm.activePathIndex >= 0 && static_cast<std::size_t>(vm.activePathIndex) < vm.pathNames.size())
                               ? vm.pathNames[static_cast<std::size_t>(vm.activePathIndex)].c_str()
@@ -1118,7 +1181,7 @@ void RenderRigTab(RangefinderViewModel& vm,
     if (ImGui::Button("Load Paths", ImVec2(halfW, 0.0f)) && cb.onPathLoadJson) { cb.onPathLoadJson(); }
     if (ImGui::Button("Teleport Player Here", ImVec2(availW, 0.0f)) && cb.onTeleportPlayer) { cb.onTeleportPlayer(); }
 
-    // 2. Custom Studio Lights
+    // 3. Custom Studio Lights
     DrawSectionHeader("Studio Lights", scale);
     if (ImGui::Button("+ Point", ImVec2(thirdW, 0.0f)) && cb.onLightAdd) { cb.onLightAdd(0); }
     ImGui::SameLine();
@@ -1168,24 +1231,6 @@ void RenderRigTab(RangefinderViewModel& vm,
     if (ImGui::Button("Save Rig", ImVec2(halfW, 0.0f)) && cb.onLightSaveRig) { cb.onLightSaveRig(); }
     ImGui::SameLine();
     if (ImGui::Button("Load Rig", ImVec2(halfW, 0.0f)) && cb.onLightLoadRig) { cb.onLightLoadRig(); }
-
-    // 3. Atmosphere & World
-    DrawSectionHeader("Atmosphere & World", scale);
-    ImGui::SetNextItemWidth(availW);
-    if (ImGui::SliderFloat("##tod", &vm.timeOfDayHours, 0.0f, 23.99f, "Time %.2f h")) { MarkDirty(cb); }
-    ImGui::SetNextItemWidth(availW);
-    int weatherItem = vm.weatherIndex + 1; // item 0 = the game decides
-    if (ImGui::Combo("Weather", &weatherItem, kWeatherPresets, IM_ARRAYSIZE(kWeatherPresets))) {
-        vm.weatherIndex = weatherItem - 1;
-    }
-    ImGui::SetNextItemWidth(halfW);
-    ImGui::SliderFloat("##wet", &vm.wetness, 0.0f, 1.0f, "Wetness %.2f");
-    ImGui::SameLine();
-    ImGui::SetNextItemWidth(halfW);
-    ImGui::SliderFloat("##pud", &vm.puddles, 0.0f, 1.0f, "Puddles %.2f");
-    if (ImGui::Button("Give Time and Weather Back to the Game", ImVec2(availW, 0.0f)) && cb.onReleaseWorld) {
-        cb.onReleaseWorld();
-    }
 
     // 4. Actor Basics
     DrawSectionHeader("Actor Basics", scale);

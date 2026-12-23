@@ -16,6 +16,7 @@
 #include "../ui/drawer_state.h"
 #include "../ui/rangefinder_ui.h"
 #include "../vicesuite.h"
+#include "../world/time_weather.h"
 
 #include <Windows.h>
 
@@ -75,10 +76,9 @@ void PullAsiState() {
     }
     g_asiStateOk = ok;
     if (ok) {
-        static constexpr const char* kWeather[] = { "game", "sun", "rain", "thunder", "fog", "hail", "snow", "wind" };
         g_pipe.asiAck = true;
         g_pipe.maskAck = g_asiState.maskAck;
-        g_pipe.weather = kWeather[std::clamp(g_asiState.weatherIndex + 1, 0, 7)];
+        g_pipe.weather = s6::world::WeatherId(g_asiState.weatherIndex);
         g_pipe.wetness = g_asiState.wetness;
         g_pipe.puddles = g_asiState.puddles;
     }

@@ -195,7 +195,7 @@ If you use a lightweight or local model without vision:
 | `list_luts` | Lists all installed Starter, ShutterSixPLUS (40 LUTs), and User `.cube` LUTs. |
 | `set_color_and_luts` | Fuzzy-matched `.cube` LUT (`""` clears), intensity, grain, vignette, shader bypass. |
 | `set_dlss5` | DLSS 5 NR mode (`off`/`live`/`capture_only`), presets (`standard`..`editorial_3x`), `1–3` passes, style/structure/tone/skin tuning, Standalone NR fallback. |
-| `set_atmosphere` | Time of day (`0–24h`), clock pause, weather (`sun`, `rain`, `thunder`, `fog`, `hail`, `snow`, `wind`), wetness, puddles, letterbox removal, `release_world`. |
+| `set_atmosphere` | Time of day (`0–24h`), day/night cycle (`cycle_hours_per_second`), clock pause, weather (`sun`, `rain`, `thunder`, `fog`, `clouds`, `overcast`, `mist`, `drizzle`, `hurricane`; another name returns an error), wetness, puddles, letterbox removal, `release_world`. |
 | `manage_studio_lights` | Uncapped Point & Spot studio lights (`world`/`camera`/`subject` attached, Kelvin/RGB, cones, shadows, rig JSON save/load). |
 | `manage_slots_and_paths` | Save/recall Camera Slots `1–5` and create/append/scrub/play Catmull-Rom Dolly paths. |
 | `set_actor_and_hotsampling` | Player visibility/invulnerability/nudge/teleport, NPC freeze, and borderless Hotsampling (`4:5`, `2:3`, `1:1`, `21:9`, `4K`, `6K`, `8K`, `restore_native`). |

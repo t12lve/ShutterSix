@@ -4,6 +4,25 @@ All notable changes to **ShutterSix** (GPL-3.0-or-later fork of [PEVsufferer/Vic
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- **Time & Weather at the Top of the `Rig` Tab (`src/world/time_weather.h`, `src/ui/rangefinder_ui.cpp`):** `Sunrise`, `Noon`, `Golden Hour`, `Sunset`, `Blue Hour` and `Night` buttons. All but `Night` follow the sunrise and sunset of the game, which change with the season.
+- **Day/Night Cycle:** a slider sets the speed in game hours per real second (up to 2). It starts from the time on screen and also runs while the world is frozen. Over MCP: `set_atmosphere(cycle_hours_per_second=...)`.
+- **Two `Reset` Buttons:** one next to the time, one next to the weather. The first stops the cycle and returns the clock to the time before the first change. The second returns to the weather before the first change and clears wetness and puddles.
+- **Five Weathers:** `Clouds`, `Overcast`, `Mist`, `Drizzle` and `Hurricane`.
+
+### Changed
+- **`Snow`, `Hail` and `Wind` Are Gone:** the weather table of the game holds no such type that a script can reach, so they never did anything. Over MCP, these names and unknown ones now return an error with the list of valid names, instead of silently giving the weather back to the game. `mist` is now its own weather and no longer means `fog`.
+- **Giving the Time Back Restores It:** the clock returns to the time before the first change, also with `Give Time and Weather Back to the Game` and MCP `release_world`. Before, the game went on from the time that ShutterSix had set.
+- **The Time Slider Shows the Real Clock** of the game until you move it. The JSON sidecar and the MCP state do the same: they always said `12.0` before.
+- **MCP `blue_hour` Mood:** 18.4 h instead of 20.1 h, which was full night.
+
+### Fixed
+- **`Sun` Did Nothing:** the game has no weather with that name. It now asks for `SUNNY`.
+- **Giving the Weather Back Did Nothing (`src/rage_cam_session.cpp`):** the release cleared another slot, so the game stayed on the chosen weather. ShutterSix now restores the weather that the game showed before and clears the right slot. If a mission held its own weather, that hold ends too.
+- The log now has a `Sky check` line ten ticks after each change, with the clock, the sky and the weather that the game really shows. Confirmed in the running game under VISE: time of day, `Sun`, `Rain`, `Thunder` and `Overcast` inside the native Photo Mode; `Drizzle`, `Hurricane` and the cycle in free roam. Not tried in game yet: `Fog`, `Clouds`, `Mist`, the cycle inside the native Photo Mode and the two `Reset` buttons.
+
 ## [0.7.0] - 2026-12-23
 
 ### Added

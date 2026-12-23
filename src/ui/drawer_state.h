@@ -47,6 +47,8 @@ namespace s6::drawer {
     X(int32_t, guideCenterMark, guideCenterMark)          \
     X(float, timeScale, timeScale)                        \
     X(float, timeOfDayHours, timeOfDayHours)              \
+    X(int32_t, timeOverride, timeOverride)                \
+    X(float, timeCycleSpeed, timeCycleSpeed)              \
     X(int32_t, weatherIndex, weatherIndex)                \
     X(float, wetness, wetness)                            \
     X(float, puddles, puddles)                            \
@@ -86,6 +88,8 @@ struct State {
     // Read-only for the drawer
     int32_t hudCorner = 3;
     int32_t cutscenePlaying = 0;
+    float sunriseHours = 0.0f;
+    float sunsetHours = 0.0f;
     int32_t pathPlaying = 0;
     int32_t nodeCount = 0;
     float pathTotalDuration = 0.0f;
@@ -155,6 +159,8 @@ inline State FromViewModel(const s6::ui::RangefinderViewModel& vm) {
 #undef X
     s.hudCorner = vm.hudCorner;
     s.cutscenePlaying = vm.cutscenePlaying ? 1 : 0;
+    s.sunriseHours = vm.sunriseHours;
+    s.sunsetHours = vm.sunsetHours;
     s.pathPlaying = vm.pathPlaying ? 1 : 0;
     s.nodeCount = vm.nodeCount;
     s.pathTotalDuration = vm.pathTotalDuration;
@@ -174,6 +180,8 @@ inline void ToViewModel(const State& s, s6::ui::RangefinderViewModel& vm) {
     vm.focalMm = s6::optics::VFovDegToFocalMm(vm.vFovDeg);
     vm.hudCorner = s.hudCorner;
     vm.cutscenePlaying = s.cutscenePlaying != 0;
+    vm.sunriseHours = s.sunriseHours;
+    vm.sunsetHours = s.sunsetHours;
     vm.pathPlaying = s.pathPlaying != 0;
     vm.nodeCount = s.nodeCount;
     vm.pathTotalDuration = s.pathTotalDuration;

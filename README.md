@@ -72,7 +72,7 @@ Hooks `_nvngx.dll` cleanly above `nvngx_dlssnr.dll` (so NVIDIA caller validation
 - **Catmull-Rom Camera Paths (Dolly Cam):** Multi-node centripetal splines (`alpha = 0.5`), shortest-arc rotation blending, per-node FoV/Roll/ToD/LUT/DoF/Fisheye interpolation, loop, player-relative tracking, 3-octave handheld shake, and JSON save/load (`ShutterSixPaths.json`).
 - **Dynamic Hotsampling:** Live borderless resize presets (`4:5 IG`, `2:3 Poster`, `1:1 Square`, `21:9 Scope`, `4K`, `6K`, `8K`, or custom `W×H`) plus 1-click **Restore Native**.
 - **Uncapped Studio Light Rigs:** Point and Spot lights with Kelvin (`1800K–12000K`) or RGB color, `World` / `Camera Relative` / `Subject Relative` attachment, ambient dim toggle, and JSON save/load (`ShutterSixRigs.json`).
-- **Timestop, Slow-Mo & Frame-Skip:** Hard pause or `0.0001x` fallback (prevents hair/cloth explosions), `0.01x–4.0x` game speed, `+1..+10` frame advance, Alt-Tab Focus-Loss Guard, 5 persistent Camera Save Slots, Time-of-Day/Weather/Wetness/Puddles, HUD toggle, and Actor visibility/invulnerability/nudge/NPC freeze.
+- **Timestop, Slow-Mo & Frame-Skip:** Hard pause or `0.0001x` fallback (prevents hair/cloth explosions), `0.01x–4.0x` game speed, `+1..+10` frame advance, Alt-Tab Focus-Loss Guard, 5 persistent Camera Save Slots, Time of Day (Sunrise, Noon, Golden Hour, Sunset, Blue Hour, Night), Day/Night Cycle, 9 Weathers, Wetness/Puddles, HUD toggle, and Actor visibility/invulnerability/nudge/NPC freeze.
 
 ### ShutterSIX MCP (Beta · 100% Free, Opt-In, Local-Only)
 Tell **Antigravity, OpenCode, Claude Desktop, Claude Code, Codex CLI, or Cursor** — even with fast/small models like **Mistral** or **DeepSeek Flash** — what shot you want in one sentence:

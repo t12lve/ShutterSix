@@ -9,24 +9,12 @@
 #include "rage/time_fold.h"
 
 #include <algorithm>
-#include <array>
 #include <cmath>
 #include <cstdio>
 
 namespace vc {
 
 namespace {
-
-// Verified weather JOAAT32 hashes from vise::game::World (see rage9_natives_ref.md).
-constexpr std::array<uint32_t, 7> kWeatherHashes = {
-    0x47AE791Au, // SUN
-    0x54A69840u, // RAIN
-    0xB677829Fu, // THUNDER
-    0xD61BDE01u, // FOG
-    0x75A9E268u, // HAIL
-    0xEFB6EFF6u, // SNOW
-    0x35369828u, // WIND
-};
 
 constexpr int kMaxMaskHiddenTicks = 60; // Safety auto-restore so entities never stay invisible.
 
@@ -294,6 +282,35 @@ void InvokeSetMinimapOverride(const vise_host_api_v1* host, bool show) noexcept 
     vise::NativeCall nc{};
     nc.push_bool(show);
     (void)host->invoke_native(host->ctx, vise::natives::MAP::_SET_SHOW_MINIMAP_OVERRIDE, &nc.ctx);
+}
+
+// Shows a weather type at once and holds it until CLEAR_WEATHER_TYPE_PERSIST.
+void InvokeSetWeather(const vise_host_api_v1* host, uint32_t typeHash) noexcept {
+    vise::NativeCall nc{};
+    nc.push_u32(typeHash);
+    nc.push_bool(true);  // now
+    nc.push_bool(true);  // persist
+    nc.push_bool(false); // transition
+    nc.push_f32(0.0f);
+    nc.push_bool(false); // lock: CLEAR_WEATHER_TYPE_PERSIST does not clear it
+    nc.push_bool(false); // clear wetness
+    (void)host->invoke_native(host->ctx, vise::natives::MISC::SET_WEATHER_TYPE, &nc.ctx);
+}
+
+float ReadClockHours(const vise_host_api_v1* host) noexcept {
+    const auto now = vise::game::Clock(host).time();
+    return static_cast<float>(now.hours) + static_cast<float>(now.minutes) / 60.0f +
+           static_cast<float>(now.seconds) / 3600.0f;
+}
+
+void SetClockHours(const vise_host_api_v1* host, float hours) noexcept {
+    const int32_t total = static_cast<int32_t>(std::lround(s6::world::WrapHours(hours) * 3600.0f)) % 86400;
+    vise::game::Clock(host).set_time(total / 3600, total / 60 % 60, total % 60, false);
+}
+
+float InvokeClockHours(const vise_host_api_v1* host, uint64_t native) noexcept {
+    vise::NativeCall nc{};
+    return host->invoke_native(host->ctx, native, &nc.ctx) == VISE_OK ? nc.return_f32() : 0.0f;
 }
 
 void InvokeSetWetnessOverride(const vise_host_api_v1* host, float wetness) noexcept {
@@ -1220,6 +1237,28 @@ void RageCamSession::StepPhotoFilter(const vise_host_api_v1* host, const Session
     }
 }
 
+SkyReadback ReadSky(const vise_host_api_v1* host) noexcept {
+    SkyReadback out{};
+    if (!host || !host->invoke_native) {
+        return out;
+    }
+    vise::NativeCall sky{};
+    if (host->invoke_native(host->ctx, vise::natives::CLOCK::_GET_SKY_TIME_OF_DAY, &sky.ctx) == VISE_OK) {
+        out.skyFraction = sky.return_f32();
+    }
+    uint32_t previous = 0u;
+    uint32_t next = 0u;
+    float blend = 0.0f;
+    vise::NativeCall nc{};
+    nc.push_u64(static_cast<uint64_t>(reinterpret_cast<uintptr_t>(&previous)));
+    nc.push_u64(static_cast<uint64_t>(reinterpret_cast<uintptr_t>(&next)));
+    nc.push_u64(static_cast<uint64_t>(reinterpret_cast<uintptr_t>(&blend)));
+    if (host->invoke_native(host->ctx, vise::natives::MISC::GET_CURR_WEATHER_STATE, &nc.ctx) == VISE_OK) {
+        out.weatherType = next;
+    }
+    return out;
+}
+
 void RageCamSession::StepAtmosphere(const vise_host_api_v1* host, const SessionControls& controls) noexcept {
     if (!host) {
         return;
@@ -1229,29 +1268,38 @@ void RageCamSession::StepAtmosphere(const vise_host_api_v1* host, const SessionC
         appliedClockPaused_ = controls.pauseClock;
     }
     if (controls.overrideTimeOfDay) {
-        const float hWrap = std::fmod(std::fmod(controls.timeOfDayHours, 24.0f) + 24.0f, 24.0f);
-        const int32_t hour = static_cast<int32_t>(hWrap);
-        const float remMin = (hWrap - static_cast<float>(hour)) * 60.0f;
-        const int32_t minute = static_cast<int32_t>(remMin);
-        const int32_t second = static_cast<int32_t>((remMin - static_cast<float>(minute)) * 60.0f);
-        vise::game::Clock(host).set_time(hour, minute, second, false);
-    }
-    if (controls.weatherIndex != appliedWeatherIndex_) {
-        appliedWeatherIndex_ = controls.weatherIndex;
-        if (controls.weatherIndex >= 0 && static_cast<size_t>(controls.weatherIndex) < kWeatherHashes.size()) {
-            vise::NativeCall nc{};
-            nc.push_u32(kWeatherHashes[static_cast<size_t>(controls.weatherIndex)]);
-            nc.push_bool(true);
-            nc.push_bool(true);
-            nc.push_bool(false);
-            nc.push_f32(0.0f);
-            nc.push_bool(true);
-            nc.push_bool(false);
-            (void)host->invoke_native(host->ctx, vise::natives::MISC::SET_WEATHER_TYPE, &nc.ctx);
-        } else {
-            vise::NativeCall nc{};
-            (void)host->invoke_native(host->ctx, vise::natives::MISC::CLEAR_OVERRIDE_WEATHER, &nc.ctx);
+        if (!timeHeld_) {
+            timeHeld_ = true;
+            gameClockHours_ = ReadClockHours(host);
         }
+        SetClockHours(host, controls.timeOfDayHours);
+    } else if (timeHeld_) {
+        timeHeld_ = false;
+        SetClockHours(host, gameClockHours_);
+    }
+    clockHours_ = ReadClockHours(host);
+    const float sunrise = InvokeClockHours(host, vise::natives::CLOCK::_GET_SUNRISE_TIME);
+    const float sunset = InvokeClockHours(host, vise::natives::CLOCK::_GET_SUNSET_TIME);
+    const bool sunKnown = sunrise > 3.0f && sunrise < 11.0f && sunset > 14.0f && sunset < 22.0f;
+    sunriseHours_ = sunKnown ? sunrise : s6::world::kDefaultSunrise;
+    sunsetHours_ = sunKnown ? sunset : s6::world::kDefaultSunset;
+
+    const int weather = s6::world::ClampWeatherIndex(controls.weatherIndex);
+    if (weather != appliedWeatherIndex_) {
+        if (weather >= 0) {
+            if (appliedWeatherIndex_ < 0) {
+                gameWeatherType_ = ReadSky(host).weatherType;
+            }
+            InvokeSetWeather(host, s6::world::kWeathers[static_cast<size_t>(weather)].typeHash);
+        } else {
+            if (gameWeatherType_ != 0u) {
+                InvokeSetWeather(host, gameWeatherType_);
+            }
+            // CLEAR_OVERRIDE_WEATHER acts on another slot and would leave the game on our weather.
+            vise::NativeCall nc{};
+            (void)host->invoke_native(host->ctx, vise::natives::MISC::CLEAR_WEATHER_TYPE_PERSIST, &nc.ctx);
+        }
+        appliedWeatherIndex_ = weather;
     }
     if (std::fabs(controls.wetnessOverride - appliedWetness_) > 1e-3f) {
         appliedWetness_ = controls.wetnessOverride;
@@ -1573,6 +1621,9 @@ SessionSnapshot RageCamSession::Snapshot() const noexcept {
     s.playerPos[1] = playerPos_[1];
     s.playerPos[2] = playerPos_[2];
     s.playerHeadingRad = playerHeadingRad_;
+    s.clockHours = clockHours_;
+    s.sunriseHours = sunriseHours_;
+    s.sunsetHours = sunsetHours_;
     s.lastStatus = lastStatus_;
     return s;
 }
