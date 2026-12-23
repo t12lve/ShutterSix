@@ -8,6 +8,7 @@
 #include "optics/focal_math.h"
 #include "optics/photo_studio_presets.h"
 #include "rage/photo_cam.h"
+#include "rage/time_fold.h"
 #include "ui/rangefinder_ui.h"
 
 #include <algorithm>
@@ -63,6 +64,7 @@ SessionControls g_controls{};
 bool g_cutsceneAutoPauseOwned = false;
 std::array<CameraSlot, kNumCameraSlots> g_slots{};
 float g_heldMove[3]{};
+bool g_heldLevelFlight = false;
 float g_heldSpeedMul = 1.0f;
 CamInput g_pendingDeltas{};
 CamInput g_lastInput{};
@@ -143,8 +145,17 @@ void PushCommand(Command cmd) {
 void VISE_CALL OnScriptTick(const vise_host_api_v1* host, float dtSeconds) {
     g_lastScriptTickMs.store(GetTickCount64(), std::memory_order_release);
     if (!g_loggedFirstTick.exchange(true, std::memory_order_acq_rel)) {
-        LogEvent("First script tick received (dt=%.4f) photoCamHook=%d",
-                 static_cast<double>(dtSeconds), rage::photo_cam::Installed() ? 1 : 0);
+        LogEvent("First script tick received (dt=%.4f) photoCamHook=%d runtime=%s status=\"%s\"",
+                 static_cast<double>(dtSeconds), rage::photo_cam::Installed() ? 1 : 0,
+                 g_backend->Name(), g_backend->Status().statusText.c_str());
+    }
+    // Under VISE the first tick can come from VISE, before our own hook is in: log the first change of source too.
+    static const vise_host_api_v1* const firstHost = host;
+    static bool loggedSourceChange = false;
+    if (host != firstHost && !loggedSourceChange) {
+        loggedSourceChange = true;
+        LogEvent("Script tick source changed photoCamHook=%d status=\"%s\"",
+                 rage::photo_cam::Installed() ? 1 : 0, g_backend->Status().statusText.c_str());
     }
     Config cfg{};
     CamInput in{};
@@ -152,6 +163,9 @@ void VISE_CALL OnScriptTick(const vise_host_api_v1* host, float dtSeconds) {
     std::vector<Command> cmds;
     const SessionSnapshot snapBefore = g_scriptSession.Snapshot();
     const bool activeBefore = snapBefore.active;
+    // Read before this tick writes anything: this is what the game used since the previous tick.
+    const bool greatestWinsBefore = rage::time_fold::GreatestWins();
+    const float appliedBefore = rage::time_fold::AppliedScale();
     const bool cutsceneBefore = snapBefore.cutscenePlaying;
     bool toggled = false;
     {
@@ -166,6 +180,7 @@ void VISE_CALL OnScriptTick(const vise_host_api_v1* host, float dtSeconds) {
         in.move[1] = g_heldMove[1];
         in.move[2] = g_heldMove[2];
         in.speedMul = g_heldSpeedMul;
+        in.levelFlight = g_heldLevelFlight;
         cmds.swap(g_pendingCmds);
     }
 
@@ -282,6 +297,22 @@ void VISE_CALL OnScriptTick(const vise_host_api_v1* host, float dtSeconds) {
         g_snapshot = updated;
     }
 
+    if (updated.timePaused != snapBefore.timePaused) {
+        LogEvent("Time %s cutscene=%d foldKnown=%d before: greatestWins=%d appliedScale=%.4f",
+                 updated.timePaused ? "HELD" : "RELEASED", updated.cutscenePlaying ? 1 : 0,
+                 rage::time_fold::Installed() ? 1 : 0, greatestWinsBefore ? 1 : 0, appliedBefore);
+    }
+    // In a cutscene the hold is a time scale: check after a few ticks that the game really keeps it.
+    static int cutsceneHoldTicks = 0;
+    cutsceneHoldTicks = (snapBefore.timePaused && cutsceneBefore) ? cutsceneHoldTicks + 1 : 0;
+    if (cutsceneHoldTicks == 10) {
+        LogEvent("Cutscene hold check: foldKnown=%d greatestWins=%d appliedScale=%.4f",
+                 rage::time_fold::Installed() ? 1 : 0, greatestWinsBefore ? 1 : 0, appliedBefore);
+        if (appliedBefore > 0.01f) {
+            PushIpcToast("PAUSE", "REFUSED BY GAME", 0u);
+        }
+    }
+
     // Announce what the camera really did, not what the key asked for.
     if (updated.active != activeBefore) {
         const bool refused = !updated.active && !toggled && (updated.nativePaused || updated.cutscenePlaying);
@@ -292,7 +323,7 @@ void VISE_CALL OnScriptTick(const vise_host_api_v1* host, float dtSeconds) {
         const char* onLabel = (updated.camType == "PHOTO_MODE")
             ? "PHOTO MODE"
             : (updated.cutscenePlaying
-                   ? (updated.cutsceneAutoPaused ? "CUTSCENE (0.0001x)" : "CUTSCENE")
+                   ? (updated.cutsceneAutoPaused ? "CUTSCENE PAUSED" : "CUTSCENE")
                    : "ON");
         const char* offLabel = refused
             ? (updated.cutscenePlaying ? "CUTSCENE LOCKED" : "NO CAMERA ACCESS")
@@ -368,6 +399,7 @@ void TickRender(const Config& cfg, float dt, bool focused, bool textInputActive)
         g_heldMove[1] = in.move[1];
         g_heldMove[2] = in.move[2];
         g_heldSpeedMul = in.speedMul;
+        g_heldLevelFlight = in.levelFlight;
 
         g_pendingDeltas.lookDeg[0] += in.lookDeg[0];
         g_pendingDeltas.lookDeg[1] += in.lookDeg[1];

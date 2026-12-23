@@ -29,6 +29,10 @@ namespace s6::drawer {
     X(float, padLookRate, padLookRate)                    \
     X(float, responseExpo, responseExpo)                  \
     X(float, mouseSens, mouseSens)                        \
+    X(float, padStickSens, padStickSens)                  \
+    X(float, padTriggerSens, padTriggerSens)              \
+    X(float, padDpadSens, padDpadSens)                    \
+    X(int32_t, padDji, padDji)                            \
     X(float, nearClip, nearClip)                          \
     X(int32_t, foliageLodPersist, foliageLodPersist)      \
     X(int32_t, nativeDofDisabled, nativeDofDisabled)      \

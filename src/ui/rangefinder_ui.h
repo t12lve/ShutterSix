@@ -61,7 +61,11 @@ struct RangefinderViewModel {
     float speed = 1.0f;
     float damping = 8.0f;
     float padLookRate = 120.0f;  // gamepad right-stick look speed (deg/s)
-    float responseExpo = 0.6f;   // gamepad stick curve (0=linear .. 1=cubic)
+    float responseExpo = 0.6f;   // gamepad stick and trigger curve (0=linear .. 1=cubic)
+    float padStickSens = 0.35f;  // multipliers on the gamepad only
+    float padTriggerSens = 0.35f;
+    float padDpadSens = 0.35f;
+    bool padDji = false;         // DJI remote layout (Mode 2)
     float mouseSens = 0.08f;     // mouse look sensitivity (deg/count)
     bool freezePlayer = true;
     bool foliageLodPersist = false;

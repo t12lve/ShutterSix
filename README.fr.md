@@ -33,7 +33,8 @@ GTA VI est déjà une claque visuelle, mais la caméra d'origine bride vite dès
 - **Fisheye optique :** projections *Stereographic*, *Equidistant* et *Equisolid*, force réglable, recadrage auto ou vignette circulaire, dispersion chromatique et boost vFOV automatique (`130°–145°`) dans `ShutterSix_Optics.fx`.
 - **Double profondeur de champ (DoF) :** coupe le DoF natif du jeu en un clic ou active le **DoF optique 6 lames hexagonales** piloté par la profondeur `R32F` de ReShade (ouverture `f/1.2–f/22` + **Click-to-Focus** n'importe où sur l'image).
 - **Near Clip, persistance LOD & barres noires :** approche-toi jusqu'à `0.01 m` pour la macro, garde la végétation détaillée de près et retire les bandes noires des cinématiques.
-- **Réglage manette & souris en direct :** vitesse du stick gauche, vitesse du stick droit, courbe exponentielle, amorti et sensibilité souris directement dans l'onglet `Optics` (sauvegardés dans `ShutterSix.ini`).
+- **Réglage manette & souris en direct :** vitesse de vol, vitesse de regard, sensibilités séparées des sticks, des gâchettes et de la croix (douces par défaut), courbe exponentielle, amorti et sensibilité souris directement dans l'onglet `Optics` (sauvegardés dans `ShutterSix.ini`).
+- **Mode manette DJI :** un clic sur `DJI RC` dans l'onglet `Optics` (ou `control_mode=dji`) pilote la caméra comme un drone DJI en Mode 2 : le stick gauche monte et tourne, le stick droit vole à plat, `RT` / `LT` inclinent la nacelle.
 
 ### Capture Multi-Passes « Équivalent RAW » en un déclenchement
 Appuie sur **`F12`**, **`Numpad 1`** ou **`A` sur ta manette** (en FreeCam). ShutterSix masque son interface et ses toasts, écrit en arrière-plan sans freeze et range chaque prise dans `%USERPROFILE%\Pictures\ShutterSix\YYYY-MM-DD_HHMMSS\` :
@@ -119,9 +120,9 @@ La disposition clavier est détectée automatiquement au premier lancement et **
 | Ouvrir / Fermer le tiroir | `Insert` | `Insert` | `LB + RB + Y` |
 | **Déclencher la capture (RAW/EXR/PNG/Mask)** | **`F12` / `Numpad 1`** | **`F12` / `Numpad 1`** | **`A`** *(FreeCam active, tiroir fermé)* |
 | **Zoom avant / arrière (focale 35 mm)** | **`3` / `4` · Molette** | **`3` / `4` · Molette** | **`D-pad Haut` (+) / `D-pad Bas` (−)** |
-| Déplacement horizontal | `Z` `Q` `S` `D` | `W` `A` `S` `D` | Stick gauche |
-| Monter / Descendre | `6` / `5` | `6` / `5` | `RT` / `LT` |
-| Regarder | Souris | Souris | Stick droit |
+| Déplacement horizontal | `Z` `Q` `S` `D` | `W` `A` `S` `D` | Stick gauche *(DJI : stick droit)* |
+| Monter / Descendre | `6` / `5` | `6` / `5` | `RT` / `LT` *(DJI : stick gauche haut / bas)* |
+| Regarder | Souris | Souris | Stick droit *(DJI : stick gauche tourne, `RT` / `LT` inclinent)* |
 | Roulis gauche / droite | `1` / `2` | `1` / `2` | `D-pad Gauche` / `D-pad Droite` *(tiroir fermé)* ou `LB` / `RB` |
 | Vitesse rapide / Micro-précision | `Shift` / `Ctrl` | `Shift` / `Ctrl` | Clic stick gauche (`LS`) |
 | Vitesse + / − | `+` / `-` | `+` / `-` | — |

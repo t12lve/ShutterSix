@@ -24,6 +24,9 @@ void ToggleTelemetryStrip();
 // Updates gamepad stick look speed/curve and mouse sensitivity live and persists to ShutterSix.ini.
 void SetControlTuning(float padLookRate, float responseExpo, float mouseSens);
 
+// Updates the gamepad sensitivities and layout (classic / DJI remote) live and persists to ShutterSix.ini.
+void SetPadTuning(float stickSens, float triggerSens, float dpadSens, bool dji);
+
 // Enables or disables the opt-in local-only MCP Named Pipe bridge and persists to ShutterSix.ini.
 void SetMcpEnabled(bool enabled);
 

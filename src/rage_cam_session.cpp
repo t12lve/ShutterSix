@@ -6,6 +6,7 @@
 
 #include "optics/photo_studio_presets.h"
 #include "rage/photo_cam.h"
+#include "rage/time_fold.h"
 
 #include <algorithm>
 #include <array>
@@ -606,7 +607,7 @@ bool RageCamSession::Activate(const vise_host_api_v1* host, const Config& cfg) n
     // so the cutscene freezes cleanly without halting the script thread.
     if (cutscenePlaying_ && cfg.cutsceneAutoPause && enteredPauseFlags_ == 0u && !nativeCam_) {
         InvokeUnlockTimeScale(host);
-        vise::game::World(host).set_time_scale(0.0001f, true);
+        ApplyTimeScale(host, 0.0001f, true);
         cutsceneAutoPaused_ = true;
         appliedPaused_ = true;
         appliedHardPause_ = false;
@@ -646,7 +647,7 @@ void RageCamSession::Deactivate(const vise_host_api_v1* host, const Config& cfg)
         if (appliedTimeScale_ < 0.01f || cutsceneAutoPaused_) {
             InvokeUnlockTimeScale(host);
         }
-        vise::game::World(host).reset_time_scale();
+        ApplyTimeScale(host, 1.0f, false);
         appliedTimeScale_ = 1.0f;
     }
     if (host && enteredInCutscene_ && appliedPhotoFilterIndex_ != 0) {
@@ -1107,6 +1108,25 @@ void RageCamSession::ApplyOpticsNatives(const vise_host_api_v1* host, const Sess
     }
 }
 
+void RageCamSession::ApplyTimeScale(const vise_host_api_v1* host, float scale, bool force) noexcept {
+    namespace fold = rage::time_fold;
+    // The mode must change first: SET_TIME_SCALE folds the channels before it returns.
+    if (scale < 1.0f) {
+        if (fold::GreatestWins()) {
+            fold::SetGreatestWins(false);
+            foldHeld_ = true;
+            foldHeldInCutscene_ = cutscenePlaying_;
+        }
+    } else {
+        // The mode belongs to the scene where we found it: do not leave a cutscene's mode on in gameplay.
+        if (foldHeld_ && foldHeldInCutscene_ == cutscenePlaying_) {
+            fold::SetGreatestWins(true);
+        }
+        foldHeld_ = false;
+    }
+    (void)vise::game::World(host).set_time_scale(scale, force);
+}
+
 void RageCamSession::StepTimeAndPause(const vise_host_api_v1* host, const SessionControls& controls) noexcept {
     if (!host) {
         return;
@@ -1118,7 +1138,7 @@ void RageCamSession::StepTimeAndPause(const vise_host_api_v1* host, const Sessio
             appliedPaused_ = false;
         }
         if (enteredPauseFlags_ == 0u) {
-            vise::game::World(host).set_time_scale(1.0f, false);
+            ApplyTimeScale(host, 1.0f, false);
             appliedTimeScale_ = 1.0f;
         }
         --frameSkipRemaining_;
@@ -1141,7 +1161,7 @@ void RageCamSession::StepTimeAndPause(const vise_host_api_v1* host, const Sessio
             }
             // CRITICAL: NEVER pass 0.0f to SET_TIME_SCALE (trips g_TimeScaleLocked).
             InvokeUnlockTimeScale(host);
-            vise::game::World(host).set_time_scale(0.0001f, true);
+            ApplyTimeScale(host, 0.0001f, true);
             appliedPaused_ = true;
             appliedHardPause_ = false;
             appliedTimeScale_ = 0.0001f;
@@ -1157,12 +1177,13 @@ void RageCamSession::StepTimeAndPause(const vise_host_api_v1* host, const Sessio
         appliedPaused_ = false;
     }
     const float desiredScale = std::clamp(controls.timeScale, 0.01f, 4.0f);
-    if (std::fabs(desiredScale - appliedTimeScale_) > 1e-4f) {
+    const bool foldChanged = desiredScale < 1.0f && rage::time_fold::GreatestWins(); // a cutscene started
+    if (std::fabs(desiredScale - appliedTimeScale_) > 1e-4f || foldChanged) {
         const bool force = desiredScale > 1.0f;
         if (force || appliedTimeScale_ < 0.01f) {
             InvokeUnlockTimeScale(host);
         }
-        vise::game::World(host).set_time_scale(desiredScale, force);
+        ApplyTimeScale(host, desiredScale, force);
         appliedTimeScale_ = desiredScale;
     }
 }

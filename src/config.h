@@ -89,6 +89,9 @@ struct FlightKeys {
     uint32_t speedDown = VK_OEM_MINUS;  // numpad - also works
 };
 
+inline constexpr float kPadSensMin = 0.05f;
+inline constexpr float kPadSensMax = 2.0f;
+
 struct Config {
     // [hotkeys]
     bool requireCtrl = false;     // exact modifiers for toggleHudVk
@@ -110,8 +113,12 @@ struct Config {
     int dzLeft = 7849;            // XINPUT_GAMEPAD_LEFT_THUMB_DEADZONE
     int dzRight = 8689;           // XINPUT_GAMEPAD_RIGHT_THUMB_DEADZONE
     int dzTrigger = 30;           // XINPUT_GAMEPAD_TRIGGER_THRESHOLD
-    float responseExpo = 0.6f;    // 0 = linear, 1 = cubic
+    float responseExpo = 0.6f;    // sticks and triggers: 0 = linear, 1 = cubic
     bool padInvertY = false;
+    float padStickSens = 0.35f;   // multipliers on the gamepad only: keyboard and mouse keep their speed
+    float padTriggerSens = 0.35f;
+    float padDpadSens = 0.35f;
+    bool padDji = false;          // DJI remote layout (Mode 2) instead of the classic one
     // [camera]
     float baseSpeed = 18.0f;      // meters/s at 1.0x
     float speedDefault = 1.0f;
@@ -163,6 +170,7 @@ void SaveHudMode(const std::filesystem::path& moduleDir, HudMode mode);
 void SaveHudCorner(const std::filesystem::path& moduleDir, HudCorner corner);
 void SaveMenuScale(const std::filesystem::path& moduleDir, float scale);
 void SaveControlTuning(const std::filesystem::path& moduleDir, float padLookRate, float responseExpo, float mouseSens);
+void SavePadTuning(const std::filesystem::path& moduleDir, const Config& cfg);
 void SaveMcpEnabled(const std::filesystem::path& moduleDir, bool enabled);
 void SaveCutsceneAutoPause(const std::filesystem::path& moduleDir, bool enabled);
 void SaveCameraSlots(const std::filesystem::path& moduleDir, const std::array<CameraSlot, kNumCameraSlots>& slots);

@@ -81,6 +81,10 @@ void SyncVmFromRuntime(const Config& config) {
     g_vm.padLookRate = config.padLookRate;
     g_vm.responseExpo = config.responseExpo;
     g_vm.mouseSens = config.mouseSens;
+    g_vm.padStickSens = config.padStickSens;
+    g_vm.padTriggerSens = config.padTriggerSens;
+    g_vm.padDpadSens = config.padDpadSens;
+    g_vm.padDji = config.padDji;
     g_vm.freezePlayer = FreeCam::FreezePlayer();
     g_vm.foliageLodPersist = ctrl.foliageLodPersist;
     g_vm.nativeDofDisabled = ctrl.nativeDofDisabled;
@@ -181,6 +185,10 @@ void ApplyEdits(const s6::drawer::State& a, const s6::drawer::State& b) {
     if (a.damping != b.damping) FreeCam::SetDamping(b.damping);
     if (a.padLookRate != b.padLookRate || a.responseExpo != b.responseExpo || a.mouseSens != b.mouseSens) {
         DxgiHook::SetControlTuning(b.padLookRate, b.responseExpo, b.mouseSens);
+    }
+    if (a.padStickSens != b.padStickSens || a.padTriggerSens != b.padTriggerSens || a.padDpadSens != b.padDpadSens ||
+        a.padDji != b.padDji) {
+        DxgiHook::SetPadTuning(b.padStickSens, b.padTriggerSens, b.padDpadSens, b.padDji != 0);
     }
     if (a.nearClip != b.nearClip) FreeCam::SetNearClip(b.nearClip);
     if (a.foliageLodPersist != b.foliageLodPersist) FreeCam::SetFoliageLodPersist(b.foliageLodPersist != 0);

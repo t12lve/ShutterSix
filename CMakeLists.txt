@@ -76,6 +76,7 @@ set(VICECAM_DEFS WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE)
 add_library(ShutterSix SHARED
     src/dllmain.cpp
     src/backend.h
+    src/tick_arbiter.h
     src/backend.cpp
     src/config.h
     src/config.cpp
@@ -113,6 +114,7 @@ add_library(ShutterSix SHARED
     src/rage/inline_hook.cpp
     src/rage/script_scheduler.h
     src/rage/photo_cam.h
+    src/rage/time_fold.h
     src/rage/rage_runtime.h
     src/rage/photo_cam.cpp
     src/rage/rage_runtime.cpp

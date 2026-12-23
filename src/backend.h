@@ -22,7 +22,8 @@ protected:
 };
 
 // VISE when its host has initialised us through vise_plugin_init, otherwise Standalone ASI
-// (own script-thread hook and native scan).
+// (own script-thread hook and native scan). VISE also starts our own hook, because VISE's tick stops in native
+// Photo Mode; its tick is only the fallback while ours is not running.
 IGameBackend& DetectRuntime() noexcept;
 
 // While a VISE core is in the process, waits up to timeoutMs for it to call vise_plugin_init.

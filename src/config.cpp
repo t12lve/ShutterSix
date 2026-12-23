@@ -72,8 +72,12 @@ std::string BuildDefaultIni(bool isAzerty) {
        << "dz_left=7849\n"
        << "dz_right=8689\n"
        << "dz_trigger=30\n"
-       << "response_expo=0.6   ; 0 = linear, 1 = cubic\n"
+       << "response_expo=0.6   ; sticks and triggers: 0 = linear, 1 = cubic\n"
        << "invert_y=0\n"
+       << "control_mode=classic ; classic|dji (DJI remote, Mode 2)\n"
+       << "stick_sens=0.35     ; 0.05 - 2, multiplies stick flight and look\n"
+       << "trigger_sens=0.35   ; 0.05 - 2, multiplies RT / LT (follows the pressure)\n"
+       << "dpad_sens=0.35      ; 0.05 - 2, multiplies D-pad roll and zoom (ramps up while held)\n"
        << "\n"
        << "[camera]\n"
        << "base_speed=18       ; meters/s at 1.0x\n"
@@ -527,6 +531,10 @@ Config LoadOrCreateConfig(const std::filesystem::path& moduleDir) {
     ReadInt(ini, L"gamepad", L"dz_trigger", c.dzTrigger, 0, 250);
     ReadFloat(ini, L"gamepad", L"response_expo", c.responseExpo, 0.0f, 1.0f);
     ReadBool(ini, L"gamepad", L"invert_y", c.padInvertY);
+    ReadFloat(ini, L"gamepad", L"stick_sens", c.padStickSens, kPadSensMin, kPadSensMax);
+    ReadFloat(ini, L"gamepad", L"trigger_sens", c.padTriggerSens, kPadSensMin, kPadSensMax);
+    ReadFloat(ini, L"gamepad", L"dpad_sens", c.padDpadSens, kPadSensMin, kPadSensMax);
+    c.padDji = ReadChoice(ini, L"gamepad", L"control_mode", L"dji");
 
     ReadFloat(ini, L"camera", L"base_speed", c.baseSpeed, 0.001f, 100000.0f);
     ReadFloat(ini, L"camera", L"speed_default", c.speedDefault, kSpeedMin, kSpeedMax);
@@ -654,6 +662,19 @@ void SaveControlTuning(const std::filesystem::path& moduleDir, float padLookRate
     WritePrivateProfileStringW(L"gamepad", L"response_expo", buf, ini.c_str());
     swprintf_s(buf, L"%.3f", static_cast<double>(std::clamp(mouseSens, 0.005f, 1.0f)));
     WritePrivateProfileStringW(L"mouse", L"sens", buf, ini.c_str());
+}
+
+void SavePadTuning(const std::filesystem::path& moduleDir, const Config& cfg) {
+    const std::wstring ini = GetIniPath(moduleDir).wstring();
+    const auto write = [&ini](const wchar_t* key, float value) {
+        wchar_t buf[32]{};
+        swprintf_s(buf, L"%.2f", static_cast<double>(value));
+        WritePrivateProfileStringW(L"gamepad", key, buf, ini.c_str());
+    };
+    write(L"stick_sens", cfg.padStickSens);
+    write(L"trigger_sens", cfg.padTriggerSens);
+    write(L"dpad_sens", cfg.padDpadSens);
+    WritePrivateProfileStringW(L"gamepad", L"control_mode", cfg.padDji ? L"dji" : L"classic", ini.c_str());
 }
 
 void SaveMcpEnabled(const std::filesystem::path& moduleDir, bool enabled) {

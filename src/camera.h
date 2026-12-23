@@ -21,6 +21,7 @@ struct CamInput {
     float wheelNotches = 0.0f; // smooth logarithmic focal-length wheel notches (+ = zoom in / longer mm)
     int speedSteps = 0;       // speed *= speed_step ^ speedSteps
     float speedMul = 1.0f;    // boost / slow (held)
+    bool levelFlight = false; // forward ignores the camera tilt, like a drone
     bool reset = false;       // roll -> 0, FOV -> baseline
     bool toggleCam = false;
     bool teleportHere = false;

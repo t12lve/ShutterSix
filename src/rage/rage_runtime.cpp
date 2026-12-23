@@ -8,6 +8,7 @@
 #include "fault_guard.h"
 #include "inline_hook.h"
 #include "photo_cam.h"
+#include "time_fold.h"
 #include "script_scheduler.h"
 
 #ifndef WIN32_LEAN_AND_MEAN
@@ -1030,6 +1031,7 @@ void BootstrapWorker() {
 
             // Optional: without it, only the native Photo Mode camera stays out of reach.
             (void)photo_cam::Install(imageBase);
+            (void)time_fold::Install(imageBase);
 
             void* targetAddr = reinterpret_cast<void*>(static_cast<uintptr_t>(imageBase + kScriptTickRva));
             std::string hookErr;

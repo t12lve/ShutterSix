@@ -174,6 +174,7 @@ private:
     void QueryCamState(const vise_host_api_v1* host) noexcept;
     void ApplyPoseToCam(const vise_host_api_v1* host) noexcept;
     void ApplyOpticsNatives(const vise_host_api_v1* host, const SessionControls& controls) noexcept;
+    void ApplyTimeScale(const vise_host_api_v1* host, float scale, bool force) noexcept;
     void StepTimeAndPause(const vise_host_api_v1* host, const SessionControls& controls) noexcept;
     void StepPhotoFilter(const vise_host_api_v1* host, const SessionControls& controls) noexcept;
     void ClearPhotoFilter(const vise_host_api_v1* host) noexcept;
@@ -212,6 +213,8 @@ private:
     bool appliedHardPause_ = true;
     int frameSkipRemaining_ = 0;
     float appliedTimeScale_ = 1.0f;
+    bool foldHeld_ = false;           // we switched the game's time fold to "least wins" (time_fold.h)
+    bool foldHeldInCutscene_ = false;
     int appliedPhotoFilterIndex_ = 0;
     float appliedPhotoFilterStrength_ = 1.0f;
     bool appliedHudHidden_ = false;

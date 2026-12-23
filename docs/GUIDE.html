@@ -662,12 +662,12 @@
             <tr>
               <td><strong>Déplacement horizontal</strong></td>
               <td data-azerty="Z / Q / S / D" data-qwerty="W / A / S / D"><span class="kbd">Z / Q / S / D</span></td>
-              <td>Stick gauche</td>
+              <td>Stick gauche <span class="mono">(DJI : stick droit)</span></td>
             </tr>
             <tr>
               <td><strong>Monter / Descendre</strong></td>
               <td><span class="kbd">6</span> / <span class="kbd">5</span></td>
-              <td><span class="kbd">RT / LT</span></td>
+              <td><span class="kbd">RT / LT</span>, selon la pression <span class="mono">(DJI : stick gauche haut / bas)</span></td>
             </tr>
             <tr>
               <td><strong>Roulis gauche / droite (roll)</strong></td>
@@ -737,6 +737,14 @@
           </tbody>
         </table>
       </div>
+      <h3>Mode manette « DJI RC »</h3>
+      <p>Dans l'onglet <strong>Optics</strong>, section <strong>Movement &amp; Joystick Speed</strong>, cliquez sur <strong>DJI RC</strong> (ou écrivez <code>control_mode=dji</code> dans <code>[gamepad]</code>). La manette suit alors la radiocommande DJI en <strong>Mode 2</strong>, le réglage d'usine. <strong>Classic</strong> revient à la disposition du tableau.</p>
+      <ul>
+        <li><strong>Stick gauche :</strong> haut / bas = monter / descendre ; gauche / droite = tourner.</li>
+        <li><strong>Stick droit :</strong> avancer / reculer et vol latéral. Le vol reste à la même hauteur, même si la caméra regarde vers le bas.</li>
+        <li><strong><span class="kbd">RT</span> / <span class="kbd">LT</span> :</strong> incliner la nacelle vers le haut / vers le bas, selon la pression (molette gauche de la radiocommande).</li>
+        <li><strong>Inchangé :</strong> <span class="kbd">D-pad Haut / Bas</span> = zoom, <span class="kbd">A</span> = photo, clic stick gauche = vitesse rapide, <span class="kbd">LB</span> / <span class="kbd">RB</span> = roulis. Le clavier et la souris ne changent pas.</li>
+      </ul>
       <div class="note"><strong>Zéro conflit :</strong> les défauts évitent GTA VI et VODKA (<span class="kbd">F5–F10</span>) ainsi que ReShade (<span class="kbd">Home</span>). La manette n'a plus de raccourci FreeCam par défaut : <span class="kbd">L3+R3</span> est supprimé et le jeu garde ses boutons. <span class="kbd">LB+RB+Y</span> n'agit que si le FreeCam est actif ou si le tiroir est déjà ouvert. Les raccourcis éditables se règlent dans l'onglet <strong>Keys</strong> (<code>ShutterSix.ini</code>).</div>
     </section>
 
@@ -748,7 +756,7 @@
         <li><strong>Mode Photo natif universel (toutes scènes) :</strong> ShutterSix pilote directement le directeur natif du Mode Photo (<code>camPhotoModeDirector</code>) après ses effets de cadre et sans modifier le cadre source (<code>m_Frame</code>). Le FreeCam (<span class="kbd">End</span>) fonctionne ainsi dans toutes les situations où le Mode Photo natif s'ouvre — jeu libre, véhicules, intérieurs, animations scriptées et scènes interactives (caméra standard comme caméra de scène restreinte) — tout en restituant le cadrage natif exact à la sortie et sans figer le personnage en scène scriptée.</li>
         <li><strong>Reprise automatique du cadrage (<code>GET_FINAL_RENDERED_CAM_*</code>) :</strong> lorsque vous activez le FreeCam (<span class="kbd">End</span>) depuis le Mode Photo natif ou une cutscene, ShutterSix reprend exactement la position, la rotation, le roulis, la focale et le plan proche (<code>near clip</code>) déjà cadrés. Lorsque le FreeCam est désactivé, la télémétrie et ReShade continuent de suivre la caméra native en direct.</li>
         <li><strong>FreeCam &amp; Mode Photo en cutscene :</strong> ShutterSix détecte automatiquement les cinématiques (<code>ANIMSCENE::_IS_CUTSCENE_PLAYING</code>), vérifie que l'écran n'est pas en fondu (<code>IS_SCREEN_FADED_IN</code>), autorise la caméra libre même sans ped joueur valide, ne fige jamais l'acteur de la scène et ré-asserte la caméra scriptée sur les changements de plan (en relâchant proprement clavier/souris si une cutscene refuse la caméra scriptée). Un badge <code>CUTSCENE</code> / <code>CUT·FREE</code> apparaît dans le tiroir et le bandeau télémétrie.</li>
-        <li><strong>Auto-ralenti <code>0.0001x</code> sûr en cutscene :</strong> activé par défaut (<code>[camera] cutscene_auto_pause=1</code> et case <strong>Auto-Slow Time in Cutscenes</strong> dans l'onglet <code>Capture</code>), il fige quasi-instantanément la cinématique à l'ouverture du FreeCam sans appeler <code>SET_GAME_PAUSED</code> (qui bloquerait la boucle de scripts), puis rétablit automatiquement <code>1.0x</code> à la sortie. Appuyez sur <span class="kbd">P</span> pendant la FreeCam pour relancer ou figer la cutscene à volonté.</li>
+        <li><strong>Auto-ralenti <code>0.0001x</code> sûr en cutscene :</strong> activé par défaut (<code>[camera] cutscene_auto_pause=1</code> et case <strong>Auto-Slow Time in Cutscenes</strong> dans l'onglet <code>Capture</code>), il fige quasi-instantanément la cinématique à l'ouverture du FreeCam sans appeler <code>SET_GAME_PAUSED</code> (qui bloquerait la boucle de scripts), puis rétablit automatiquement <code>1.0x</code> à la sortie. Appuyez sur <span class="kbd">P</span> ou <span class="kbd">Numpad 0</span> pendant la FreeCam pour relancer ou figer la cutscene à volonté : comme elle est déjà figée à l'ouverture, le premier appui la relance. Si le jeu refuse la pause, un toast <code>PAUSE REFUSED BY GAME</code> le dit.</li>
         <li><strong>Tick fluide à ~60 Hz pendant la pause :</strong> le planificateur interne réduit l'attente de repli à <code>16 ms</code> et déclare le script insensible à la pause (<code>SET_THIS_SCRIPT_CAN_BE_PAUSED(false)</code>). Les mouvements caméra, l'interface et les toasts restent fluides même lorsque le jeu est figé.</li>
         <li><strong>Protection de la pause native :</strong> ShutterSix mémorise l'état de pause présent à l'entrée (<code>_GET_PAUSE_STATE_FLAGS</code>). En quittant le FreeCam ou en utilisant le Frame-Skip, il ne force jamais la reprise du jeu si le Mode Photo natif était propriétaire de la pause.</li>
       </ul>
@@ -790,7 +798,7 @@
       <div class="grid-2">
         <div class="card">
           <div class="card-title">Optics</div>
-          <p>Rail rapide 35 mm (<code>12–600 mm</code>), vFOV fin (<code>1.0°–145.0°</code>), roulis horizon, réglages <strong>Movement &amp; Joystick Speed</strong> (<code>Move / Left Stick</code>, <code>Right Stick Look</code>, <code>Stick Curve (Expo)</code>, <code>Move Damping</code>, <code>Mouse Look</code> sauvegardés dans <code>ShutterSix.ini</code>), <code>Near Clip</code>, persistance végétation/LOD, projection Fisheye (Stereographic / Equidistant / Equisolid + CA), désactivation du DoF natif, DoF optique 6 lames calibré thin-lens (arrêts rapides <code>f/1.4</code> · <code>f/2.8</code> · <code>f/5.6</code> · <code>f/8</code> · <code>f/16</code> + clic-to-focus), <strong>Composition Guides</strong> non destructifs (caches d'aspect <code>16:9</code>, <code>2.39:1 Scope</code>, <code>4:3</code>, <code>1:1</code>, <code>9:16</code>, règle des tiers et réticule central — masqués lors des captures), et Slots caméra 1 à 5.</p>
+          <p>Rail rapide 35 mm (<code>12–600 mm</code>), vFOV fin (<code>1.0°–145.0°</code>), roulis horizon, réglages <strong>Movement &amp; Joystick Speed</strong> (<code>Move / Left Stick</code>, <code>Stick Look</code>, disposition <code>Classic</code> / <code>DJI RC</code>, <code>Stick Sensitivity</code>, <code>Trigger Sensitivity</code>, <code>D-pad Sensitivity</code>, <code>Stick / Trigger Curve (Expo)</code>, <code>Move Damping</code>, <code>Mouse Look</code> sauvegardés dans <code>ShutterSix.ini</code>), <code>Near Clip</code>, persistance végétation/LOD, projection Fisheye (Stereographic / Equidistant / Equisolid + CA), désactivation du DoF natif, DoF optique 6 lames calibré thin-lens (arrêts rapides <code>f/1.4</code> · <code>f/2.8</code> · <code>f/5.6</code> · <code>f/8</code> · <code>f/16</code> + clic-to-focus), <strong>Composition Guides</strong> non destructifs (caches d'aspect <code>16:9</code>, <code>2.39:1 Scope</code>, <code>4:3</code>, <code>1:1</code>, <code>9:16</code>, règle des tiers et réticule central — masqués lors des captures), et Slots caméra 1 à 5.</p>
         </div>
         <div class="card">
           <div class="card-title">Color</div>
@@ -814,7 +822,7 @@
       <p>Les toasts se décalent automatiquement à gauche du tiroir lorsqu'il est ouvert, se dédoublonnent en place et ne sont <strong>jamais</strong> inclus dans les captures.</p>
       <div>
         <span class="toast-demo active"><span class="t-lbl">FREECAM</span><span class="t-val">ON</span></span>
-        <span class="toast-demo active"><span class="t-lbl">TIMESTOP</span><span class="t-val">HARD PAUSE</span></span>
+        <span class="toast-demo active"><span class="t-lbl">TIMESTOP</span><span class="t-val">ON</span></span>
         <span class="toast-demo success"><span class="t-lbl">SHUTTER</span><span class="t-val">CAPTURED</span></span>
         <span class="toast-demo success"><span class="t-lbl">SLOT 2</span><span class="t-val">SAVED</span></span>
         <span class="toast-demo"><span class="t-lbl">HUD</span><span class="t-val">VISIBLE</span></span>
@@ -863,7 +871,7 @@
           <tbody>
             <tr>
               <td><code>%LOCALAPPDATA%\ShutterSix\ShutterSix.ini</code></td>
-              <td>Raccourcis clavier/manette (onglet <code>Keys</code>), vitesse/courbe joysticks &amp; souris, filtre &amp; passes DLSS 5 (section <code>[dlss5]</code>), pont local MCP (<code>[mcp] enabled=0|1</code>), disposition AZERTY/QWERTY, dossier de capture, slots caméra 1–5 et <code>keys_version=2</code> (rechargement à chaud).</td>
+              <td>Raccourcis clavier/manette (onglet <code>Keys</code>), vitesse/courbe joysticks &amp; souris, sensibilités et disposition de la manette (<code>[gamepad] stick_sens</code>, <code>trigger_sens</code>, <code>dpad_sens</code>, <code>control_mode=classic|dji</code>), filtre &amp; passes DLSS 5 (section <code>[dlss5]</code>), pont local MCP (<code>[mcp] enabled=0|1</code>), disposition AZERTY/QWERTY, dossier de capture, slots caméra 1–5 et <code>keys_version=2</code> (rechargement à chaud).</td>
             </tr>
             <tr>
               <td><code>%LOCALAPPDATA%\ShutterSix\ShutterSixPaths.json</code></td>
@@ -879,6 +887,7 @@
 
       <div class="note"><strong>Migration automatique des anciens <code>.ini</code> :</strong> au premier chargement de la v0.4.0, un <code>ShutterSix.ini</code> sans <code>[meta] keys_version</code> est migré une seule fois vers <code>keys_version=2</code>. Seules les valeurs qui utilisent encore une ancienne touche par défaut sont remplacées (<code>Tab</code> → <code>Insert</code>, <code>Espace</code> → <code>F12</code>, <code>F11</code> → <code>Numpad 1</code>, <code>H</code> → <code>PageUp</code>, <code>F4</code> → <code>PageUp</code>, <code>Q</code>/<code>A</code>/<code>E</code> → <code>1</code>/<code>2</code>, <code>Z</code>/<code>X</code> → <code>3</code>/<code>4</code>, <code>R</code> → <code>B</code>, <code>Espace</code>/<code>C</code> → <code>6</code>/<code>5</code>) ; une touche personnalisée n'est jamais modifiée. Un ancien coin <code>top_right</code> par défaut revient à <code>bottom_left</code>.</div>
       <div class="note"><strong>Manette (depuis la v0.6.1) :</strong> <span class="kbd">D-pad Gauche</span> / <span class="kbd">D-pad Droite</span> inclinent la caméra (tiroir fermé) au lieu de changer la vitesse. La vitesse par paliers reste sur <span class="kbd">+</span> / <span class="kbd">-</span> et dans le tiroir. Aucune valeur du fichier <code>.ini</code> ne change.</div>
+      <div class="note"><strong>Manette plus douce (après la v0.6.1) :</strong> les sticks, les gâchettes et la croix ont chacun une sensibilité, à <code>0.35</code> par défaut, même avec un ancien <code>.ini</code>. La valeur <code>1.00</code> rend l'ancienne amplitude des sticks et des gâchettes. La vitesse des gâchettes suit la pression. La croix n'envoie pas de pression (limite de XInput) : le roulis et le zoom démarrent à 20 % et atteignent leur pleine vitesse après 1,2 s d'appui.</div>
 
       <h3>FAQ rapide</h3>
       <details>
@@ -896,6 +905,10 @@
       <details>
         <summary>Le badge affiche NR: NOT DETECTED ou NR: OFF IN VODKA</summary>
         <div class="faq-body"><code>NR: NOT DETECTED</code> : ShutterSix ne trouve ni <code>nvngx_dlssnr.dll</code>, ni technique Neural Rendering ReShade. <code>NR: OFF IN VODKA</code> : VODKA n'exécute pas encore DLSS 5 (activez-le dans <code>F10 &gt; Graphics</code> ou supprimez <code>nr-session.owner</code> dans les données VODKA après un crash). Si <strong>Standalone NR (without VODKA)</strong> est coché dans l'onglet <code>Color</code>, ShutterSix peut exécuter DLSS 5 directement depuis ReShade (<code>NR: STDLN CAP</code> ou <code>NR: STANDALONE</code>).</div>
+      </details>
+      <details>
+        <summary>FreeCam affiche BLOCKED BY VISE ou PAUSED BY GAME dans le Mode Photo natif</summary>
+        <div class="faq-body">Sous <strong>VISE</strong>, les versions 0.6.1 et antérieures ne fonctionnent pas dans le Mode Photo natif : VISE arrête ses signaux quand le jeu fige son compteur d'images. Les versions suivantes utilisent leur propre signal, en plus de celui de VISE. Si <code>BLOCKED BY VISE</code> s'affiche quand même, ce signal n'a pas pu s'installer. La cause est dans <code>%LOCALAPPDATA%\ShutterSix\ShutterSix.log</code>, ligne <code>Hotkey End</code>.</div>
       </details>
       <details>
         <summary>Les raccourcis clavier ne correspondent pas à mon clavier</summary>

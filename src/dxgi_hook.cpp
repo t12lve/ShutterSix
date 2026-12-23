@@ -8,6 +8,7 @@
 #include "inspector.h"
 #include "mcp/mcp_bridge.h"
 #include "overlay.h"
+#include "rage/photo_cam.h"
 #include "vicesuite.h"
 #include "vtable_indices.h"
 
@@ -28,6 +29,7 @@ extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hWnd, UINT msg
 #include <cstdint>
 #include <filesystem>
 #include <mutex>
+#include <string_view>
 #include <vector>
 
 namespace vc::DxgiHook {
@@ -276,16 +278,19 @@ void PollHotkeys(bool focused, bool textInputActive) {
         const auto snap = FreeCam::GetSnapshot();
         const auto rt = FreeCam::GetRuntimeStatus();
         const bool fresh = FreeCam::IsScriptTickFresh(350u);
-        FreeCam::LogEvent("Hotkey End: focused=%d tickFresh=%d ticks=%llu pauseFlags=0x%X active=%d cam=%d exists=%d isActive=%d isRender=%d rtState=%d",
+        FreeCam::LogEvent("Hotkey End: focused=%d tickFresh=%d ticks=%llu pauseFlags=0x%X active=%d cam=%d exists=%d isActive=%d isRender=%d rtState=%d photoHook=%d status=\"%s\"",
                           focused ? 1 : 0, fresh ? 1 : 0,
                           static_cast<unsigned long long>(rt.scriptTicks),
                           snap.pauseStateFlags, snap.active ? 1 : 0,
                           snap.camHandle, snap.camExists ? 1 : 0,
                           snap.camIsActive ? 1 : 0, snap.camIsRendering ? 1 : 0,
-                          static_cast<int>(rt.state));
+                          static_cast<int>(rt.state), vc::rage::photo_cam::Installed() ? 1 : 0,
+                          rt.statusText.c_str());
         if (!fresh) {
             FreeCam::ForceReleaseInput();
-            FreeCam::PushIpcToast("FREECAM", "PAUSED BY GAME", 0u);
+            // Without our own hook, VISE's ticks are all we get, and they stop with the frame number.
+            const bool viseOnly = !rt.hookInstalled && std::string_view(FreeCam::RuntimeName()) == "VISE";
+            FreeCam::PushIpcToast("FREECAM", viseOnly ? "BLOCKED BY VISE" : "PAUSED BY GAME", 0u);
         } else {
             FreeCam::Toggle(); // the script tick announces the real outcome
         }
@@ -1150,6 +1155,15 @@ void SetControlTuning(float padLookRate, float responseExpo, float mouseSens) {
     g_config.responseExpo = std::clamp(responseExpo, 0.0f, 1.0f);
     g_config.mouseSens = std::clamp(mouseSens, 0.005f, 1.0f);
     SaveControlTuning(g_dataDir, g_config.padLookRate, g_config.responseExpo, g_config.mouseSens);
+    GetIniWriteTime(g_lastIniWriteTime);
+}
+
+void SetPadTuning(float stickSens, float triggerSens, float dpadSens, bool dji) {
+    g_config.padStickSens = std::clamp(stickSens, kPadSensMin, kPadSensMax);
+    g_config.padTriggerSens = std::clamp(triggerSens, kPadSensMin, kPadSensMax);
+    g_config.padDpadSens = std::clamp(dpadSens, kPadSensMin, kPadSensMax);
+    g_config.padDji = dji;
+    SavePadTuning(g_dataDir, g_config);
     GetIniWriteTime(g_lastIniWriteTime);
 }
 

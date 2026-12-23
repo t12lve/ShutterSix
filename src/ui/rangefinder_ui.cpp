@@ -193,7 +193,6 @@ float g_toastTopInset = 0.0f; // the telemetry strip can sit in the toast corner
 struct AutoToastSnapshot {
     bool initialized = false;
     bool timePaused = false;
-    bool useHardPause = true;
     float timeScale = 1.0f;
     bool gameHudHidden = false;
     bool nativeDofDisabled = false;
@@ -233,7 +232,6 @@ void UpdateAutoToasts(const RangefinderViewModel& vm) {
     if (!g_autoSnap.initialized) {
         g_autoSnap.initialized = true;
         g_autoSnap.timePaused = vm.timePaused;
-        g_autoSnap.useHardPause = vm.useHardPause;
         g_autoSnap.timeScale = vm.timeScale;
         g_autoSnap.gameHudHidden = vm.gameHudHidden;
         g_autoSnap.nativeDofDisabled = vm.nativeDofDisabled;
@@ -259,15 +257,10 @@ void UpdateAutoToasts(const RangefinderViewModel& vm) {
     }
 
     // FREECAM is announced by FreeCam (freecam.cpp) with the real outcome.
-    if (vm.timePaused != g_autoSnap.timePaused || vm.useHardPause != g_autoSnap.useHardPause) {
+    // Same words as the hotkey toast (dxgi_hook.cpp), so one key press does not show two messages in a row.
+    if (vm.timePaused != g_autoSnap.timePaused) {
         g_autoSnap.timePaused = vm.timePaused;
-        g_autoSnap.useHardPause = vm.useHardPause;
-        if (vm.timePaused) {
-            const bool safeSlow = !vm.useHardPause || vm.cutscenePlaying;
-            PushToast("TIMESTOP", safeSlow ? "0.0001x SAFE" : "HARD PAUSE", ToastTone::Active);
-        } else {
-            PushToast("TIMESTOP", "RESUMED", ToastTone::Neutral);
-        }
+        PushToast("TIMESTOP", vm.timePaused ? "ON" : "OFF", vm.timePaused ? ToastTone::Active : ToastTone::Neutral);
     }
     if (vm.photoFilterIndex != g_autoSnap.photoFilterIndex) {
         g_autoSnap.photoFilterIndex = vm.photoFilterIndex;
@@ -472,11 +465,32 @@ void RenderOpticsTab(RangefinderViewModel& vm, const RangefinderCallbacks& cb, f
         MarkDirty(cb);
     }
     ImGui::SetNextItemWidth(availW);
-    if (ImGui::SliderFloat("##pad_look", &vm.padLookRate, 15.0f, 400.0f, "Right Stick Look %.0f deg/s")) {
+    if (ImGui::SliderFloat("##pad_look", &vm.padLookRate, 15.0f, 400.0f, "Stick Look %.0f deg/s at 1.00x")) {
         MarkDirty(cb);
     }
+    if (ToggleChip("Classic", !vm.padDji, ImVec2(halfW, 0.0f))) {
+        vm.padDji = false;
+        MarkDirty(cb);
+    }
+    ImGui::SameLine();
+    if (ToggleChip("DJI RC", vm.padDji, ImVec2(halfW, 0.0f))) {
+        vm.padDji = true;
+        MarkDirty(cb);
+    }
+    if (ImGui::IsItemHovered()) {
+        ImGui::SetTooltip("DJI remote, Mode 2.\nLeft stick: up / down and turn.\nRight stick: level flight, forward / back and sideways.\nRT / LT: gimbal tilt up / down.");
+    }
+    const auto sensSlider = [&](const char* id, float& value, const char* format) {
+        ImGui::SetNextItemWidth(availW);
+        if (ImGui::SliderFloat(id, &value, 0.05f, 2.0f, format, ImGuiSliderFlags_Logarithmic)) {
+            MarkDirty(cb);
+        }
+    };
+    sensSlider("##stick_sens", vm.padStickSens, "Stick Sensitivity %.2fx");
+    sensSlider("##trigger_sens", vm.padTriggerSens, "Trigger Sensitivity %.2fx");
+    sensSlider("##dpad_sens", vm.padDpadSens, "D-pad Sensitivity %.2fx");
     ImGui::SetNextItemWidth(availW);
-    if (ImGui::SliderFloat("##pad_expo", &vm.responseExpo, 0.0f, 1.0f, "Stick Curve (Expo) %.2f")) {
+    if (ImGui::SliderFloat("##pad_expo", &vm.responseExpo, 0.0f, 1.0f, "Stick / Trigger Curve (Expo) %.2f")) {
         MarkDirty(cb);
     }
     ImGui::SetNextItemWidth(availW);

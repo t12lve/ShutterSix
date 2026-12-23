@@ -33,7 +33,8 @@ GTA VI looks unreal out of the box, but the built-in camera puts guardrails on a
 - **Optical Fisheye:** Stereographic, Equidistant, and Equisolid lens projections with strength, auto-crop or circular vignette, lateral chromatic dispersion, and automatic ultra-wide vFOV boost (`130°–145°`) inside `ShutterSix_Optics.fx`.
 - **Dual Depth of Field:** Kill the game's native DoF with one click or run ShutterSix's **6-blade hexagonal optical DoF** driven by ReShade's `R32F` depth buffer (`f/1.2–f/22` aperture + **Click-to-Focus** anywhere on screen).
 - **Near Clip, LOD Persistence & Letterbox Removal:** Slide the near clip down to `0.01 m` for macro shots, keep close-up foliage/LOD crisp, and strip cutscene black bars.
-- **Joystick & Look Tuning in the Drawer:** Tune Left Stick move speed, Right Stick look rate, cubic stick curve (expo), damping, and mouse sensitivity live — saved automatically to `ShutterSix.ini`.
+- **Joystick & Look Tuning in the Drawer:** Tune move speed, look rate, separate stick / trigger / D-pad sensitivities (soft by default), cubic curve (expo), damping, and mouse sensitivity live — saved automatically to `ShutterSix.ini`.
+- **DJI Remote Layout:** One click on `DJI RC` in the `Optics` tab (or `control_mode=dji`) flies the camera like a DJI drone in Mode 2: left stick climbs and turns, right stick flies level, `RT` / `LT` tilt the gimbal.
 
 ### One-Shutter RAW-Equivalent Capture Bundle
 Press **`F12`**, **`Numpad 1`**, or **`A` on your controller** (while FreeCam is active). ShutterSix hides its UI and toasts automatically, renders off-thread without stalling gameplay, and drops a timestamped bundle into `%USERPROFILE%\Pictures\ShutterSix\YYYY-MM-DD_HHMMSS\`:
@@ -119,9 +120,9 @@ Keyboard layout is auto-detected on first run and **every key is rebindable live
 | Toggle Rangefinder Drawer | `Insert` | `Insert` | `LB + RB + Y` |
 | **Shutter Capture (RAW/EXR/PNG/Mask)** | **`F12` / `Numpad 1`** | **`F12` / `Numpad 1`** | **`A`** *(FreeCam active, drawer closed)* |
 | **Zoom In / Out (35mm Focal)** | **`3` / `4` · Scroll Wheel** | **`3` / `4` · Scroll Wheel** | **`D-pad Up` (+) / `D-pad Down` (−)** |
-| Move Horizontal | `W` `A` `S` `D` | `Z` `Q` `S` `D` | Left Stick |
-| Ascend / Descend | `6` / `5` | `6` / `5` | `RT` / `LT` |
-| Look | Mouse | Mouse | Right Stick |
+| Move Horizontal | `W` `A` `S` `D` | `Z` `Q` `S` `D` | Left Stick *(DJI: Right Stick)* |
+| Ascend / Descend | `6` / `5` | `6` / `5` | `RT` / `LT` *(DJI: Left Stick up / down)* |
+| Look | Mouse | Mouse | Right Stick *(DJI: Left Stick turns, `RT` / `LT` tilt)* |
 | Roll Left / Right | `1` / `2` | `1` / `2` | `D-pad Left` / `D-pad Right` *(drawer closed)* or `LB` / `RB` |
 | Fast / Micro-Precision Speed | `Shift` / `Ctrl` | `Shift` / `Ctrl` | `LS` Click |
 | Flight Speed + / − | `+` / `-` | `+` / `-` | — |

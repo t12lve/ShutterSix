@@ -4,6 +4,20 @@ All notable changes to **ShutterSix** (GPL-3.0-or-later fork of [PEVsufferer/Vic
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- **DJI Remote Layout (`src/input.{h,cpp}`, `src/camera.{h,cpp}`):** `[gamepad] control_mode=dji`, or the `DJI RC` button in the `Optics` tab, maps the gamepad like a DJI remote in Mode 2. Left stick: up / down and turn. Right stick: level flight that ignores the camera tilt. `RT` / `LT`: gimbal tilt up / down. `classic` stays the default.
+- **Gamepad Sensitivities:** `stick_sens`, `trigger_sens` and `dpad_sens` (`0.05`–`2`) in `[gamepad]` and in the `Optics` tab.
+
+### Changed
+- **Softer Gamepad by Default:** the three sensitivities start at `0.35`, also for an existing `ShutterSix.ini`. `1.00` gives the previous stick and trigger range back. `RT` / `LT` now use the same curve as the sticks, so a light press stays slow. The D-pad has no pressure in XInput: roll and zoom start at 20 % and reach full rate after 1.2 s. `LB` / `RB`, keyboard and mouse keep their speed.
+
+### Fixed
+- **Native Photo Mode Under VISE (`src/backend.cpp`, `src/tick_arbiter.h`):** VISE sends its ticks once per game frame number, and the game freezes that number in the native Photo Mode, so FreeCam only answered `PAUSED BY GAME`. The hook on the Photo Mode camera was not installed under VISE either (v0.6.1 and earlier). ShutterSix now also runs its own script hook, chained on top of VISE's, and keeps VISE's ticks as a fallback. If that hook cannot attach, the toast says `BLOCKED BY VISE`. The log names the runtime, the hook state and the reason.
+- **Timestop Ignored in Cutscenes (`src/rage/time_fold.h`, `src/rage_cam_session.cpp`):** the game can apply the greatest of its time channels instead of the least, which cancelled the `0.0001x` hold and slow motion. ShutterSix now switches that mode while it holds time and gives it back afterwards. The log records the scale that the game applied before the hold and ten ticks into it. Covered by unit tests, not confirmed in a live cutscene yet.
+- **Two Different Timestop Toasts for One Key Press:** all of them now say `TIMESTOP ON` / `OFF`. A new `PAUSE REFUSED BY GAME` toast appears if a cutscene keeps running.
+
 ## [0.6.1] - 2026-12-23
 
 ### Changed

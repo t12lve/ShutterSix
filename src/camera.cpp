@@ -96,7 +96,11 @@ void Integrate(CamState& cam, const CamInput& in, const Config& cfg, float dt) n
     }
 
     float right[3]{}, up[3]{}, forward[3]{};
-    CameraBasis(cam, right, up, forward);
+    CamState heading = cam;
+    if (in.levelFlight) {
+        heading.pitch = 0.0f;
+    }
+    CameraBasis(heading, right, up, forward);
 
     float wish[3] = {
         forward[0] * in.move[2] + right[0] * in.move[0] + up[0] * in.move[1],

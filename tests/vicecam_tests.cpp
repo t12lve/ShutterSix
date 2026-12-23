@@ -16,11 +16,15 @@
 #include "rage/photo_cam.h"
 #include "rage/rage_runtime.h"
 #include "rage/script_scheduler.h"
+#include "rage/time_fold.h"
 #include "rage/vise_sdk.h"
 #include "rage_cam_session.h"
 #include "shuttersix_unit_tests.h"
+#include "tick_arbiter.h"
 #include "ui/drawer_state.h"
 #include "waypoints.h"
+
+#include <intrin.h>
 
 #include <bit>
 #include <chrono>
@@ -33,6 +37,8 @@
 
 VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info);
 VISE_PLUGIN_SHUTDOWN(const vise_host_api_v1* host);
+
+extern "C" unsigned long _tls_index;  // this module's TLS slot (CRT)
 
 namespace {
 
@@ -90,6 +96,47 @@ void TestStickCurve() {
     CHECK(vc::PadRollDir(0x0200u, true) == 1.0f);            // RB / LB still tilt with the drawer open
     CHECK(vc::ApplyTriggerCurve(30, 30) == 0.0f);
     CHECK(Near(vc::ApplyTriggerCurve(255, 30), 1.0f));
+}
+
+void TestPadFeelAndDjiLayout() {
+    // Triggers follow the pressure, and the curve keeps a light press slow without losing the full press.
+    float previous = 0.0f;
+    for (int raw = 40; raw <= 255; raw += 43) {
+        const float v = vc::ApplyTriggerCurve(raw, 30, 0.6f);
+        CHECK(v > previous && v <= 1.0f);
+        previous = v;
+    }
+    CHECK(vc::ApplyTriggerCurve(90, 30, 0.6f) < vc::ApplyTriggerCurve(90, 30));
+    CHECK(Near(vc::ApplyTriggerCurve(255, 30, 0.6f), 1.0f));
+
+    // The D-pad has no pressure: a tap is fine, a long press reaches full speed and stays there.
+    CHECK(Near(vc::DpadRamp(0.0f), 0.2f) && Near(vc::DpadRamp(0.6f), 0.6f));
+    CHECK(Near(vc::DpadRamp(1.2f), 1.0f) && Near(vc::DpadRamp(9.0f), 1.0f));
+
+    const vc::PadFlight classic = vc::MapPadFlight(false, 0.1f, 0.2f, 0.3f, 0.4f, 0.5f);
+    CHECK(Near(classic.strafe, 0.1f) && Near(classic.forward, 0.2f) && Near(classic.climb, 0.5f));
+    CHECK(Near(classic.yaw, 0.3f) && Near(classic.tilt, 0.4f) && !classic.level);
+
+    const vc::PadFlight dji = vc::MapPadFlight(true, 0.1f, 0.2f, 0.3f, 0.4f, 0.5f);
+    CHECK(Near(dji.yaw, 0.1f) && Near(dji.climb, 0.2f));                       // left stick
+    CHECK(Near(dji.strafe, 0.3f) && Near(dji.forward, 0.4f) && dji.level);     // right stick
+    CHECK(Near(dji.tilt, 0.5f));                                               // triggers = gimbal
+    CHECK(!vc::MapPadFlight(true, 0.1f, 0.2f, 0.0f, 0.0f, 0.5f).level);        // keyboard flight keeps its direction
+
+    // Camera tilted 60 degrees down: a drone goes forward at the same height and full speed, the classic flight dives.
+    vc::Config cfg{};
+    cfg.baseSpeed = 10.0f;
+    cfg.moveDamping = 0.0f;
+    vc::CamInput in{};
+    in.move[2] = 1.0f;
+    vc::CamState drone = vc::MakeInitialCamState(cfg);
+    drone.pitch = -60.0f;
+    vc::CamState diver = drone;
+    vc::Integrate(diver, in, cfg, 0.1f);
+    CHECK(diver.pos[2] < -0.5f);
+    in.levelFlight = true;
+    vc::Integrate(drone, in, cfg, 0.1f);
+    CHECK(Near(drone.pos[2], 0.0f) && Near(drone.pos[1], 1.0f) && Near(drone.pitch, -60.0f));
 }
 
 // ------------------------------------------------------------------ RAGE Z-up camera math
@@ -416,6 +463,7 @@ struct MockWorld {
     int setTimeScaleCalls = 0;
     bool zeroTimeScaleCalled = false;
     float lastTimeScale = 1.0f;
+    bool greatestWinsAtLastScale = false; // time_fold mode when SET_TIME_SCALE ran
     uint32_t lastTimecycleHash = 0u;
     float lastTimecycleStrength = 0.0f;
     int setTimecycleCalls = 0;
@@ -675,6 +723,7 @@ vise_status_t VISE_CALL MockInvokeNative(void* user, uint64_t hash, vise_native_
             m->zeroTimeScaleCalled = true;
         }
         m->lastTimeScale = scale;
+        m->greatestWinsAtLastScale = vc::rage::time_fold::GreatestWins();
         return VISE_OK;
     }
     if (hash == N::GRAPHICS::_SET_TIMECYCLE_MODIFIER_BY_HASH) {
@@ -1325,6 +1374,92 @@ void TestCutscenePhotoModeAndFilters() {
     std::filesystem::remove_all(dir);
 }
 
+// Address space of the game with the three spots that time_fold reads or writes.
+struct FakeFoldImage {
+    uint8_t* base = nullptr;
+
+    FakeFoldImage() {
+        namespace fold = vc::rage::time_fold;
+        base = static_cast<uint8_t*>(VirtualAlloc(nullptr, vc::rage::kExpectedImageSize, MEM_RESERVE, PAGE_READWRITE));
+        for (const uint32_t rva : { fold::kGreatestWinsRva, fold::kAppliedScaleRva, fold::kSetterRva }) {
+            (void)VirtualAlloc(base + rva, 8u, MEM_COMMIT, PAGE_READWRITE);
+        }
+        std::memcpy(base + fold::kSetterRva, fold::kSetterCode.data(), fold::kSetterCode.size());
+    }
+    ~FakeFoldImage() {
+        vc::rage::time_fold::Uninstall();
+        VirtualFree(base, 0, MEM_RELEASE);
+    }
+    FakeFoldImage(const FakeFoldImage&) = delete;
+    FakeFoldImage& operator=(const FakeFoldImage&) = delete;
+
+    uint32_t& Flag() { return *reinterpret_cast<uint32_t*>(base + vc::rage::time_fold::kGreatestWinsRva); }
+    bool Install() { return vc::rage::time_fold::Install(reinterpret_cast<uint64_t>(base)); }
+};
+
+// In a cutscene the game applies the greatest time channel, so 0.0001x alone never froze anything.
+void TestCutscenePauseBeatsGreatestWins() {
+    namespace fold = vc::rage::time_fold;
+    FakeFoldImage img;
+
+    // Another game build: nothing is read or written.
+    img.Flag() = 1u;
+    img.base[fold::kSetterRva] ^= 0xFFu;
+    CHECK(!img.Install() && !fold::Installed() && !fold::GreatestWins() && fold::AppliedScale() < 0.0f);
+    fold::SetGreatestWins(false);
+    CHECK(img.Flag() == 1u);
+    img.base[fold::kSetterRva] ^= 0xFFu;
+    CHECK(!fold::Install(0u) && img.Install() && fold::GreatestWins());
+
+    MockWorld world{};
+    world.cutscenePlaying = true;
+    const vise_host_api_v1 host = MakeMockHost(world);
+    vc::Config cfg{};
+    vc::RageCamSession session;
+    vc::SessionControls ctrls{};
+
+    // Numpad 0 without FreeCam: the mode changes before the scale is folded.
+    ctrls.timePaused = true;
+    session.Tick(&host, vc::CamInput{}, cfg, ctrls, 0.016f);
+    CHECK(Near(world.lastTimeScale, 0.0001f) && !world.greatestWinsAtLastScale && img.Flag() == 0u);
+    // The game asks for its mode again: the hold wins on the next tick.
+    img.Flag() = 1u;
+    session.Tick(&host, vc::CamInput{}, cfg, ctrls, 0.016f);
+    CHECK(!world.greatestWinsAtLastScale && img.Flag() == 0u);
+    // Second press: the cutscene gets its own mode back.
+    ctrls.timePaused = false;
+    session.Tick(&host, vc::CamInput{}, cfg, ctrls, 0.016f);
+    CHECK(Near(world.lastTimeScale, 1.0f) && img.Flag() == 1u);
+
+    // Slow motion has the same cause and the same fix, also when the cutscene starts later.
+    ctrls.timeScale = 0.25f;
+    session.Tick(&host, vc::CamInput{}, cfg, ctrls, 0.016f);
+    CHECK(Near(world.lastTimeScale, 0.25f) && img.Flag() == 0u);
+    img.Flag() = 1u;
+    session.Tick(&host, vc::CamInput{}, cfg, ctrls, 0.016f);
+    CHECK(!world.greatestWinsAtLastScale && img.Flag() == 0u);
+    ctrls.timeScale = 1.0f;
+    session.Tick(&host, vc::CamInput{}, cfg, ctrls, 0.016f);
+    CHECK(img.Flag() == 1u);
+
+    // FreeCam auto-pause, then FreeCam off.
+    world.hasFinalRenderedCam = true;
+    CHECK(session.Activate(&host, cfg));
+    CHECK(!world.greatestWinsAtLastScale && img.Flag() == 0u);
+    session.Deactivate(&host, cfg);
+    CHECK(Near(world.lastTimeScale, 1.0f) && img.Flag() == 1u);
+
+    // The cutscene ends while time is held: its mode must not leak into gameplay.
+    ctrls.timePaused = true;
+    ctrls.hardPause = false;
+    session.Tick(&host, vc::CamInput{}, cfg, ctrls, 0.016f);
+    CHECK(img.Flag() == 0u);
+    world.cutscenePlaying = false;
+    ctrls.timePaused = false;
+    session.Tick(&host, vc::CamInput{}, cfg, ctrls, 0.016f);
+    CHECK(Near(world.lastTimeScale, 1.0f) && img.Flag() == 0u);
+}
+
 void TestPipeViewportOnScaledDesktop() {
     // 4K back buffer, 125% desktop, DPI-unaware process: client rect is 3072x1728.
     CHECK(s6::pipe::ClientToBackBuffer(3071, 3072, 3840u) == 3838);
@@ -1594,6 +1729,13 @@ void TestDrawerState() {
     edited = s;
     edited.mouseSens = 0.14f;
     CHECK(s6::drawer::HasEdits(s, edited));
+    edited = s;
+    edited.padDji = 1;
+    edited.padDpadSens = 0.8f;
+    CHECK(s6::drawer::HasEdits(s, edited));
+    s6::ui::RangefinderViewModel padVm{};
+    s6::drawer::ToViewModel(edited, padVm);
+    CHECK(padVm.padDji && Near(padVm.padDpadSens, 0.8f) && Near(padVm.padStickSens, s.padStickSens));
 }
 
 void TestWaypointsPersistence() {
@@ -1646,6 +1788,22 @@ void TestConfig() {
     vc::SaveControlTuning(dir, 225.0f, 0.35f, 0.125f);
     const vc::Config tuned = vc::LoadOrCreateConfig(dir);
     CHECK(Near(tuned.padLookRate, 225.0f) && Near(tuned.responseExpo, 0.35f) && Near(tuned.mouseSens, 0.125f));
+
+    // An INI from an older version has none of the new keys: it gets the soft pad and the classic layout.
+    const std::wstring padIni = vc::GetIniPath(dir).wstring();
+    for (const wchar_t* key : { L"stick_sens", L"trigger_sens", L"dpad_sens", L"control_mode" }) {
+        WritePrivateProfileStringW(L"gamepad", key, nullptr, padIni.c_str());
+    }
+    vc::Config pad = vc::LoadOrCreateConfig(dir);
+    CHECK(Near(pad.padLookRate, 225.0f) && Near(pad.padStickSens, 0.35f) && Near(pad.padTriggerSens, 0.35f) &&
+          Near(pad.padDpadSens, 0.35f) && !pad.padDji);
+    pad.padStickSens = 0.8f;
+    pad.padTriggerSens = 0.5f;
+    pad.padDpadSens = 1.25f;
+    pad.padDji = true;
+    vc::SavePadTuning(dir, pad);
+    pad = vc::LoadOrCreateConfig(dir);
+    CHECK(Near(pad.padStickSens, 0.8f) && Near(pad.padTriggerSens, 0.5f) && Near(pad.padDpadSens, 1.25f) && pad.padDji);
     CHECK(c.freezePlayer && c.updateStreamingFocus && c.teleportGroundSnap);
     CHECK(c.wheelAdjustsFov && c.hudMode == vc::HudMode::Minimal && c.hudCorner == vc::HudCorner::BottomLeft);
     CHECK(Near(c.menuScale, 1.00f));
@@ -1752,6 +1910,49 @@ void TestRuntimeDetection() {
     CHECK(std::string(vc::DetectRuntime().Name()) == "Standalone ASI");
 }
 
+void TestTickArbiter() {
+    constexpr uint64_t kFresh = vc::TickArbiter::kOwnFreshMs;
+    vc::TickArbiter arb;
+    int ran = 0;
+    const auto tick = [&ran] { ++ran; };
+
+    CHECK(!arb.OwnFresh(0u));                 // never ticked is not "ticked at 0"
+    CHECK(arb.Deliver(false, 0u, tick));      // VISE alone
+    CHECK(arb.Deliver(true, 1000u, tick));
+    CHECK(!arb.Deliver(false, 1000u, tick));  // ours is alive
+    CHECK(!arb.Deliver(false, 1000u + kFresh - 1u, tick));
+    CHECK(!arb.Deliver(false, 999u, tick));   // VISE read the clock just before our stamp
+    CHECK(arb.Deliver(false, 1000u + kFresh, tick));
+    CHECK(ran == 3);
+
+    // A tick in progress refuses both sources, and a refused own tick leaves no stamp.
+    CHECK(arb.Deliver(false, 5000u, [&] {
+        CHECK(!arb.Deliver(false, 5000u, tick));
+        CHECK(!arb.Deliver(true, 5000u, tick));
+        CHECK(!arb.OwnFresh(5000u));
+    }));
+    CHECK(ran == 3);
+
+    bool threw = false;
+    bool fail = true; // a variable, so the code after the throw is not "unreachable" to MSVC
+    try {
+        arb.Deliver(true, 6000u, [&fail] {
+            if (fail) {
+                throw 1;
+            }
+        });
+    } catch (int) {
+        threw = true;
+    }
+    CHECK(threw);
+    CHECK(arb.Deliver(true, 6001u, tick));
+
+    vc::TickArbiter atZero;
+    CHECK(atZero.Deliver(true, 0u, tick));
+    CHECK(atZero.OwnFresh(0u));
+    CHECK(!atZero.Deliver(false, 0u, tick));
+}
+
 void TestMenuNavTracker() {
     vc::MenuNavTracker tr;
 
@@ -1830,13 +2031,168 @@ void TestKeyNames() {
     CHECK(vc::KeyName(VK_F2) == L"F2" && vc::KeyName(VK_INSERT) == L"Insert" && vc::KeyName(VK_CONTROL) == L"Ctrl");
 }
 
+// The game's script thread keeps its id at TLS slot 0 + 0x1454. Slot 0 is this exe's TLS block, so a
+// large thread_local makes that offset exist.
+thread_local volatile uint8_t g_fakeTitleTls[0x2000];
+int g_fakeViseCalls = 0;
+int g_photoTicks = 0;
+const vise_host_api_v1* g_photoTickHost = nullptr;
+
+void FakeViseDetour(void* /*scriptThread*/) { ++g_fakeViseCalls; }
+
+// Under VISE, native Photo Mode freezes the frame number, so VISE stops ticking while the interpreter
+// keeps running. Ends with ShutdownForProcessExit, which is final: keep this test last.
+void TestNativePhotoModeUnderVise() {
+    namespace pc = vc::rage::photo_cam;
+    namespace fold = vc::rage::time_fold;
+
+    const auto* const slot0 = reinterpret_cast<const uint8_t*>(
+        reinterpret_cast<const uintptr_t*>(__readgsqword(0x58u))[0]);
+    const uint8_t* const tlsEnd = const_cast<const uint8_t*>(g_fakeTitleTls) + sizeof(g_fakeTitleTls);
+    CHECK(_tls_index == 0u);
+    CHECK(slot0 + 0x1454u + sizeof(uint32_t) <= tlsEnd);
+    uint32_t titleTid = 0u;
+    std::memcpy(&titleTid, slot0 + 0x1454u, sizeof(titleTid));
+    CHECK(titleTid != 0xFFFFFFFFu);
+
+    // Never freed: the runtime's static InlineHook reads the entry again when the process exits.
+    FakePhotoImage& img = *new FakePhotoImage;
+    void* const originalSlot = img.Slot();
+    img.SetRenderedDir(img.dir);
+
+    for (const uint32_t rva : { fold::kGreatestWinsRva, fold::kAppliedScaleRva }) {
+        (void)VirtualAlloc(img.base + rva, 8u, MEM_COMMIT, PAGE_READWRITE);
+    }
+    (void)VirtualAlloc(img.base + fold::kSetterRva, 8u, MEM_COMMIT, PAGE_READWRITE);
+    std::memcpy(img.base + fold::kSetterRva, fold::kSetterCode.data(), fold::kSetterCode.size());
+
+    // The interpreter entry as VISE leaves it: jmp [rip+0] to its own detour, then NOPs.
+    uint8_t* const entry = img.base + vc::rage::kScriptTickRva;
+    (void)VirtualAlloc(entry, vc::rage::kScriptTickPatchLen, MEM_COMMIT, PAGE_EXECUTE_READWRITE);
+    const uint8_t jmp[6] = { 0xFFu, 0x25u, 0u, 0u, 0u, 0u };
+    const auto viseDetour = reinterpret_cast<uint64_t>(&FakeViseDetour);
+    std::memset(entry, 0x90, vc::rage::kScriptTickPatchLen);
+    std::memcpy(entry, jmp, sizeof(jmp));
+    std::memcpy(entry + sizeof(jmp), &viseDetour, sizeof(viseDetour));
+    FlushInstructionCache(GetCurrentProcess(), entry, vc::rage::kScriptTickPatchLen);
+    const auto jumpTarget = [entry] {
+        uint64_t target = 0u;
+        std::memcpy(&target, entry + 6u, sizeof(target));
+        return target;
+    };
+
+    // PE header page: one RUNTIME_FUNCTION naming one native stub (see TestPdataStubExtractor).
+    constexpr uint32_t kPdataRva = 0x800u;
+    constexpr uint32_t kStubRva = 0x900u;
+    (void)VirtualAlloc(img.base, 4096u, MEM_COMMIT, PAGE_READWRITE);
+    const uint8_t stub[] = { 0x83u, 0x79u, 0x10u, 0x00u, 0x78u, 0x08u };
+    std::memcpy(img.base + kStubRva, stub, sizeof(stub));
+    img.base[kStubRva + 14u] = 0x48u;
+    img.base[kStubRva + 15u] = 0xB9u;
+    const uint64_t nativeHash = 0x99BABF1DDA091077ULL;
+    std::memcpy(img.base + kStubRva + 16u, &nativeHash, sizeof(nativeHash));
+    const IMAGE_RUNTIME_FUNCTION_ENTRY pdata{ kStubRva, kStubRva + 32u, 0u };
+    std::memcpy(img.base + kPdataRva, &pdata, sizeof(pdata));
+
+    IMAGE_NT_HEADERS64 nt{};
+    nt.Signature = IMAGE_NT_SIGNATURE;
+    nt.FileHeader.Machine = IMAGE_FILE_MACHINE_AMD64;
+    nt.FileHeader.TimeDateStamp = vc::rage::kExpectedCoffTimestamp;
+    nt.FileHeader.SizeOfOptionalHeader = sizeof(IMAGE_OPTIONAL_HEADER64);
+    nt.OptionalHeader.Magic = IMAGE_NT_OPTIONAL_HDR64_MAGIC;
+    nt.OptionalHeader.SizeOfImage = vc::rage::kExpectedImageSize;
+    nt.OptionalHeader.NumberOfRvaAndSizes = IMAGE_NUMBEROF_DIRECTORY_ENTRIES;
+    nt.OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_EXCEPTION] = { kPdataRva, sizeof(pdata) };
+    IMAGE_DOS_HEADER dos{};
+    dos.e_lfanew = 0x80;
+    std::memcpy(img.base + dos.e_lfanew, &nt, sizeof(nt));
+    std::memcpy(img.base, &dos, sizeof(dos));
+    MemoryBarrier();
+    // "MZ" goes in last: a scan thread may already be polling, and nothing matches without it.
+    *reinterpret_cast<volatile uint16_t*>(img.base) = IMAGE_DOS_SIGNATURE;
+
+    vise_host_api_v1 host{};
+    host.size = sizeof(host);
+    host.abi_major = VISE_ABI_MAJOR;
+    host.abi_minor = VISE_ABI_MINOR;
+    host.register_tick = [](void*, vise_tick_fn, void*, vise_handle_t* out) -> vise_status_t {
+        *out = { 1u, 1u };
+        return VISE_OK;
+    };
+    host.unregister_tick = [](void*, vise_handle_t) -> vise_status_t { return VISE_OK; };
+    host.invoke_native = [](void*, uint64_t, vise_native_ctx_v1*) -> vise_status_t { return VISE_ERR_NOT_FOUND; };
+    vise_plugin_info_v1 info{};
+    CHECK(vise_plugin_init(&host, &info) == VISE_OK);
+    vc::IGameBackend& backend = vc::DetectRuntime();
+    CHECK(std::string(backend.Name()) == "VISE");
+    backend.Start([](const vise_host_api_v1* h, float) {
+        g_photoTickHost = h;
+        ++g_photoTicks;
+    });
+
+    const ULONGLONG attachDeadline = GetTickCount64() + 10000u;
+    vc::rage::RuntimeStatus st = vc::rage::GetStatus();
+    while (st.state != vc::rage::RuntimeStatus::State::Attached &&
+           st.state != vc::rage::RuntimeStatus::State::Failed && GetTickCount64() < attachDeadline) {
+        Sleep(10);
+        st = vc::rage::GetStatus();
+    }
+    CHECK(st.hookInstalled);
+    CHECK(st.statusText.find("chained") != std::string::npos);
+    CHECK(pc::Installed());
+    CHECK(jumpTarget() != viseDetour);
+
+    // Frozen frame: the interpreter keeps being called, VISE sends nothing.
+    uint8_t scriptThread[0x58]{};
+    int entryCalls = 0;
+    const auto runFrames = [&](DWORD ms, int stopAtTicks) {
+        const ULONGLONG deadline = GetTickCount64() + ms;
+        while (GetTickCount64() < deadline && g_photoTicks < stopAtTicks) {
+            reinterpret_cast<void (*)(void*)>(entry)(scriptThread);
+            ++entryCalls;
+            Sleep(1);
+        }
+    };
+    runFrames(500u, 3);
+    CHECK(g_photoTicks >= 3);
+    CHECK(g_photoTickHost != nullptr && g_photoTickHost != &host);
+    st = backend.Status();
+    CHECK(st.hookInstalled && st.statusText.starts_with("VISE + own script hook (") &&
+          st.statusText.find("(0 own ticks)") == std::string::npos);
+    CHECK(entryCalls > 0 && g_fakeViseCalls == entryCalls);
+
+    img.EngineFrame();
+    CHECK(pc::IsLive());
+    pc::Pose pose{};
+    pose.fovDeg = 23.0f;
+    pc::Publish(pose);
+    img.EngineFrame();
+    CHECK(Near(img.PostF(pc::kFrameOffFov), 23.0f) && Near(img.NativeF(pc::kFrameOffFov), 42.0f));
+
+    vise_plugin_shutdown(&host);
+    const int ticksAtShutdown = g_photoTicks;
+    runFrames(100u, ticksAtShutdown + 1);
+    CHECK(g_photoTicks == ticksAtShutdown);
+    CHECK(g_fakeViseCalls == entryCalls);
+    img.EngineFrame();
+    CHECK(Near(img.PostF(pc::kFrameOffFov), 42.0f));
+
+    // Also stops the bootstrap thread if it never attached.
+    vc::rage::ShutdownForProcessExit();
+    CHECK(jumpTarget() == viseDetour);
+    CHECK(img.Slot() == originalSlot);
+    fold::Uninstall();
+}
+
 } // namespace
 
 int main() {
     TestRuntimeDetection();
+    TestTickArbiter();
     TestKeyNames();
     TestMenuNavTracker();
     TestStickCurve();
+    TestPadFeelAndDjiLayout();
     TestRageBasisAndFlight();
     TestPeHeaderInspector();
     TestPdataStubExtractor();
@@ -1851,12 +2207,14 @@ int main() {
     TestSessionDrivesNativePhotoCam();
     TestSessionReleasesWhenGameRefusesScriptedCam();
     TestCutscenePhotoModeAndFilters();
+    TestCutscenePauseBeatsGreatestWins();
     TestPipeViewportOnScaledDesktop();
     TestKeybinds();
     TestGameKeyMigration();
     TestDrawerState();
     TestWaypointsPersistence();
     TestConfig();
+    TestNativePhotoModeUnderVise();  // last: ends with the process-exit teardown
     std::printf("%d/%d checks passed\n", g_checks - g_failures, g_checks);
     const int s6Failures = shuttersix::tests::RunShutterSixUnitTests();
     return g_failures + s6Failures;

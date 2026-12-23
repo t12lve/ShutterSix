@@ -81,6 +81,8 @@ ULONGLONG g_nextXiRescan = 0;
 WORD g_prevButtons = 0;
 WORD g_prevChordButtons = 0;
 int g_wheelRemainder = 0;
+WORD g_dpadHeld = 0;       // D-pad direction held in FreeCam, and for how long (DpadRamp)
+float g_dpadHeldSec = 0.0f;
 bool g_prevKeys[6]{};  // speed up, speed down, numpad +, numpad -, reset, teleport
 POINT g_prevCursor{};
 bool g_havePrevCursor = false;
@@ -623,6 +625,7 @@ CamInput Poll(const Config& cfg, float dt, bool focused, bool textInputActive) {
 
     if (!focused || !g_captured.load(std::memory_order_relaxed)) {
         g_havePrevCursor = false;
+        g_dpadHeld = 0;
         return in;
     }
 
@@ -683,28 +686,37 @@ CamInput Poll(const Config& cfg, float dt, bool focused, bool textInputActive) {
         float lx = 0.0f, ly = 0.0f, rx = 0.0f, ry = 0.0f;
         ApplyStickCurve(g.sThumbLX, g.sThumbLY, cfg.dzLeft, cfg.responseExpo, lx, ly);
         ApplyStickCurve(g.sThumbRX, g.sThumbRY, cfg.dzRight, cfg.responseExpo, rx, ry);
-        in.move[0] += lx;
-        in.move[2] += ly;
         auto padAxis = [&g, &cfg](uint32_t code) -> float {
-            if (code == kPadTriggerRT) return ApplyTriggerCurve(g.bRightTrigger, cfg.dzTrigger);
-            if (code == kPadTriggerLT) return ApplyTriggerCurve(g.bLeftTrigger, cfg.dzTrigger);
+            if (code == kPadTriggerRT) return ApplyTriggerCurve(g.bRightTrigger, cfg.dzTrigger, cfg.responseExpo);
+            if (code == kPadTriggerLT) return ApplyTriggerCurve(g.bLeftTrigger, cfg.dzTrigger, cfg.responseExpo);
             if (code == 0 || code > 0xFFFFu) return 0.0f;
             return (g.wButtons & static_cast<WORD>(code)) ? 1.0f : 0.0f;
         };
-        in.move[1] += padAxis(ctrl.padMoveUp) - padAxis(ctrl.padMoveDown);
+        const float ss = cfg.padStickSens;
+        const float triggers = (padAxis(ctrl.padMoveUp) - padAxis(ctrl.padMoveDown)) * cfg.padTriggerSens;
+        const PadFlight f = MapPadFlight(cfg.padDji, lx * ss, ly * ss, rx * ss, ry * ss, triggers);
+        in.move[0] += f.strafe;
+        in.move[1] += f.climb;
+        in.move[2] += f.forward;
+        in.levelFlight = f.level;
         if (padAxis(ctrl.padSpeedBoost) > 0.5f) {
             in.speedMul = cfg.boostMult;
         }
-        in.lookDeg[0] += rx * cfg.padLookRate * safeDt;
-        in.lookDeg[1] -= ry * cfg.padLookRate * safeDt * (cfg.padInvertY ? -1.0f : 1.0f);
+        in.lookDeg[0] += f.yaw * cfg.padLookRate * safeDt;
+        in.lookDeg[1] -= f.tilt * cfg.padLookRate * safeDt * (cfg.padInvertY ? -1.0f : 1.0f);
 
         auto held = [&g](WORD b) { return (g.wButtons & b) ? 1.0f : 0.0f; };
-        in.lookDeg[2] += PadRollDir(g.wButtons, uiOpen) * cfg.rollRate * safeDt;
+        const WORD dpad = uiOpen ? 0 : static_cast<WORD>(g.wButtons & 0x000Fu);
+        g_dpadHeldSec = (dpad != 0 && dpad == g_dpadHeld) ? g_dpadHeldSec + safeDt : 0.0f;
+        g_dpadHeld = dpad;
+        const float dpadGain = cfg.padDpadSens * DpadRamp(g_dpadHeldSec);
+        const float rollGain = (g.wButtons & kChordMods) ? 1.0f : dpadGain; // LB / RB keep the full roll rate
+        in.lookDeg[2] += PadRollDir(g.wButtons, uiOpen) * rollGain * cfg.rollRate * safeDt;
         if (!uiOpen) {
             // D-pad Up zooms IN (longer focal length), D-pad Down zooms OUT smoothly across 12mm..600mm.
             const float padZoomDir = held(XINPUT_GAMEPAD_DPAD_UP) - held(XINPUT_GAMEPAD_DPAD_DOWN);
             if (padZoomDir != 0.0f) {
-                in.wheelNotches += padZoomDir * (cfg.fovRate / 3.0f) * safeDt;
+                in.wheelNotches += padZoomDir * dpadGain * (cfg.fovRate / 3.0f) * safeDt;
             }
             const WORD chordMask = static_cast<WORD>((ctrl.padChordMod1 & 0xFFFFu) | (ctrl.padChordMod2 & 0xFFFFu));
             const bool chordHeld = (chordMask != 0) && ((buttons & chordMask) == chordMask);

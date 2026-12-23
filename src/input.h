@@ -28,11 +28,37 @@ inline void ApplyStickCurve(int rawX, int rawY, int deadzone, float expo, float&
     outY = y / mag * c;
 }
 
-inline float ApplyTriggerCurve(int raw, int threshold) {
+// Trigger pressure in [0, 1], with the stick curve above so that a light press stays slow.
+inline float ApplyTriggerCurve(int raw, int threshold, float expo = 0.0f) {
     if (raw <= threshold) {
         return 0.0f;
     }
-    return std::min(static_cast<float>(raw - threshold) / static_cast<float>(255 - threshold), 1.0f);
+    const float n = std::min(static_cast<float>(raw - threshold) / static_cast<float>(255 - threshold), 1.0f);
+    return expo * n * n * n + (1.0f - expo) * n;
+}
+
+// The D-pad is on / off (XInput gives no pressure): the time held replaces it. 20% at first, 100% after 1.2 s.
+inline float DpadRamp(float heldSec) {
+    return std::clamp(0.2f + heldSec * (0.8f / 1.2f), 0.2f, 1.0f);
+}
+
+// What the sticks and triggers do. Each input is already curved and scaled; the outputs keep that scale.
+struct PadFlight {
+    float strafe = 0.0f;  // + = right
+    float climb = 0.0f;   // + = world up
+    float forward = 0.0f;
+    float yaw = 0.0f;     // + = turn right
+    float tilt = 0.0f;    // + = look up
+    bool level = false;   // forward ignores the camera tilt
+};
+
+// Classic: left stick flies, right stick looks, triggers climb.
+// DJI remote, Mode 2: left stick climbs and turns, right stick flies level, triggers tilt the gimbal.
+inline PadFlight MapPadFlight(bool dji, float lx, float ly, float rx, float ry, float triggers) {
+    if (dji) {
+        return { rx, ly, ry, lx, triggers, rx != 0.0f || ry != 0.0f };
+    }
+    return { lx, triggers, ly, rx, ry, false };
 }
 
 // Roll direction: D-pad Right / RB = +1, D-pad Left / LB = -1. The open drawer keeps the D-pad for navigation.
