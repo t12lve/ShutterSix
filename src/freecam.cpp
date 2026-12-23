@@ -176,12 +176,17 @@ void VISE_CALL OnScriptTick(const vise_host_api_v1* host, float dtSeconds) {
                 const bool wasActive = g_scriptSession.Snapshot().active;
                 g_scriptSession.Toggle(host, cfg);
                 const SessionSnapshot after = g_scriptSession.Snapshot();
-                LogEvent("Cmd Toggle: %d->%d cam=%d exists=%d active=%d render=%d type=%s cutscene=%d autoPause=%d pauseFlags=0x%X status=\"%s\"",
+                const rage::photo_cam::Stats ps = rage::photo_cam::GetStats();
+                LogEvent("Cmd Toggle: %d->%d cam=%d exists=%d active=%d render=%d type=%s cutscene=%d autoPause=%d pauseFlags=0x%X photoLive=%d photoSlotOk=%d photoCalls=%llu/%llu camHash=0x%08X status=\"%s\"",
                          wasActive ? 1 : 0, after.active ? 1 : 0,
                          after.camHandle, after.camExists ? 1 : 0,
                          after.camIsActive ? 1 : 0, after.camIsRendering ? 1 : 0,
                          after.camType.c_str(), after.cutscenePlaying ? 1 : 0,
-                         after.cutsceneAutoPaused ? 1 : 0, after.pauseStateFlags, after.lastStatus.c_str());
+                         after.cutsceneAutoPaused ? 1 : 0, after.pauseStateFlags,
+                         ps.live ? 1 : 0, ps.slotIntact ? 1 : 0,
+                         static_cast<unsigned long long>(ps.liveCalls),
+                         static_cast<unsigned long long>(ps.totalCalls),
+                         ps.lastCamClassHash, after.lastStatus.c_str());
                 break;
             }
             case CmdType::SetActive:

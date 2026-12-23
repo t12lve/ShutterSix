@@ -595,8 +595,9 @@ bool RageCamSession::Activate(const vise_host_api_v1* host, const Config& cfg) n
 
     active_ = true;
 
-    // Never freeze the player ped during a cutscene: doing so can break cutscene actor choreography.
-    if (cfg.freezePlayer && ped.valid() && !cutscenePlaying_) {
+    // Never freeze the player ped during a cutscene or native Photo Mode (already frozen by the
+    // engine, and freezing can disturb scripted/interactive scenes such as synced animations).
+    if (cfg.freezePlayer && ped.valid() && !cutscenePlaying_ && !nativeCam_) {
         frozenPed_ = ped.handle();
         (void)ped.freeze_entity_position(true);
     }
@@ -727,14 +728,16 @@ void RageCamSession::ResetToPlayer(const vise_host_api_v1* host, const Config& c
     if (!host) {
         return;
     }
-    // Snapshot pause ownership before taking over so we never unpause native Photo Mode on exit.
-    enteredPauseFlags_ = InvokeGetPauseStateFlags(host);
-    pauseStateFlags_ = enteredPauseFlags_;
-    InvokeSetThisScriptCanBePaused(host, false);
-    scriptPauseImmuneApplied_ = true;
+    if (!active_) {
+        // Snapshot pause ownership before taking over so we never unpause native Photo Mode on exit.
+        enteredPauseFlags_ = InvokeGetPauseStateFlags(host);
+        pauseStateFlags_ = enteredPauseFlags_;
+        InvokeSetThisScriptCanBePaused(host, false);
+        scriptPauseImmuneApplied_ = true;
+    }
 
     SeedFromPlayer(host, cfg);
-    if (active_ && camHandle_ != 0) {
+    if (active_ && (nativeCam_ || camHandle_ != 0)) {
         ApplyPoseToCam(host);
         if (cfg.updateStreamingFocus) {
             vise::game::Streaming streaming(host);
@@ -1032,14 +1035,18 @@ void RageCamSession::SetFov(const vise_host_api_v1* host, const Config& cfg, flo
     const float lo = (std::max)(s6::optics::kMinVFovDeg, cfg.fovMin);
     const float hi = (std::min)(s6::optics::kMaxVFovDeg, cfg.fovMax);
     cam_.fov = std::clamp(fovDeg, lo, hi);
-    if (active_ && host && camHandle_ != 0) {
+    if (active_ && nativeCam_) {
+        ApplyPoseToCam(host);
+    } else if (active_ && host && camHandle_ != 0) {
         (void)vise::game::Camera(host).set_cam_fov(camHandle_, std::clamp(cam_.fov, 1.0f, 130.0f));
     }
 }
 
 void RageCamSession::SetRoll(const vise_host_api_v1* host, float rollDeg) noexcept {
     cam_.roll = WrapDeg(rollDeg);
-    if (active_ && host && camHandle_ != 0) {
+    if (active_ && nativeCam_) {
+        ApplyPoseToCam(host);
+    } else if (active_ && host && camHandle_ != 0) {
         (void)vise::game::Camera(host).set_cam_rot(
             camHandle_, { DegToRad(cam_.pitch), DegToRad(cam_.roll), DegToRad(cam_.yaw) }, 2, true);
     }
@@ -1047,7 +1054,9 @@ void RageCamSession::SetRoll(const vise_host_api_v1* host, float rollDeg) noexce
 
 void RageCamSession::SetNearClip(const vise_host_api_v1* host, float nearClip) noexcept {
     cam_.nearClip = std::clamp(nearClip, 0.01f, 5.0f);
-    if (active_ && host && camHandle_ != 0) {
+    if (active_ && nativeCam_) {
+        ApplyPoseToCam(host);
+    } else if (active_ && host && camHandle_ != 0) {
         InvokeSetCamNearClip(host, camHandle_, cam_.nearClip);
     }
 }

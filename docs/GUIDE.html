@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ShutterSix — Guide d'utilisation v0.5.0</title>
+<title>ShutterSix — Guide d'utilisation v0.6.0</title>
 <meta name="description" content="Guide ShutterSix pour GTA VI PC : installation, touches, FreeCam, Mode Photo, captures EXR et profondeur, LUTs, DLSS 5 et pilotage par IA avec MCP.">
 <link rel="canonical" href="https://t12lve.github.io/ShutterSix/GUIDE.html">
 <style>
@@ -569,7 +569,7 @@
       </svg>
       <div>
         <div class="brand-title">SHUTTERSIX</div>
-        <div class="brand-sub">Guide d'utilisation v0.5.0</div>
+        <div class="brand-sub">Guide d'utilisation v0.6.0</div>
       </div>
     </div>
 
@@ -607,7 +607,7 @@
     <!-- 1. Premier lancement -->
     <section id="demarrage">
       <h2><span class="sec-num">01</span> Premier lancement (VODKA / VISE + ReShade 6.9.1)</h2>
-      <p>L'installeur <code>ShutterSix-Setup-v0.5.0.exe</code> détecte automatiquement votre installation <strong>VODKA</strong> (<code>mods\</code>) ou <strong>VISE</strong> (<code>plugins\</code>). Si vous sélectionnez directement le dossier <code>mods</code> ou <code>plugins</code>, il remonte automatiquement d'un niveau pour éviter tout doublon <code>mods\mods\</code>.</p>
+      <p>L'installeur <code>ShutterSix-Setup-v0.6.0.exe</code> détecte automatiquement votre installation <strong>VODKA</strong> (<code>mods\</code>) ou <strong>VISE</strong> (<code>plugins\</code>). Si vous sélectionnez directement le dossier <code>mods</code> ou <code>plugins</code>, il remonte automatiquement d'un niveau pour éviter tout doublon <code>mods\mods\</code>.</p>
 
       <div class="grid-2">
         <div class="card">
@@ -745,6 +745,7 @@
       <h2><span class="sec-num">03</span> Mode Photo natif &amp; Cutscenes (Photo Mode Anywhere)</h2>
       <p>ShutterSix fonctionne aussi bien <strong>dans le Mode Photo natif</strong> de GTA VI que <strong>pendant les cutscenes</strong>, où le menu Mode Photo natif est habituellement bloqué.</p>
       <ul>
+        <li><strong>Mode Photo natif universel (toutes scènes) :</strong> ShutterSix pilote directement le directeur natif du Mode Photo (<code>camPhotoModeDirector</code>) après ses effets de cadre et sans modifier le cadre source (<code>m_Frame</code>). Le FreeCam (<span class="kbd">End</span>) fonctionne ainsi dans toutes les situations où le Mode Photo natif s'ouvre — jeu libre, véhicules, intérieurs, animations scriptées et scènes interactives (caméra standard comme caméra de scène restreinte) — tout en restituant le cadrage natif exact à la sortie et sans figer le personnage en scène scriptée.</li>
         <li><strong>Reprise automatique du cadrage (<code>GET_FINAL_RENDERED_CAM_*</code>) :</strong> lorsque vous activez le FreeCam (<span class="kbd">End</span>) depuis le Mode Photo natif ou une cutscene, ShutterSix reprend exactement la position, la rotation, le roulis, la focale et le plan proche (<code>near clip</code>) déjà cadrés. Lorsque le FreeCam est désactivé, la télémétrie et ReShade continuent de suivre la caméra native en direct.</li>
         <li><strong>FreeCam &amp; Mode Photo en cutscene :</strong> ShutterSix détecte automatiquement les cinématiques (<code>ANIMSCENE::_IS_CUTSCENE_PLAYING</code>), vérifie que l'écran n'est pas en fondu (<code>IS_SCREEN_FADED_IN</code>), autorise la caméra libre même sans ped joueur valide, ne fige jamais l'acteur de la scène et ré-asserte la caméra scriptée sur les changements de plan (en relâchant proprement clavier/souris si une cutscene refuse la caméra scriptée). Un badge <code>CUTSCENE</code> / <code>CUT·FREE</code> apparaît dans le tiroir et le bandeau télémétrie.</li>
         <li><strong>Auto-ralenti <code>0.0001x</code> sûr en cutscene :</strong> activé par défaut (<code>[camera] cutscene_auto_pause=1</code> et case <strong>Auto-Slow Time in Cutscenes</strong> dans l'onglet <code>Capture</code>), il fige quasi-instantanément la cinématique à l'ouverture du FreeCam sans appeler <code>SET_GAME_PAUSED</code> (qui bloquerait la boucle de scripts), puis rétablit automatiquement <code>1.0x</code> à la sortie. Appuyez sur <span class="kbd">P</span> pendant la FreeCam pour relancer ou figer la cutscene à volonté.</li>
@@ -951,7 +952,7 @@
     </section>
 
     <footer class="footer">
-      <span>ShutterSix v0.5.0 — Fork de PEVsufferer/ViceCam (GNU GPL v3)</span>
+      <span>ShutterSix v0.6.0 — Fork de PEVsufferer/ViceCam (GNU GPL v3)</span>
       <span>100% local · Zéro réseau · <a href="https://streamlabs.com/t12lve/tip" target="_blank" rel="noopener noreferrer" style="color:var(--ink-2);">Soutenir (don libre)</a></span>
     </footer>
   </main>

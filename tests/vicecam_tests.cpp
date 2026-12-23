@@ -970,29 +970,51 @@ vise_host_api_v1 MakeMockHost(MockWorld& world) {
     return host;
 }
 
-// Sparse stand-in for the game image: the Photo Mode camera update, its vtable slot, and the rendered
-// camera pointer sit at their real offsets, so the real hook code runs unchanged.
+// Sparse stand-in for the game image: camPhotoModeDirector::PostUpdateFrame (slot 13), its base
+// copy helper (0x53AF7F0), its vtable slot, and the rendered director / class-hash globals sit at
+// their real RVAs, so the real hook code runs unchanged.
 struct FakePhotoImage {
+    static constexpr uint32_t kCopyPostFrameRva = 0x053AF7F0u;
     uint8_t* base = nullptr;
-    uint8_t cam[0x80]{};
+    uint8_t dir[0x440]{};
 
     FakePhotoImage() {
         namespace pc = vc::rage::photo_cam;
         base = static_cast<uint8_t*>(
             VirtualAlloc(nullptr, vc::rage::kExpectedImageSize, MEM_RESERVE, PAGE_READWRITE));
-        for (const uint32_t rva : { pc::kUpdateSlotRva, pc::kRenderedCamRva }) {
+        for (const uint32_t rva : { pc::kUpdateSlotRva, pc::kRenderedDirRva, pc::kRenderedClassHashRva }) {
             (void)VirtualAlloc(base + rva, 8u, MEM_COMMIT, PAGE_READWRITE);
         }
         (void)VirtualAlloc(base + pc::kUpdateRva, 64u, MEM_COMMIT, PAGE_EXECUTE_READWRITE);
-        // Original update: real prologue, `mov dword ptr [rcx+70h], 42.0f` (native FOV), matching epilogue.
+        (void)VirtualAlloc(base + kCopyPostFrameRva, 64u, MEM_COMMIT, PAGE_EXECUTE_READWRITE);
+
+        // Stub 0x53AF7F0: copy 0x60 bytes from [rcx + 0x20] (m_Frame) to [rcx + 0x180] (m_PostEffectFrame).
+        const uint8_t copyCode[] = {
+            0x31u, 0xC0u,                                                 // xor eax, eax
+            0x48u, 0x8Bu, 0x54u, 0x01u, 0x20u,                            // mov rdx, [rcx+rax+0x20]
+            0x48u, 0x89u, 0x94u, 0x01u, 0x80u, 0x01u, 0x00u, 0x00u,       // mov [rcx+rax+0x180], rdx
+            0x83u, 0xC0u, 0x08u,                                          // add eax, 8
+            0x83u, 0xF8u, 0x60u,                                          // cmp eax, 0x60
+            0x72u, 0xEBu,                                                 // jb -21
+            0xC3u,                                                        // ret
+        };
+        std::memcpy(base + kCopyPostFrameRva, copyCode, sizeof(copyCode));
+        FlushInstructionCache(GetCurrentProcess(), base + kCopyPostFrameRva, sizeof(copyCode));
+
+        // Stub 0x007379F0: real 19-byte prologue (ending in call 0x53AF7F0) + matching epilogue.
         std::vector<uint8_t> code(pc::kUpdatePrologue.begin(), pc::kUpdatePrologue.end());
-        for (const int b : { 0xC7, 0x41, 0x70, 0x00, 0x00, 0x28, 0x42, 0x48, 0x81, 0xC4, 0x30, 0x01, 0x00, 0x00,
-                             0x5B, 0x5D, 0x5F, 0x5E, 0x41, 0x5C, 0x41, 0x5E, 0x41, 0x5F, 0xC3 }) {
-            code.push_back(static_cast<uint8_t>(b));
-        }
+        const uint8_t epilogue[] = {
+            0xC5u, 0xF8u, 0x28u, 0x74u, 0x24u, 0x20u,
+            0x48u, 0x83u, 0xC4u, 0x30u, 0x5Eu, 0xC3u,
+        };
+        code.insert(code.end(), std::begin(epilogue), std::end(epilogue));
         std::memcpy(base + pc::kUpdateRva, code.data(), code.size());
         FlushInstructionCache(GetCurrentProcess(), base + pc::kUpdateRva, code.size());
         Slot() = base + pc::kUpdateRva;
+
+        // Seed native m_Frame (+0x20) with native FOV 42.0 and active Photo Mode director flags/state.
+        SetNativeFov(42.0f);
+        SetDirActive(true);
     }
     ~FakePhotoImage() {
         vc::rage::photo_cam::Uninstall();
@@ -1002,19 +1024,37 @@ struct FakePhotoImage {
     FakePhotoImage& operator=(const FakePhotoImage&) = delete;
 
     void*& Slot() { return *reinterpret_cast<void**>(base + vc::rage::photo_cam::kUpdateSlotRva); }
-    void SetRendered(uint8_t* obj) {
-        *reinterpret_cast<uint8_t**>(base + vc::rage::photo_cam::kRenderedCamRva) = obj;
+    void SetRenderedDir(uint8_t* obj) {
+        *reinterpret_cast<uint8_t**>(base + vc::rage::photo_cam::kRenderedDirRva) = obj;
+    }
+    void SetCamClassHash(uint32_t hash) {
+        *reinterpret_cast<uint32_t*>(base + vc::rage::photo_cam::kRenderedClassHashRva) = hash;
+    }
+    void SetDirActive(bool active) {
+        namespace pc = vc::rage::photo_cam;
+        dir[pc::kOffDirFlags] = active ? pc::kDirFlagActive : 0u;
+        const uint32_t state = active ? 1u : pc::kDirStateInactive;
+        std::memcpy(dir + pc::kOffDirState, &state, sizeof(state));
+    }
+    void SetNativeFov(float fov) {
+        namespace pc = vc::rage::photo_cam;
+        std::memcpy(dir + pc::kOffDirFrame + pc::kFrameOffFov, &fov, sizeof(fov));
     }
     bool Install() { return vc::rage::photo_cam::Install(reinterpret_cast<uint64_t>(base)); }
-    void EngineFrame() { reinterpret_cast<void (*)(uint8_t*)>(Slot())(cam); }
-    float F(std::size_t off) const {
+    void EngineFrame() { reinterpret_cast<void (*)(uint8_t*)>(Slot())(dir); }
+    float NativeF(std::size_t frameOff) const {
         float v = 0.0f;
-        std::memcpy(&v, cam + off, sizeof(v));
+        std::memcpy(&v, dir + vc::rage::photo_cam::kOffDirFrame + frameOff, sizeof(v));
         return v;
     }
-    int16_t Tile(std::size_t axis) const {
+    float PostF(std::size_t frameOff) const {
+        float v = 0.0f;
+        std::memcpy(&v, dir + vc::rage::photo_cam::kOffDirPostFrame + frameOff, sizeof(v));
+        return v;
+    }
+    int16_t PostTile(std::size_t axis) const {
         int16_t v = 0;
-        std::memcpy(&v, cam + vc::rage::photo_cam::kOffPos + 12u + axis * 2u, sizeof(v));
+        std::memcpy(&v, dir + vc::rage::photo_cam::kOffDirPostFrame + vc::rage::photo_cam::kFrameOffPos + 12u + axis * 2u, sizeof(v));
         return v;
     }
 };
@@ -1066,18 +1106,31 @@ void TestPhotoCamHook() {
     pc::Pose pose{};
     pose.fovDeg = 20.0f;
 
-    // The camera exists but another one is on screen: never touched, not live.
+    // Another director is rendered: m_PostEffectFrame stays native, not live.
     pc::Publish(pose);
     img.EngineFrame();
-    CHECK(!pc::IsLive() && Near(img.F(pc::kOffFov), 42.0f));
+    CHECK(!pc::IsLive() && Near(img.PostF(pc::kFrameOffFov), 42.0f));
 
-    img.SetRendered(img.cam);
+    // Director rendered, but inactive flag (exiting Photo Mode): still not live and untouched.
+    img.SetRenderedDir(img.dir);
+    img.SetDirActive(false);
     img.EngineFrame();
-    CHECK(pc::IsLive() && Near(img.F(pc::kOffFov), 20.0f));
+    CHECK(!pc::IsLive() && Near(img.PostF(pc::kFrameOffFov), 42.0f));
 
+    // Active & rendered with scripted-scene alternate camera class (photoB, hash 0x7FCBDB51):
+    // drives m_PostEffectFrame (+0x180) while leaving m_Frame (+0x20) untouched so static cameras restore cleanly.
+    img.SetDirActive(true);
+    img.SetCamClassHash(0x7FCBDB51u);
+    img.EngineFrame();
+    CHECK(pc::IsLive() && Near(img.PostF(pc::kFrameOffFov), 20.0f) && Near(img.NativeF(pc::kFrameOffFov), 42.0f));
+    const pc::Stats st = pc::GetStats();
+    CHECK(st.installed && st.slotIntact && st.live && st.totalCalls == 3u && st.liveCalls == 1u &&
+          st.lastCamClassHash == 0x7FCBDB51u);
+
+    // Release restores native framing from untouched m_Frame (+0x20) on the very next frame.
     pc::Release();
     img.EngineFrame();
-    CHECK(pc::IsLive() && Near(img.F(pc::kOffFov), 42.0f));
+    CHECK(pc::IsLive() && Near(img.PostF(pc::kFrameOffFov), 42.0f));
 
     pc::Uninstall();
     CHECK(img.Slot() == original && !pc::IsLive());
@@ -1086,7 +1139,8 @@ void TestPhotoCamHook() {
 void TestSessionDrivesNativePhotoCam() {
     namespace pc = vc::rage::photo_cam;
     FakePhotoImage img;
-    img.SetRendered(img.cam);
+    img.SetRenderedDir(img.dir);
+    img.SetCamClassHash(0x7FCBDB51u); // Scripted/bed-scene Photo Mode camera class
     CHECK(img.Install());
     img.EngineFrame();
 
@@ -1097,26 +1151,40 @@ void TestSessionDrivesNativePhotoCam() {
     const vise_host_api_v1 host = MakeMockHost(world);
     vc::Config cfg{};
     cfg.moveDamping = 0.0f;
+    cfg.freezePlayer = true;
     vc::RageCamSession session;
 
     CHECK(session.Activate(&host, cfg));
     CHECK(session.Snapshot().camType == "PHOTO_MODE" && session.Snapshot().camIsRendering);
+    CHECK(!world.frozen); // Native Photo Mode never freezes ped (protects scripted/synced scenes)
     CHECK(world.nextCamId == 100 && !world.renderScriptCams); // no scripted camera at all
     img.EngineFrame();
-    CHECK(Near(img.F(pc::kOffPos), 16.0f) && img.Tile(0) == 2);
-    CHECK(Near(img.F(pc::kOffPos + 4u), 26.0f) && img.Tile(1) == 2);
-    CHECK(Near(img.F(pc::kOffFov), 34.0f));
+    CHECK(Near(img.PostF(pc::kFrameOffPos), 16.0f) && img.PostTile(0) == 2);
+    CHECK(Near(img.PostF(pc::kFrameOffPos + 4u), 26.0f) && img.PostTile(1) == 2);
+    CHECK(Near(img.PostF(pc::kFrameOffFov), 34.0f));
+    CHECK(Near(img.NativeF(pc::kFrameOffFov), 42.0f)); // m_Frame stays pristine
+
+    // Immediate optics setters publish directly to native Photo Mode without waiting for Tick().
+    session.SetFov(&host, cfg, 28.0f);
+    session.SetNearClip(&host, 0.25f);
+    img.EngineFrame();
+    CHECK(Near(img.PostF(pc::kFrameOffFov), 28.0f) && Near(img.PostF(pc::kFrameOffNear), 0.25f));
 
     vc::CamInput up{};
     up.move[1] = 1.0f;
     session.Tick(&host, up, cfg, 0.05f);
     img.EngineFrame();
-    CHECK(img.F(pc::kOffPos + 8u) > 12.0f);
+    CHECK(img.PostF(pc::kFrameOffPos + 8u) > 12.0f);
+
+    // Switching camera class mid-session (e.g. photoB -> photoA 0x12FB39D9) stays live seamlessly.
+    img.SetCamClassHash(0x12FB39D9u);
+    img.EngineFrame();
+    CHECK(pc::IsLive() && pc::GetStats().lastCamClassHash == 0x12FB39D9u);
 
     // END again: the native framing is back and the engine's camera is neither destroyed nor deactivated.
     session.Deactivate(&host, cfg);
     img.EngineFrame();
-    CHECK(Near(img.F(pc::kOffFov), 42.0f) && world.destroyedCamId == 0);
+    CHECK(Near(img.PostF(pc::kFrameOffFov), 42.0f) && world.destroyedCamId == 0);
 
     // Photo Mode closed while driving: the session lets go of the user's input by itself.
     CHECK(session.Activate(&host, cfg));

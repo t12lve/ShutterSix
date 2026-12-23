@@ -7,7 +7,7 @@ RAW-grade EXR captures, 35mm optics, 45 3D `.cube` LUTs, multi-pass DLSS 5 filte
 
 **English** · [Français](README.fr.md) · [Interactive HTML Guide (FR)](docs/GUIDE.html) · [ShutterSIX MCP Guide — Beta (EN)](docs/MCP_GUIDE_EN.md) · [Guide ShutterSIX MCP — Bêta (FR)](docs/MCP_GUIDE_FR.md) · [Live Demo (YouTube)](https://youtu.be/ETZ5jntNiRg) · [Changelog](CHANGELOG.md)
 
-`v0.5.0` · `GPL-3.0` · `VODKA & VISE` · `ReShade 6.9.1 Bundled` · `ShutterSIX MCP (Beta)` · `Zero Telemetry`
+`v0.6.0` · `GPL-3.0` · `VODKA & VISE` · `ReShade 6.9.1 Bundled` · `ShutterSIX MCP (Beta)` · `Zero Telemetry`
 
 </div>
 
@@ -27,7 +27,7 @@ GTA VI looks unreal out of the box, but the built-in camera puts guardrails on a
 ## Everything ShutterSix does
 
 ### Optics & Camera Control
-- **Native Photo Mode Takeover:** Press `End` right inside GTA VI's built-in Photo Mode. ShutterSix inherits the exact framing, keeps the engine's pause intact, and gives you full 6-DoF movement without freezing or breaking the UI. Press `End` again to hand the camera straight back.
+- **Universal Native Photo Mode Takeover & Cutscene Photo Mode Anywhere:** Press `End` inside GTA VI's built-in Photo Mode in **every situation** — free roam, vehicles, interiors, scripted animations, and interactive scenes (hooks `camPhotoModeDirector` directly, restoring exact native framing on exit) — or activate FreeCam straight inside cutscenes with script-safe `0.0001x` auto-slow time, 12 native GTA VI Photo Mode filters, and non-destructive composition framing guides (`2.39:1`, `16:9`, `4:5`, `1:1`, `9:16`, rule of thirds, center mark).
 - **Unlocked 6-DoF No-Clip Flight:** Smooth damped flight through interiors, glass, vehicles, and terrain, with `STREAMING::SET_FOCUS_POS_AND_VEL` keeping high-res assets loaded wherever the lens goes.
 - **True 35mm Full-Frame Focal Math (`1.0°–145.0°` vFOV):** 9 quick prime stops (`12 / 16 / 24 / 35 / 50 / 85 / 135 / 300 / 600 mm`), logarithmic scroll-wheel zoom, and smooth **Gamepad `D-pad Up/Down` zoom**.
 - **Optical Fisheye:** Stereographic, Equidistant, and Equisolid lens projections with strength, auto-crop or circular vignette, lateral chromatic dispersion, and automatic ultra-wide vFOV boost (`130°–145°`) inside `ShutterSix_Optics.fx`.
@@ -138,13 +138,13 @@ Keyboard layout is auto-detected on first run and **every key is rebindable live
 ## Installation
 
 ### Option 1 — Classic Windows Installer (Recommended)
-Run **`ShutterSix-Setup-v0.5.0.exe`** (Inno Setup 6, no admin required, clean Windows uninstaller):
+Run **`ShutterSix-Setup-v0.6.0.exe`** (Inno Setup 6, no admin required, clean Windows uninstaller):
 1. Auto-detects your **VODKA** (`mods\`) or **VISE** (`plugins\`) folder (if you pick `mods\` directly, it auto-normalizes one level up so nothing nests).
 2. Bundles official **ReShade 6.9.1 Add-on Support** + pre-configured `ShutterSix_Default.ini` + `ShutterSix_Optics.fx` (warns if a custom `dxgi.dll` is already present).
 3. Lets you toggle **ShutterSixPLUS (40 free LUTs)** and the optional **ShutterSIX MCP (Beta)** (`ShutterSix_MCP\`) and drops offline guides into `ShutterSix_Docs\`.
 
 ### Option 2 — ZIP / PowerShell Installer
-Extract `ShutterSix-v0.5.0-Full-With-ShutterSixPLUS.zip` (or `Core.zip`) and run:
+Extract `ShutterSix-v0.6.0-Full-With-ShutterSixPLUS.zip` (or `Core.zip`) and run:
 ```powershell
 .\install_shuttersix.ps1
 # Or non-interactive:
