@@ -83,6 +83,11 @@ void TestStickCurve() {
     CHECK(Near(y, 0.125f));
     vc::ApplyStickCurve(23170, 23170, 0, 0.0f, x, y);
     CHECK(Near(std::sqrt(x * x + y * y), 1.0f, 2e-3f));
+    CHECK(vc::PadRollDir(0x0008u, false) == 1.0f);           // D-pad Right tilts like RB
+    CHECK(vc::PadRollDir(0x0004u, false) == -1.0f);          // D-pad Left tilts like LB
+    CHECK(vc::PadRollDir(0x0200u | 0x0008u, false) == 1.0f); // both together do not double the rate
+    CHECK(vc::PadRollDir(0x0008u, true) == 0.0f);            // the open drawer owns the D-pad
+    CHECK(vc::PadRollDir(0x0200u, true) == 1.0f);            // RB / LB still tilt with the drawer open
     CHECK(vc::ApplyTriggerCurve(30, 30) == 0.0f);
     CHECK(Near(vc::ApplyTriggerCurve(255, 30), 1.0f));
 }

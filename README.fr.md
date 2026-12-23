@@ -122,9 +122,9 @@ La disposition clavier est détectée automatiquement au premier lancement et **
 | Déplacement horizontal | `Z` `Q` `S` `D` | `W` `A` `S` `D` | Stick gauche |
 | Monter / Descendre | `6` / `5` | `6` / `5` | `RT` / `LT` |
 | Regarder | Souris | Souris | Stick droit |
-| Roulis gauche / droite | `1` / `2` | `1` / `2` | `LB` / `RB` |
+| Roulis gauche / droite | `1` / `2` | `1` / `2` | `D-pad Gauche` / `D-pad Droite` *(tiroir fermé)* ou `LB` / `RB` |
 | Vitesse rapide / Micro-précision | `Shift` / `Ctrl` | `Shift` / `Ctrl` | Clic stick gauche (`LS`) |
-| Vitesse + / − | `+` / `-` | `+` / `-` | `D-pad Droite` / `D-pad Gauche` |
+| Vitesse + / − | `+` / `-` | `+` / `-` | — |
 | Réinitialiser roulis & FOV | `B` | `B` | `Y` ou `R3` |
 | Téléporter le joueur ici | `Ctrl+T` | `Ctrl+T` | `LB + RB + A` |
 | Timestop (Pause / Reprise) | `P` / `Numpad 0` | `P` / `Numpad 0` | — |

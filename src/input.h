@@ -35,6 +35,13 @@ inline float ApplyTriggerCurve(int raw, int threshold) {
     return std::min(static_cast<float>(raw - threshold) / static_cast<float>(255 - threshold), 1.0f);
 }
 
+// Roll direction: D-pad Right / RB = +1, D-pad Left / LB = -1. The open drawer keeps the D-pad for navigation.
+inline float PadRollDir(uint16_t buttons, bool uiOpen) {
+    const uint16_t right = uiOpen ? 0x0200u : 0x0208u; // RB | D-pad Right
+    const uint16_t left = uiOpen ? 0x0100u : 0x0104u;  // LB | D-pad Left
+    return ((buttons & right) ? 1.0f : 0.0f) - ((buttons & left) ? 1.0f : 0.0f);
+}
+
 struct MenuInput {
     int navY = 0;           // -1 up, +1 down (with hold-to-repeat)
     int adjustX = 0;        // -1 left, +1 right (with hold-to-repeat)

@@ -699,14 +699,13 @@ CamInput Poll(const Config& cfg, float dt, bool focused, bool textInputActive) {
         in.lookDeg[1] -= ry * cfg.padLookRate * safeDt * (cfg.padInvertY ? -1.0f : 1.0f);
 
         auto held = [&g](WORD b) { return (g.wButtons & b) ? 1.0f : 0.0f; };
-        in.lookDeg[2] += (held(XINPUT_GAMEPAD_RIGHT_SHOULDER) - held(XINPUT_GAMEPAD_LEFT_SHOULDER)) * cfg.rollRate * safeDt;
+        in.lookDeg[2] += PadRollDir(g.wButtons, uiOpen) * cfg.rollRate * safeDt;
         if (!uiOpen) {
             // D-pad Up zooms IN (longer focal length), D-pad Down zooms OUT smoothly across 12mm..600mm.
             const float padZoomDir = held(XINPUT_GAMEPAD_DPAD_UP) - held(XINPUT_GAMEPAD_DPAD_DOWN);
             if (padZoomDir != 0.0f) {
                 in.wheelNotches += padZoomDir * (cfg.fovRate / 3.0f) * safeDt;
             }
-            in.speedSteps += ((pressed & XINPUT_GAMEPAD_DPAD_RIGHT) ? 1 : 0) - ((pressed & XINPUT_GAMEPAD_DPAD_LEFT) ? 1 : 0);
             const WORD chordMask = static_cast<WORD>((ctrl.padChordMod1 & 0xFFFFu) | (ctrl.padChordMod2 & 0xFFFFu));
             const bool chordHeld = (chordMask != 0) && ((buttons & chordMask) == chordMask);
             // Bare A (not LB + RB + A teleport chord) triggers ShutterSix capture while FreeCam is active.

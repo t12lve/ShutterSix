@@ -122,9 +122,9 @@ Keyboard layout is auto-detected on first run and **every key is rebindable live
 | Move Horizontal | `W` `A` `S` `D` | `Z` `Q` `S` `D` | Left Stick |
 | Ascend / Descend | `6` / `5` | `6` / `5` | `RT` / `LT` |
 | Look | Mouse | Mouse | Right Stick |
-| Roll Left / Right | `1` / `2` | `1` / `2` | `LB` / `RB` |
+| Roll Left / Right | `1` / `2` | `1` / `2` | `D-pad Left` / `D-pad Right` *(drawer closed)* or `LB` / `RB` |
 | Fast / Micro-Precision Speed | `Shift` / `Ctrl` | `Shift` / `Ctrl` | `LS` Click |
-| Flight Speed + / − | `+` / `-` | `+` / `-` | `D-pad Right` / `D-pad Left` |
+| Flight Speed + / − | `+` / `-` | `+` / `-` | — |
 | Reset Camera (Roll & FOV) | `B` | `B` | `Y` or `R3` |
 | Teleport Player to Camera | `Ctrl+T` | `Ctrl+T` | `LB + RB + A` |
 | Timestop (Pause / Resume) | `P` / `Numpad 0` | `P` / `Numpad 0` | — |

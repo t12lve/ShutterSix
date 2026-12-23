@@ -78,7 +78,7 @@ std::string BuildDefaultIni(bool isAzerty) {
        << "[camera]\n"
        << "base_speed=18       ; meters/s at 1.0x\n"
        << "speed_default=1     ; 0.05 - 50\n"
-       << "speed_step=1.25     ; multiplier per +- press, D-pad left/right\n"
+       << "speed_step=1.25     ; multiplier per +- press\n"
        << "boost_mult=4\n"
        << "slow_mult=0.15      ; Ctrl micro-precision speed multiplier\n"
        << "move_damping=8      ; exponential velocity damping (0 = instant)\n"
