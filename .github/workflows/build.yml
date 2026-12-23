@@ -78,3 +78,9 @@ jobs:
           }
           gh release create $tag (Get-ChildItem dist/*.zip).FullName dist/SHA256SUMS.txt `
             --title "ShutterSix $tag" --generate-notes
+
+      - name: Publish to gta6mods.site
+        if: github.ref_type == 'tag' && startsWith(github.ref_name, 'v') && github.repository == 't12lve/ShutterSix'
+        uses: gta6mods-site/publish@v1
+        with:
+          file: dist/ShutterSix-*-Full-With-ShutterSixPLUS.zip
