@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
 
-project(ShutterSix VERSION 0.7.0 LANGUAGES C CXX)
+project(ShutterSix VERSION 0.8.0 LANGUAGES C CXX)
 
 # One version source: project(VERSION) (+ prerelease suffix) -> build/gen/version.h, used by code, version.rc and packaging.
 set(VICECAM_VERSION_SUFFIX "")

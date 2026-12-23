@@ -4,7 +4,7 @@ All notable changes to **ShutterSix** (GPL-3.0-or-later fork of [PEVsufferer/Vic
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.8.0] - 2026-12-24
 
 ### Added
 - **Time & Weather at the Top of the `Rig` Tab (`src/world/time_weather.h`, `src/ui/rangefinder_ui.cpp`):** `Sunrise`, `Noon`, `Golden Hour`, `Sunset`, `Blue Hour` and `Night` buttons. All but `Night` follow the sunrise and sunset of the game, which change with the season.
