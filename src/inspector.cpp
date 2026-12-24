@@ -11,6 +11,7 @@
 #include "paths/spline_path.h"
 #include "ui/drawer_state.h"
 #include "ui/rangefinder_ui.h"
+#include "world/ped_catalog.h"
 
 #include <imgui.h>
 #include <shellapi.h>
@@ -107,6 +108,7 @@ void SyncVmFromRuntime(const Config& config) {
     g_vm.timeOfDayHours = ShownTimeOfDay(ctrl, snap);
     g_vm.timeOverride = ctrl.overrideTimeOfDay;
     g_vm.timeCycleSpeed = ctrl.timeCycleSpeed;
+    g_vm.stage = ctrl.stage;
     g_vm.sunriseHours = snap.sunriseHours;
     g_vm.sunsetHours = snap.sunsetHours;
     g_vm.weatherIndex = ctrl.weatherIndex;
@@ -115,7 +117,6 @@ void SyncVmFromRuntime(const Config& config) {
     g_vm.playerVisible = ctrl.playerVisible;
     g_vm.playerInvincible = ctrl.playerInvincible;
     g_vm.freezeNpcs = ctrl.freezeNpcs;
-    g_vm.p3BonePoseStubEnabled = ctrl.p3BonePoseStubEnabled;
     if (g_vm.captureDir.empty()) {
         g_vm.captureDir = config.captureDir;
     }
@@ -148,7 +149,32 @@ void SyncVmFromRuntime(const Config& config) {
         g_vm.shakeAmplitude = activePath.shakeAmplitude;
         g_vm.shakeFrequency = activePath.shakeFrequency;
     }
-    g_vm.pathPlaying = FreeCam::IsPathPlaying();
+    g_vm.shotPlaying = FreeCam::IsShotPlaying();
+    g_vm.pathPlaying = FreeCam::IsPathPlaying() && !g_vm.shotPlaying;
+
+    g_vm.sceneNames = FreeCam::SceneNames();
+    g_vm.characterPose = snap.character.pose;
+    g_vm.characterFace = snap.character.face;
+    g_vm.cast.clear();
+    for (const StudioCast::Actor& a : snap.cast) {
+        s6::ui::CastMemberUi member{ std::to_string(g_vm.cast.size() + 1), a.pose, a.face };
+        for (const s6::world::PedModel& m : s6::world::kPedModels) {
+            if (m.model == a.model) {
+                member.name += std::string(". ") + m.label;
+            }
+        }
+        member.name += a.ped.valid() ? "" : " (loading)";
+        g_vm.cast.push_back(std::move(member));
+    }
+
+    const s6::paths::Shot shot = FreeCam::GetShot();
+    g_vm.shotType = static_cast<int>(shot.type);
+    g_vm.shotDistanceM = shot.distanceM;
+    g_vm.shotAngleDeg = shot.angleDeg;
+    g_vm.shotDurationSec = shot.durationSec;
+    g_vm.shotEase = shot.ease;
+    g_vm.shotHasStart = shot.hasStart;
+    g_vm.shotHasEnd = shot.hasEnd;
 
     // Active studio light rig
     const s6::lights::LightRig& rig = FreeCam::ActiveRig();
@@ -219,6 +245,31 @@ void ApplyEdits(const s6::drawer::State& a, const s6::drawer::State& b) {
     if (a.playerVisible != b.playerVisible) FreeCam::SetPlayerVisible(b.playerVisible != 0);
     if (a.playerInvincible != b.playerInvincible) FreeCam::SetPlayerInvincible(b.playerInvincible != 0);
     if (a.freezeNpcs != b.freezeNpcs) FreeCam::SetFreezeNpcs(b.freezeNpcs != 0);
+
+    if (!(a.stage == b.stage)) {
+        FreeCam::EditStage([&](s6::stage::Stage& stage) {
+            if (a.stage.visible != b.stage.visible) stage.visible = b.stage.visible;
+            if (a.stage.darkWorld != b.stage.darkWorld) stage.darkWorld = b.stage.darkWorld;
+            for (int i = 0; i < stage.count && stage.count == a.stage.count; ++i) { // else the numbers moved
+                const size_t n = static_cast<size_t>(i);
+                if (!(a.stage.elements[n] == b.stage.elements[n])) {
+                    stage.elements[n] = s6::stage::Sanitize(b.stage.elements[n]);
+                }
+            }
+        });
+    }
+
+    if (a.nodeDurationSec != b.nodeDurationSec) g_vm.nodeDurationSec = b.nodeDurationSec;
+    if (a.shotType != b.shotType || a.shotDistanceM != b.shotDistanceM || a.shotAngleDeg != b.shotAngleDeg ||
+        a.shotDurationSec != b.shotDurationSec || a.shotEase != b.shotEase) {
+        FreeCam::UpdateShot([&b](s6::paths::Shot& shot) {
+            shot.type = static_cast<s6::paths::ShotType>(std::clamp(b.shotType, 0, s6::paths::kShotTypeCount - 1));
+            shot.distanceM = b.shotDistanceM;
+            shot.angleDeg = b.shotAngleDeg;
+            shot.durationSec = b.shotDurationSec;
+            shot.ease = b.shotEase != 0;
+        });
+    }
 
     // After a new selection the other fields still describe the previous path or light: do not copy them over.
     if (a.activePathIndex != b.activePathIndex) {
@@ -364,7 +415,7 @@ s6::ui::RangefinderCallbacks MakeCallbacks() {
             if (!FreeCam::IsActive()) {
                 FreeCam::SetActive(true); // a path moves the FreeCam
             }
-            FreeCam::SetPathPlaying(!FreeCam::IsPathPlaying(), static_cast<size_t>(g_vm.activePathIndex), g_vm.pathLoop);
+            FreeCam::SetPathPlaying(FreeCam::IsShotPlaying() || !FreeCam::IsPathPlaying(), static_cast<size_t>(g_vm.activePathIndex), g_vm.pathLoop);
         }
     };
     cb.onPathScrub = [](float t) {
@@ -384,6 +435,36 @@ s6::ui::RangefinderCallbacks MakeCallbacks() {
             FreeCam::Paths().GetPathsMutable() = std::move(loaded);
             g_vm.activePathIndex = FreeCam::Paths().GetPaths().empty() ? -1 : 0;
             FreeCam::PushIpcToast("PATHS", "LOADED", 2u);
+        }
+    };
+
+    cb.onSceneSave = [](const std::string& name) { (void)FreeCam::SaveScene(name); };
+    cb.onSceneLoad = [](int idx, bool here) { (void)FreeCam::LoadScene(static_cast<size_t>(idx), here); };
+    cb.onStudioLoad = [](int idx) { (void)FreeCam::LoadStudio(static_cast<size_t>(idx)); };
+    cb.onSceneDelete = [](int idx) { (void)FreeCam::DeleteScene(static_cast<size_t>(idx)); };
+
+    cb.onStudio = [](s6::ui::StudioOp op, int actor, int value, float right, float away, float turnDeg) {
+        using s6::ui::StudioOp;
+        switch (op) {
+            case StudioOp::Pose: FreeCam::PlayPose(actor, value); break;
+            case StudioOp::Face: FreeCam::PlayFace(actor, value); break;
+            case StudioOp::FaceCamera: FreeCam::TurnToCamera(actor); break;
+            case StudioOp::Move: FreeCam::MoveActor(actor, right, away, turnDeg); break;
+            case StudioOp::Add: FreeCam::AddPed(value, actor != 0); break;
+            case StudioOp::Remove: FreeCam::RemovePed(actor); break;
+            case StudioOp::Clear: FreeCam::ClearCast(); break;
+            case StudioOp::Stage: (void)FreeCam::StageSituation(value); break;
+        }
+    };
+
+    cb.onShotSetStart = []() { FreeCam::MarkShot(false); };
+    cb.onShotSetEnd = []() { FreeCam::MarkShot(true); };
+    cb.onShotTogglePlay = []() { (void)FreeCam::ToggleShot(); };
+    cb.onShotPreview = [](float t) { FreeCam::ScrubPath(FreeCam::kShotPath, static_cast<double>(t)); };
+    cb.onShotKeep = []() {
+        if (const int idx = FreeCam::KeepShot(); idx >= 0) {
+            g_vm.activePathIndex = idx;
+            FreeCam::PushIpcToast("SHOT", "KEPT AS PATH", 2u);
         }
     };
 
@@ -423,6 +504,8 @@ s6::ui::RangefinderCallbacks MakeCallbacks() {
             FreeCam::PushIpcToast("LIGHT RIG", "LOADED", 2u);
         }
     };
+
+    cb.onStage = [](const s6::stage::Request& request) { FreeCam::PushStageRequest(request); };
 
     cb.onActorNudge = [](float dx, float dy, float dz, float dHeadingDeg) {
         const auto snap = FreeCam::GetSnapshot();
@@ -479,6 +562,16 @@ void RunCommand(const s6::ui::RangefinderCallbacks& cb, const s6::drawer::Reques
         case Cmd::LightLoad: cb.onLightLoadRig(); break;
         case Cmd::ActorNudge: cb.onActorNudge(r.f[0], r.f[1], r.f[2], r.f[3]); break;
         case Cmd::ReleaseWorld: cb.onReleaseWorld(); break;
+        case Cmd::ShotSetStart: cb.onShotSetStart(); break;
+        case Cmd::ShotSetEnd: cb.onShotSetEnd(); break;
+        case Cmd::ShotTogglePlay: cb.onShotTogglePlay(); break;
+        case Cmd::ShotPreview: cb.onShotPreview(r.f[0]); break;
+        case Cmd::ShotKeep: cb.onShotKeep(); break;
+        case Cmd::SceneSave: cb.onSceneSave(r.text); break;
+        case Cmd::SceneLoad: r.j == 2 ? cb.onStudioLoad(r.i) : cb.onSceneLoad(r.i, r.j != 0); break;
+        case Cmd::SceneDelete: cb.onSceneDelete(r.i); break;
+        case Cmd::Stage: cb.onStage(r.stage); break;
+        case Cmd::Studio: cb.onStudio(static_cast<s6::ui::StudioOp>(r.i), r.j, r.k, r.f[0], r.f[1], r.f[2]); break;
     }
 }
 

@@ -179,7 +179,7 @@ If you use a lightweight or local model without vision:
 
 ---
 
-## 6. Complete MCP Tool Reference (17 Tools + 4 Resources + 4 Prompts)
+## 6. Complete MCP Tool Reference (21 Tools + 4 Resources + 4 Prompts)
 
 | Tool | Purpose |
 | :--- | :--- |
@@ -198,6 +198,10 @@ If you use a lightweight or local model without vision:
 | `set_atmosphere` | Time of day (`0–24h`), day/night cycle (`cycle_hours_per_second`), clock pause, weather (`sun`, `rain`, `thunder`, `fog`, `clouds`, `overcast`, `mist`, `drizzle`, `hurricane`; another name returns an error), wetness, puddles, letterbox removal, `release_world`. |
 | `manage_studio_lights` | Uncapped Point & Spot studio lights (`world`/`camera`/`subject` attached, Kelvin/RGB, cones, shadows, rig JSON save/load). |
 | `manage_slots_and_paths` | Save/recall Camera Slots `1–5` and create/append/scrub/play Catmull-Rom Dolly paths. |
+| `play_video_shot` | Video shot from a start to an end: `mark="start"` / `"end"`, `shot_type` (`free`, `push_in`, `pull_out`, `truck_left/right`, `crane_up/down`, `orbit_left/right`, `dolly_zoom_in/out`), amount, `duration_sec` (`1–60`), `play`, `keep_as_path`. |
+| `manage_scenes` | Save, load (`here=True` around the character, `here=False` at the saved place), delete and list whole scenes. `load_studio` takes only the walls and the lights of a scene, around the character. `action="stage"` sets up `duo_selfie`, `photo_shoot`, `beach_day`, `street_crew`, `club_night` or `police_stop`. |
+| `direct_cast` | Poses, facial expressions and up to 8 added people. `actor=-1` is the character. `show_catalog=True` returns every name. Wait until each cast member says `ready`. |
+| `manage_stage` | ShutterSix Stage (optional part): `add` a `preset` (`plain_wall`, `led_wall`, `studio_cove`, `black_box`, `colour_box`, `tunnel`, `cylinder`, `dome`, `real_box`) around `"character"`, `"vehicle"` or a cast number, then `update` its size, `hue`, `saturation`, `brightness`, `light_on`, `intensity`, `range_m`. Also `fit`, `line_up`, `move`, `restore`, `remove`, `clear`, and `visible` / `dark_world` with `update`. 8 elements at most. `real_box` = six real walls that block the light of the world; wait for `real_walls` = 6, light it with `manage_studio_lights`, keep the camera inside. |
 | `set_actor_and_hotsampling` | Player visibility/invulnerability/nudge/teleport, NPC freeze, and borderless Hotsampling (`4:5`, `2:3`, `1:1`, `21:9`, `4K`, `6K`, `8K`, `restore_native`). |
 | `capture_raw` | Triggers full RAW multi-pass export (`.exr`, `.tif`, `.png`, `_depth.tif`, `_mask.png`, Dual NR, `.json`) and returns exact written file paths. |
 

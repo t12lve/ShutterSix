@@ -7,4 +7,7 @@ namespace shuttersix::tests {
 /// Prints PASS/FAIL lines to stdout and returns the number of failed assertions (0 on full pass).
 int RunShutterSixUnitTests();
 
+/// Data and geometry of ShutterSix Stage (stage_tests.cpp).
+int RunStageTests();
+
 } // namespace shuttersix::tests

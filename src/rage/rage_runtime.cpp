@@ -7,6 +7,7 @@
 
 #include "fault_guard.h"
 #include "inline_hook.h"
+#include "ped_spawn.h"
 #include "photo_cam.h"
 #include "time_fold.h"
 #include "script_scheduler.h"
@@ -748,6 +749,8 @@ struct ScanProgramTaskFlagsContext {
     uintptr_t program = 0u;
     uint32_t rangeCount = 0u;
     uint8_t flags = 0u;
+    uint32_t pedToken = 0u; // names the ped creation task to the game, 0 = not found
+    uint32_t objectToken = 0u;
 };
 
 void ScanProgramTaskFlagsThunk(void* user) {
@@ -805,8 +808,14 @@ void ScanProgramTaskFlagsThunk(void* user) {
                             sizeof(h));
                 if (h == kScriptPedTaskTypeHash) {
                     flags |= kScriptTaskFlagPed;
+                    if (ctx.pedToken == 0u) {
+                        ctx.pedToken = first + t;
+                    }
                 } else if (h == kScriptObjectTaskTypeHash) {
                     flags |= kScriptTaskFlagObject;
+                    if (ctx.objectToken == 0u) {
+                        ctx.objectToken = first + t;
+                    }
                 } else if (h == kScriptVehicleTaskTypeHash) {
                     flags |= kScriptTaskFlagVehicle;
                 }
@@ -832,6 +841,19 @@ uint8_t LookupProgramTaskFlagsLocked(uintptr_t prog, uint32_t rangeCount) noexce
             }
             return scanCtx.flags;
         });
+}
+
+// Ped and object creation need the token of the script that runs now. Scanned only while a creation waits.
+void StepPedSpawn(void* scriptThread, uintptr_t program, uint32_t rangeCount) noexcept {
+    if (!ped_spawn::Waiting()) {
+        return;
+    }
+    ScanProgramTaskFlagsContext scan{ program, rangeCount, 0u };
+    if (InvokeGuarded(ScanProgramTaskFlagsThunk, &scan).faulted) {
+        return;
+    }
+    ped_spawn::Step(&g_hostApi, { reinterpret_cast<uintptr_t>(scriptThread), scan.pedToken,
+                                  static_cast<uintptr_t>(g_bridge.imageBase), scan.objectToken });
 }
 
 // ------------------------- Native invoker & standalone vise_host_api_v1
@@ -971,6 +993,9 @@ void ScriptTickDetour(void* scriptThread) {
                             }
                             const double dtSec = g_bridge.scheduler.CommitDispatch(now);
                             inTick = true;
+                            if (vmRunning && hasPed) {
+                                StepPedSpawn(scriptThread, probe.program, probe.rangeCount);
+                            }
                             g_bridge.onTick(&g_hostApi, static_cast<float>(dtSec));
                             inTick = false;
                             g_bridge.totalTicks.fetch_add(1u, std::memory_order_relaxed);

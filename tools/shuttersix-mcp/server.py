@@ -47,6 +47,10 @@ WORKFLOW FOR FAST, ACCURATE PHOTOS (especially for single-sentence user requests
    `set_color_and_luts`, or `set_atmosphere`, and finish with `capture_raw()`.
 3. Never invent 3D world coordinates when framing the player: use `shoot_photo` or `frame_subject(target="player")`.
 4. Never guess raw `dof_focus_dist` values: leave `autofocus=True` in `shoot_photo` or call `sample_depth(..., apply_focus=True)`.
+5. For people in the picture: `manage_scenes(action="stage", situation=...)` sets up a whole scene around the character,
+   `direct_cast` adds people and gives poses and facial expressions. Wait until each cast member says `ready`.
+6. For a studio look or a plain background: `manage_stage(action="add", preset=...)` puts a wall or a hollow volume around the subject.
+   `manage_stage(action="update", dark_world=True)` takes the daylight away.
 """.strip()
 
 mcp = FastMCP("ShutterSIX MCP", instructions=SERVER_INSTRUCTIONS)
@@ -759,6 +763,141 @@ def manage_slots_and_paths(
     if name is not None:
         args["name"] = name
     return _call("dolly_path", args)
+
+
+@mcp.tool()
+def play_video_shot(
+    mark: Literal["start", "end"] | None = None,
+    shot_type: Literal[
+        "free", "push_in", "pull_out", "truck_left", "truck_right", "crane_up", "crane_down",
+        "orbit_left", "orbit_right", "dolly_zoom_in", "dolly_zoom_out",
+    ] | None = None,
+    distance_m: float | None = None,
+    angle_deg: float | None = None,
+    duration_sec: float | None = None,
+    soft_start_and_stop: bool | None = None,
+    play: bool | None = None,
+    keep_as_path: bool = False,
+) -> dict[str, Any]:
+    """Video shot from a start to an end. Frame the start and call mark='start'. For 'free', frame the end and call mark='end'.
+    The other types compute their end from distance_m (or angle_deg for the orbits). play=True starts it, False stops it."""
+    args: dict[str, Any] = {"action": "shot"}
+    for key, value in (
+        ("mark", mark), ("type", shot_type), ("distance_m", distance_m), ("angle_deg", angle_deg),
+        ("duration_sec", duration_sec), ("ease", soft_start_and_stop), ("play", play),
+    ):
+        if value is not None:
+            args[key] = value
+    if keep_as_path:
+        args["keep"] = True
+    return _call("dolly_path", args)
+
+
+@mcp.tool()
+def manage_scenes(
+    action: Literal["list", "save", "load", "load_studio", "delete", "stage"] = "list",
+    name: str = "Scene",
+    index: int = 0,
+    here: bool = True,
+    situation: Literal["duo_selfie", "photo_shoot", "beach_day", "street_crew", "club_night", "police_stop"] | None = None,
+) -> dict[str, Any]:
+    """Saves and loads whole scenes: camera, time, weather, filter, LUT, lens, lights, pose, expression and cast.
+    load with here=True rebuilds the scene around the character, here=False at the place where it was saved.
+    load_studio takes only the walls and the lights of the scene and puts them around the character: a studio to use again.
+    action='stage' sets up a ready-made situation around the character. It replaces the current cast and lights."""
+    args: dict[str, Any] = {"action": action, "name": name, "index": int(index), "here": here}
+    if situation is not None:
+        args["situation"] = situation
+    return _call("scenes", args)
+
+
+@mcp.tool()
+def direct_cast(
+    actor: int = -1,
+    pose: str | None = None,
+    face: str | None = None,
+    turn_to_camera: bool = False,
+    move_right_m: float = 0.0,
+    move_away_m: float = 0.0,
+    turn_deg: float = 0.0,
+    add_ped: str | None = None,
+    at_camera: bool = True,
+    remove: bool = False,
+    clear_cast: bool = False,
+    show_catalog: bool = False,
+) -> dict[str, Any]:
+    """Poses, facial expressions and extra people (8 at most). actor=-1 is the player character, 0.. a member of `cast`.
+    show_catalog=True returns every pose, face and ped model name; 'none' stops a pose or an expression.
+    add_ped puts someone 2.5 m in front of the camera, or beside the character with at_camera=False.
+    Moves are in metres as the camera sees them. All of it ends 10 s after FreeCam and Photo Mode are both closed."""
+    args: dict[str, Any] = {"actor": int(actor)}
+    if pose is not None:
+        args["pose"] = pose
+    if face is not None:
+        args["face"] = face
+    if turn_to_camera:
+        args["turn_to_camera"] = True
+    if move_right_m or move_away_m or turn_deg:
+        args["move"] = {"right_m": float(move_right_m), "away_m": float(move_away_m), "turn_deg": float(turn_deg)}
+    if add_ped is not None:
+        args["add_ped"] = add_ped
+        args["at_camera"] = at_camera
+    if remove:
+        args["remove"] = True
+    if clear_cast:
+        args["clear_cast"] = True
+    if show_catalog:
+        args["catalog"] = True
+    return _call("set_actor", args)
+
+
+@mcp.tool()
+def manage_stage(
+    action: Literal["list", "add", "update", "fit", "line_up", "move", "restore", "remove", "clear"] = "list",
+    index: int | None = None,
+    preset: Literal[
+        "plain_wall", "led_wall", "studio_cove", "black_box", "colour_box", "tunnel", "cylinder", "dome",
+        "real_box",
+    ] | None = None,
+    around: str | int = "character",
+    width_m: float | None = None,
+    depth_m: float | None = None,
+    height_m: float | None = None,
+    hue: float | None = None,
+    saturation: float | None = None,
+    brightness: float | None = None,
+    light_on: bool | None = None,
+    intensity: float | None = None,
+    range_m: float | None = None,
+    enabled: bool | None = None,
+    visible: bool | None = None,
+    dark_world: bool | None = None,
+    move_right_m: float = 0.0,
+    move_away_m: float = 0.0,
+    move_up_m: float = 0.0,
+    turn_deg: float = 0.0,
+) -> dict[str, Any]:
+    """ShutterSix Stage: walls, LED walls, studio coves and hollow volumes around a subject (8 at most, drawn by ReShade).
+    real_box is different: six real concrete walls in the game (2 to 15 m). It blocks the sun, the sky and the street lights, so
+    only the lights inside count (manage_studio_lights). It hides the subject from outside: keep the camera inside.
+    add places a preset around 'character', 'vehicle' or a cast number and gives it a size. fit does it again, line_up puts the
+    element in front of the camera, move works as the camera sees it, restore gives back the values of the preset.
+    update changes the element `index`: size, hue 0-360, saturation and brightness 0-1, light_on, intensity 0-20, range_m 1-50.
+    update also sets visible (whole stage) and dark_world (midnight while the stage is on screen; the real hour comes back).
+    The stage shows only while FreeCam or native Photo Mode is open, and covers the menus of the game."""
+    args: dict[str, Any] = {"action": action}
+    if action in ("add", "fit", "line_up"):
+        args["around"] = around
+    if action == "move":
+        args.update(right_m=float(move_right_m), away_m=float(move_away_m), up_m=float(move_up_m), turn_deg=float(turn_deg))
+    for key, value in (
+        ("index", index), ("preset", preset), ("width_m", width_m), ("depth_m", depth_m), ("height_m", height_m),
+        ("hue", hue), ("saturation", saturation), ("brightness", brightness), ("light_on", light_on),
+        ("intensity", intensity), ("range_m", range_m), ("enabled", enabled), ("visible", visible), ("dark_world", dark_world),
+    ):
+        if value is not None:
+            args[key] = value
+    return _call("stage", args)
 
 
 @mcp.tool()

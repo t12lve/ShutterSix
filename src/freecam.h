@@ -6,6 +6,7 @@
 
 #include "config.h"
 #include "lights/light_rig.h"
+#include "paths/shot_presets.h"
 #include "paths/spline_path.h"
 #include "rage/rage_runtime.h"
 #include "rage_cam_session.h"
@@ -136,6 +137,16 @@ void SetPlayerInvincible(bool invincible);
 void SetFreezeNpcs(bool freeze);
 void RepositionPlayer(float x, float y, float z, float headingDeg);
 
+// Poses and expressions. actor: StudioCast::kCharacter, or the number of a ped in SessionSnapshot::cast.
+void PlayPose(int actor, int pose); // s6::world::kPoses, 0 stops it
+void PlayFace(int actor, int face); // s6::world::kFaces, 0 gives the face back to the game
+void TurnToCamera(int actor);
+void MoveActor(int actor, float right, float forward, float turnDeg); // metres, as the camera sees them
+void AddPed(int model, bool atCamera); // s6::world::kPedModels. In front of the camera, or beside the character
+void RemovePed(int actor);
+void ClearCast();
+bool StageSituation(int index); // s6::world::kSituations
+
 // Capture shutter trigger (bumps IPC captureReqSeq).
 void TriggerShutter();
 
@@ -143,6 +154,30 @@ void TriggerShutter();
 bool SaveSlot(size_t slotIndex);
 bool RecallSlot(size_t slotIndex);
 std::array<CameraSlot, kNumCameraSlots> GetSlots();
+
+// Saved scenes.
+std::vector<std::string> SceneNames();
+bool SaveScene(const std::string& name);  // the current camera, sky, look and lights
+bool LoadScene(size_t index, bool here);  // here: around the character, else at the saved place
+bool LoadStudio(size_t index);            // only the walls and the lights of the scene, around the character
+bool DeleteScene(size_t index);
+
+// Current video shot. It stays outside Paths() until KeepShot; play and scrub it with kShotPath as the index.
+inline constexpr size_t kShotPath = static_cast<size_t>(-1);
+s6::paths::Shot GetShot();
+void UpdateShot(const std::function<void(s6::paths::Shot&)>& edit);
+void MarkShot(bool end);  // stores the camera on screen as start or end
+bool ToggleShot();        // starts or stops the shot. False when it is not framed yet
+bool IsShotPlaying();
+int KeepShot();           // copies the shot into Paths() and returns its index, -1 when it is not framed yet
+
+// ShutterSix Stage: walls and volumes that the ReShade module draws.
+bool StageDrawn(); // the module is there, with ShutterSix_Stage.fxh, and asks for frames
+s6::stage::Stage GetStage();
+void EditStage(const std::function<void(s6::stage::Stage&)>& edit);
+void SetStage(const s6::stage::Stage& stage);
+void PushStageRequest(const s6::stage::Request& request); // a toast tells when it is refused
+bool ToggleStage(); // hides or shows it all. false = there is nothing on screen to hide or show
 
 // Camera paths & studio lights accessors.
 s6::paths::PathManager& Paths();

@@ -143,6 +143,8 @@ struct HotkeyEdgeState {
     bool prevTimestop = false;
     bool prevFrameSkip = false;
     bool prevGameHud = false;
+    bool prevPlayShot = false;
+    bool prevShowStage = false;
     bool prevSlots[kNumCameraSlots]{};
 };
 
@@ -273,6 +275,8 @@ void PollHotkeys(bool focused, bool textInputActive) {
     const bool frameSkipDown = !textInputActive &&
                                (vicesuite::ChordDown(ctl.keyFrameSkip, 0) || vicesuite::ChordDown(ctl.keyFrameSkipAlt, 0));
     const bool gameHudDown = !textInputActive && vicesuite::ChordDown(ctl.keyGameHud, 0);
+    const bool playShotDown = !textInputActive && vicesuite::ChordDown(ctl.keyPlayShot, 0);
+    const bool showStageDown = !textInputActive && vicesuite::ChordDown(ctl.keyShowStage, 0);
 
     if ((camDown && !g_hotkeyState.prevCam) || (camAltDown && !g_hotkeyState.prevCamAlt)) {
         const auto snap = FreeCam::GetSnapshot();
@@ -328,6 +332,12 @@ void PollHotkeys(bool focused, bool textInputActive) {
         FreeCam::LogEvent("Hotkey GameHud: hidden=%d", nextHidden ? 1 : 0);
         FreeCam::PushIpcToast("HUD", nextHidden ? "HIDDEN" : "VISIBLE", nextHidden ? 1u : 0u);
     }
+    if (playShotDown && !g_hotkeyState.prevPlayShot) {
+        (void)FreeCam::ToggleShot();
+    }
+    if (showStageDown && !g_hotkeyState.prevShowStage) {
+        (void)FreeCam::ToggleStage();
+    }
     if (hudDown && !g_hotkeyState.prevHud) {
         ToggleTelemetryStrip();
     }
@@ -368,6 +378,8 @@ void PollHotkeys(bool focused, bool textInputActive) {
     g_hotkeyState.prevTimestop = timestopDown;
     g_hotkeyState.prevFrameSkip = frameSkipDown;
     g_hotkeyState.prevGameHud = gameHudDown;
+    g_hotkeyState.prevPlayShot = playShotDown;
+    g_hotkeyState.prevShowStage = showStageDown;
 }
 
 void TickCamera(bool focused, bool textInputActive) {

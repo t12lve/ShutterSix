@@ -370,6 +370,7 @@ vise::NativeHandle TryGetClosestPed(const vise_host_api_v1* host, const float po
 
 // The game gives one closest ped per point, so probe a grid of points around the player.
 constexpr int kNpcProbes = 25;
+constexpr float kSettleSec = 2.0f; // time a new pose or expression needs to show
 vise::NativeHandle ProbeNpc(const vise_host_api_v1* host, const float center[3], int probe) noexcept {
     if (probe == 0) {
         return TryGetClosestPed(host, center, 35.0f);
@@ -877,6 +878,7 @@ void RageCamSession::RepositionPlayer(const vise_host_api_v1* host,
     playerPos_[1] = y;
     playerPos_[2] = z;
     playerHeadingRad_ = DegToRad(WrapDeg(headingDeg));
+    studio_.RepeatPose();
 }
 
 void RageCamSession::BeginTeleport(const vise_host_api_v1* host,
@@ -990,6 +992,7 @@ void RageCamSession::FinishTeleport(const vise_host_api_v1* host, const Config& 
     const vise::Vec3 finalPos{ teleport_.x, teleport_.y, finalZ };
     vise::game::Entity targetEnt(host, teleport_.target);
     (void)targetEnt.set_coords_and_heading(finalPos, DegToRad(teleport_.yawDeg), false, false, 0.0f);
+    studio_.RepeatPose();
     if (teleport_.isVehicle) {
         (void)vise::game::Vehicle(host, teleport_.target).set_on_ground_properly();
     }
@@ -1103,9 +1106,6 @@ void RageCamSession::ApplyControls(const vise_host_api_v1* host, const SessionCo
     }
     cam_.nearClip = std::clamp(controls.nearClip, 0.01f, 5.0f);
     cam_.foliageLodPersist = controls.foliageLodPersist;
-    if (controls.pendingFrameSkips > 0) {
-        frameSkipRemaining_ += std::clamp(controls.pendingFrameSkips, 1, 10);
-    }
     cutscenePlaying_ = InvokeIsCutscenePlaying(host);
     StepTimeAndPause(host, controls);
     StepAtmosphere(host, controls);
@@ -1148,17 +1148,20 @@ void RageCamSession::StepTimeAndPause(const vise_host_api_v1* host, const Sessio
     if (!host) {
         return;
     }
-    if (frameSkipRemaining_ > 0) {
+    if (frameSkipRemaining_ > 0 || settleSec_ > 0.0f) {
         // Temporarily unpause for one tick only if we own the pause (never unpause native Photo Mode).
         if (appliedPaused_ && enteredPauseFlags_ == 0u) {
             InvokeSetGamePaused(host, false);
             appliedPaused_ = false;
         }
         if (enteredPauseFlags_ == 0u) {
+            if (appliedTimeScale_ < 0.01f) {
+                InvokeUnlockTimeScale(host);
+            }
             ApplyTimeScale(host, 1.0f, false);
             appliedTimeScale_ = 1.0f;
         }
-        --frameSkipRemaining_;
+        frameSkipRemaining_ = (std::max)(frameSkipRemaining_ - 1, 0);
         return;
     }
 
@@ -1267,17 +1270,18 @@ void RageCamSession::StepAtmosphere(const vise_host_api_v1* host, const SessionC
         vise::game::Clock(host).pause(controls.pauseClock);
         appliedClockPaused_ = controls.pauseClock;
     }
-    if (controls.overrideTimeOfDay) {
+    if (controls.overrideTimeOfDay || darkWorld_) {
         if (!timeHeld_) {
             timeHeld_ = true;
             gameClockHours_ = ReadClockHours(host);
         }
-        SetClockHours(host, controls.timeOfDayHours);
+        SetClockHours(host, darkWorld_ ? 0.0f : controls.timeOfDayHours);
     } else if (timeHeld_) {
         timeHeld_ = false;
         SetClockHours(host, gameClockHours_);
     }
-    clockHours_ = ReadClockHours(host);
+    // The midnight of the stage is only for the eyes: the drawer and saved scenes keep the hour that comes back.
+    clockHours_ = darkWorld_ ? gameClockHours_ : ReadClockHours(host);
     const float sunrise = InvokeClockHours(host, vise::natives::CLOCK::_GET_SUNRISE_TIME);
     const float sunset = InvokeClockHours(host, vise::natives::CLOCK::_GET_SUNSET_TIME);
     const bool sunKnown = sunrise > 3.0f && sunrise < 11.0f && sunset > 14.0f && sunset < 22.0f;
@@ -1357,9 +1361,6 @@ void RageCamSession::StepActors(const vise_host_api_v1* host, const SessionContr
         frozenNpcs_.clear();
         appliedFreezeNpcs_ = false;
     }
-
-    // P3 Bone/Pose experimental stub: intentionally no-op without verified bone write natives.
-    (void)controls.p3BonePoseStubEnabled;
 }
 
 void RageCamSession::RenderStudioLights(const vise_host_api_v1* host, const SessionControls& controls) noexcept {
@@ -1377,6 +1378,101 @@ void RageCamSession::RenderStudioLights(const vise_host_api_v1* host, const Sess
         for (const auto& node : cascadeScratch_) {
             InvokeDrawLightWithRange(host, node.pos, node.rgb, node.range, node.intensity);
         }
+    }
+}
+
+bool RageCamSession::StageSubject(const vise_host_api_v1* host, int around, s6::stage::Subject& out) const noexcept {
+    if (!host || !playerValid_) {
+        return false;
+    }
+    vise::Vec3 pos{ playerPos_[0], playerPos_[1], playerPos_[2] };
+    float headingRad = playerHeadingRad_;
+    float middleM = 1.0f; // from the ground to the position that the game gives
+    out = {};
+    if (around == s6::stage::kAroundVehicle) {
+        constexpr float kReachM = 15.0f;
+        const auto vehicle = vise::game::Player::local(host).current_vehicle(true); // or the last one
+        if (!vehicle.valid() || !vehicle.exists()) {
+            return false;
+        }
+        const vise::Vec3 at = vehicle.coords(true);
+        if (!vise::game::is_finite(at) || std::hypot(at.x - pos.x, at.y - pos.y) > kReachM) {
+            return false;
+        }
+        pos = at;
+        headingRad = vehicle.heading_rad();
+        middleM = 0.6f;
+        // ponytail: the size of a large car, the sliders do the rest; GET_MODEL_DIMENSIONS once its layout is known.
+        out.size[0] = 2.1f;
+        out.size[1] = 5.0f;
+        out.size[2] = 1.6f;
+    } else if (around >= 0) {
+        const std::vector<StudioCast::Actor> cast = studio_.Cast();
+        if (static_cast<size_t>(around) >= cast.size()) {
+            return false;
+        }
+        pos = cast[static_cast<size_t>(around)].pos;
+        headingRad = cast[static_cast<size_t>(around)].headingRad;
+    }
+    out.pos[0] = pos.x;
+    out.pos[1] = pos.y;
+    out.pos[2] = pos.z - middleM;
+    out.headingDeg = RadToDeg(headingRad);
+    // The real ground, unless the subject stands on something that the probe does not see.
+    constexpr float kProbeAgreesM = 0.4f;
+    const auto ground = vise::game::World(host).get_ground_z_and_normal({ pos.x, pos.y, pos.z + 1.0f });
+    if (ground && std::fabs(ground->z - out.pos[2]) < kProbeAgreesM) { // false for NaN
+        out.pos[2] = ground->z;
+    }
+    return true;
+}
+
+void RageCamSession::StepStage(const vise_host_api_v1* host, const SessionControls& controls, float dt) noexcept {
+    constexpr float kDarkLingerSec = 10.0f;
+    const s6::stage::Stage& stage = controls.stage;
+    const bool open = active_ || rage::photo_cam::IsLive();
+    const std::vector<s6::stage::Panel> panels = s6::stage::RealBoxPanels(stage);
+    RealBox::Env env{};
+    env.open = open;
+    env.cutscene = cutscenePlaying_;
+    env.dt = dt;
+    env.park = { playerPos_[0], playerPos_[1] + 40.0f, playerPos_[2] + 40.0f };
+    if (realBox_.Step(host, env, panels) && controls.timePaused) {
+        settleSec_ = kSettleSec;
+    }
+    const bool shown = (controls.stageDrawn && stage.visible && stage.count > 0) || !panels.empty();
+    darkSec_ = !(shown && stage.darkWorld) ? 0.0f : (open ? kDarkLingerSec : (std::max)(darkSec_ - dt, 0.0f));
+    darkWorld_ = darkSec_ > 0.0f;
+
+    stageFrame_ = {};
+    if (!shown || !open) {
+        return;
+    }
+    vise::Vec3 pos{}, rotRad{};
+    float fov = 0.0f, nearClip = 0.0f;
+    bool hasPos = false, hasRot = false, hasFov = false, hasNear = false;
+    (void)TryReadFinalRenderedCam(host, pos, rotRad, fov, nearClip, hasPos, hasRot, hasFov, hasNear);
+    if (controls.stageDrawn && hasPos && hasRot && hasFov) { // else no picture is better than a wrong one
+        s6::stage::Camera cam{};
+        cam.pos[0] = pos.x;
+        cam.pos[1] = pos.y;
+        cam.pos[2] = pos.z;
+        cam.pitchDeg = RadToDeg(rotRad.x);
+        cam.rollDeg = RadToDeg(rotRad.y);
+        cam.yawDeg = RadToDeg(rotRad.z);
+        cam.vFovDeg = fov;
+        cam.nearClip = hasNear ? nearClip : cam_.nearClip;
+        stageFrame_ = s6::stage::BuildFrame(stage, cam);
+    }
+    cascadeScratch_.clear();
+    for (int i = 0; i < stage.count; ++i) {
+        const s6::stage::Element& e = stage.elements[static_cast<size_t>(i)];
+        if (controls.stageDrawn || s6::stage::ShapeOf(e) == s6::stage::Shape::RealBox) {
+            s6::stage::LightNodes(e, cascadeScratch_);
+        }
+    }
+    for (const auto& node : cascadeScratch_) {
+        InvokeDrawLightWithRange(host, node.pos, node.rgb, node.range, node.intensity);
     }
 }
 
@@ -1493,10 +1589,27 @@ void RageCamSession::Tick(const vise_host_api_v1* host,
     }
 
     cutscenePlaying_ = InvokeIsCutscenePlaying(host);
+    if (controls.pendingFrameSkips > 0) {
+        frameSkipRemaining_ += std::clamp(controls.pendingFrameSkips, 1, 10);
+    }
+    settleSec_ = (std::max)(settleSec_ - dt, 0.0f);
+    StepStage(host, controls, dt);
     StepTimeAndPause(host, controls);
     StepAtmosphere(host, controls);
     StepPhotoFilter(host, controls);
     StepActors(host, controls);
+    {
+        StudioCast::Env env{};
+        env.character = playerValid_ ? ped.handle() : vise::NativeHandle{};
+        env.inVehicle = inVehicle_;
+        env.cutscene = cutscenePlaying_;
+        env.open = active_ || rage::photo_cam::IsLive();
+        env.running = !appliedPaused_ && pauseStateFlags_ == 0u;
+        env.dt = dt;
+        if (studio_.Step(host, env) && controls.timePaused) {
+            settleSec_ = kSettleSec;
+        }
+    }
     StepMaskResponder(host, controls);
     RenderStudioLights(host, controls);
 
@@ -1624,6 +1737,9 @@ SessionSnapshot RageCamSession::Snapshot() const noexcept {
     s.clockHours = clockHours_;
     s.sunriseHours = sunriseHours_;
     s.sunsetHours = sunsetHours_;
+    s.character = studio_.Character();
+    s.cast = studio_.Cast();
+    s.realWalls = realBox_.Standing();
     s.lastStatus = lastStatus_;
     return s;
 }

@@ -93,6 +93,10 @@ void ComputeSpotCascade(const StudioLight& light,
                         std::vector<SpotCascadeNode>& outNodes,
                         std::size_t maxNodes = 6);
 
+// One rig as JSON text, for a saved scene. RigFromJsonText throws on a value of the wrong type.
+std::string RigToJsonText(const LightRig& rig);
+LightRig RigFromJsonText(const std::string& text);
+
 // Default persistence path: %LOCALAPPDATA%\ShutterSix\ShutterSixRigs.json
 std::filesystem::path GetDefaultRigsJsonPath();
 

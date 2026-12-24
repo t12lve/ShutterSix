@@ -517,6 +517,10 @@ EvaluatedCameraSample PathManager::Evaluate(const CameraPath& path,
     } else {
         t = std::clamp(t, 0.0, total);
     }
+    const bool single = path.singleMove && !path.loop;
+    if (single && path.nodes[0].easeInOut && total > 0.0) {
+        t = total * static_cast<double>(ApplyEaseInOut(static_cast<float>(t / total)));
+    }
 
     std::size_t segIdx = segCount - 1;
     double localT = 0.0;
@@ -575,10 +579,16 @@ EvaluatedCameraSample PathManager::Evaluate(const CameraPath& path,
     const PathNode& n3 = fetchNode(i1 + 2);
 
     const float uRaw = static_cast<float>(localT);
-    const float u = n1.easeInOut ? ApplyEaseInOut(uRaw) : uRaw;
+    const float u = (n1.easeInOut && !single) ? ApplyEaseInOut(uRaw) : uRaw;
 
     const Vec3 pos = CatmullRomCentripetal(
         fetchPos(i1 - 1), fetchPos(i1), fetchPos(i1 + 1), fetchPos(i1 + 2), u);
+
+    const bool extendFirst = single && segIdx == 0;
+    const bool extendLast = single && segIdx + 1 == segCount;
+    auto interp4 = [&](float v0, float v1, float v2, float v3) -> float {
+        return CatmullRomScalar(extendFirst ? 2.0f * v1 - v2 : v0, v1, v2, extendLast ? 2.0f * v2 - v1 : v3, u);
+    };
 
     // Unwrap angles around n1 so Catmull-Rom takes the shortest arc without flipping at +/-180.
     auto interpAngle = [&](float a0, float a1, float a2, float a3) -> float {
@@ -586,7 +596,7 @@ EvaluatedCameraSample PathManager::Evaluate(const CameraPath& path,
         const float u1 = a1;
         const float u2 = a1 + ShortestAngleDeltaDeg(a1, a2);
         const float u3 = u2 + ShortestAngleDeltaDeg(u2, a3);
-        return WrapAngleDeg(CatmullRomScalar(u0, u1, u2, u3, u));
+        return WrapAngleDeg(interp4(u0, u1, u2, u3));
     };
 
     PathNode interp{};
@@ -596,7 +606,7 @@ EvaluatedCameraSample PathManager::Evaluate(const CameraPath& path,
     interp.pitch = interpAngle(n0.pitch, n1.pitch, n2.pitch, n3.pitch);
     interp.yaw = interpAngle(n0.yaw, n1.yaw, n2.yaw, n3.yaw);
     interp.roll = interpAngle(n0.roll, n1.roll, n2.roll, n3.roll);
-    interp.vFovDeg = optics::ClampVFovDeg(CatmullRomScalar(n0.vFovDeg, n1.vFovDeg, n2.vFovDeg, n3.vFovDeg, u));
+    interp.vFovDeg = optics::ClampVFovDeg(interp4(n0.vFovDeg, n1.vFovDeg, n2.vFovDeg, n3.vFovDeg));
 
     interp.overrideTimeOfDay = n1.overrideTimeOfDay || n2.overrideTimeOfDay;
     if (n1.overrideTimeOfDay && n2.overrideTimeOfDay) {
@@ -686,6 +696,7 @@ bool LoadPathsJson(const std::filesystem::path& path,
                 cp.name = pj.value("name", "Path");
                 cp.loop = pj.value("loop", false);
                 cp.playerRelative = pj.value("playerRelative", false);
+                cp.singleMove = pj.value("singleMove", false);
                 cp.shakeAmplitude = (std::max)(pj.value("shakeAmplitude", 0.0f), 0.0f);
                 cp.shakeFrequency = (std::max)(pj.value("shakeFrequency", 1.0f), 0.01f);
                 if (pj.contains("nodes") && pj["nodes"].is_array()) {
@@ -727,6 +738,7 @@ bool SavePathsJson(const std::filesystem::path& path,
                 {"name", cp.name},
                 {"loop", cp.loop},
                 {"playerRelative", cp.playerRelative},
+                {"singleMove", cp.singleMove},
                 {"shakeAmplitude", cp.shakeAmplitude},
                 {"shakeFrequency", cp.shakeFrequency},
                 {"nodes", std::move(nodes)}

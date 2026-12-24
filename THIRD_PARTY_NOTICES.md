@@ -21,7 +21,8 @@ Source: https://github.com/PEVsufferer/ViceCam
 ## 1. VISE (`letilav0/VISE`)
 
 Used for the standalone native bridge: native-handler discovery (`.pdata` stub extraction),
-native invocation trampoline (SEH fault-report boundary), script-thread scheduler/hook, and
+native invocation trampoline (SEH fault-report boundary), script-thread scheduler/hook, ped and object creation
+(`src/rage/ped_spawn.{h,cpp}`, adapted from `core/src/ped_spawn.cpp` and `core/src/core_dll.cpp`), and
 vendored SDK headers in `third_party/vise/` and `src/rage/`.
 
 ```text
@@ -281,3 +282,17 @@ pioneered by the following community projects (no code copied; credited with gra
 - **`zmodelerlover/OpenNR-ReShade`** — *Natural Faithful* local structure / local tone
   balancing for ReShade workflows.
 - **`skuza-oss/vodka`** — Runtime DLSS 5 Neural Rendering host for GTA VI PC.
+
+---
+
+## 10. Names of game files
+
+`src/world/pose_catalog.h` and `src/world/ped_catalog.h` hold names of the game's own scenarios, facial clips and ped
+models. ShutterSix computes the hashes itself and tried each name in game. No game file is included. The names were found in:
+
+- **Kerosene** (`ACDevkit/Kerosene`, MIT, Copyright (c) 2026 ACDevkit and the Kerosene contributors): ped model names.
+  Source: https://github.com/ACDevkit/Kerosene
+- **Florinida Research Library** (`ItsMK1/florinida-research-library`, GPL-3.0-or-later for its original material, with the
+  notices of its own sources): facial clip names. Source: https://github.com/ItsMK1/florinida-research-library
+- **gta6-runtime-hashes** (`shyncf-source/gta6-runtime-hashes`, no licence stated): 28 scenario names, cited as the place
+  where they were found. Source: https://github.com/shyncf-source/gta6-runtime-hashes

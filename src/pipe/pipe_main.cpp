@@ -5,6 +5,7 @@
 
 #include "pipe_capture.h"
 #include "pipe_dlss_nr.h"
+#include "pipe_game_ui.h"
 #include "pipe_dx12_ui.h"
 #include "pipe_lut_upload.h"
 #include "pipe_runtime_filter.h"
@@ -50,6 +51,7 @@ uint32_t g_hudToggleSeq = 0u;
 s6::drawer::PullFn g_asiPull = nullptr;
 s6::drawer::EditFn g_asiEdit = nullptr;
 s6::drawer::CommandFn g_asiCommand = nullptr;
+s6::stage::PullFn g_asiStagePull = nullptr;
 s6::drawer::State g_asiState{};
 bool g_asiStateOk = false;
 
@@ -62,6 +64,7 @@ void PullAsiState() {
         g_asiPull = reinterpret_cast<s6::drawer::PullFn>(GetProcAddress(asi, "ShutterSix_DrawerPull"));
         g_asiEdit = reinterpret_cast<s6::drawer::EditFn>(GetProcAddress(asi, "ShutterSix_DrawerEdit"));
         g_asiCommand = reinterpret_cast<s6::drawer::CommandFn>(GetProcAddress(asi, "ShutterSix_DrawerCommand"));
+        g_asiStagePull = reinterpret_cast<s6::stage::PullFn>(GetProcAddress(asi, "ShutterSix_StagePull"));
         s6::pipe::dx12_ui::SetMessageSource(
             reinterpret_cast<s6::drawer::DrainMessagesFn>(GetProcAddress(asi, "ShutterSix_DrainUiMessages")));
         if (!g_asiPull || !g_asiEdit || !g_asiCommand) {
@@ -81,6 +84,22 @@ void PullAsiState() {
         g_pipe.weather = s6::world::WeatherId(g_asiState.weatherIndex);
         g_pipe.wetness = g_asiState.wetness;
         g_pipe.puddles = g_asiState.puddles;
+    }
+}
+
+// Read here and not at Present: the camera that the image was rendered with is the last one the ASI saw.
+void PushStage(reshade::api::effect_runtime* runtime, const s6::pipe::OpticsUniforms& u) {
+    if (u.stageCount.handle == 0u) {
+        return;
+    }
+    s6::stage::Frame frame{};
+    if (!g_asiStagePull || g_asiStagePull(&frame) == 0) {
+        frame.count = 0;
+    }
+    runtime->set_uniform_value_int(u.stageCount, &frame.count, 1);
+    if (frame.count > 0) {
+        runtime->set_uniform_value_float(u.stageCamera, &frame.camera[0][0], 12);
+        runtime->set_uniform_value_float(u.stageElements, frame.elements[0].place, sizeof(frame.elements) / sizeof(float));
     }
 }
 
@@ -129,6 +148,42 @@ void WireAsiCallbacks(s6::ui::RangefinderCallbacks& cb) {
     };
     cb.onPathSaveJson = [] { SendCommand(Cmd::PathSave); };
     cb.onPathLoadJson = [] { SendCommand(Cmd::PathLoad); };
+    cb.onSceneSave = [](const std::string& name) {
+        s6::drawer::Request r{};
+        r.cmd = Cmd::SceneSave;
+        s6::ipc::SetFixedString(r.text, sizeof(r.text), name.c_str());
+        if (g_asiCommand) g_asiCommand(&r);
+    };
+    cb.onSceneLoad = [](int i, bool here) { SendCommand(Cmd::SceneLoad, i, here ? 1 : 0); };
+    cb.onStudioLoad = [](int i) { SendCommand(Cmd::SceneLoad, i, 2); };
+    cb.onSceneDelete = [](int i) { SendCommand(Cmd::SceneDelete, i); };
+    cb.onStudio = [](s6::ui::StudioOp op, int actor, int value, float right, float away, float turnDeg) {
+        s6::drawer::Request r{};
+        r.cmd = Cmd::Studio;
+        r.i = static_cast<int32_t>(op);
+        r.j = actor;
+        r.k = value;
+        r.f[0] = right;
+        r.f[1] = away;
+        r.f[2] = turnDeg;
+        if (g_asiCommand) g_asiCommand(&r);
+    };
+    cb.onStage = [](const s6::stage::Request& request) {
+        s6::drawer::Request r{};
+        r.cmd = Cmd::Stage;
+        r.stage = request;
+        if (g_asiCommand) g_asiCommand(&r);
+    };
+    cb.onShotSetStart = [] { SendCommand(Cmd::ShotSetStart); };
+    cb.onShotSetEnd = [] { SendCommand(Cmd::ShotSetEnd); };
+    cb.onShotTogglePlay = [] { SendCommand(Cmd::ShotTogglePlay); };
+    cb.onShotPreview = [](float t) {
+        s6::drawer::Request r{};
+        r.cmd = Cmd::ShotPreview;
+        r.f[0] = t;
+        if (g_asiCommand) g_asiCommand(&r);
+    };
+    cb.onShotKeep = [] { SendCommand(Cmd::ShotKeep); };
     cb.onLightAdd = [](int type) { SendCommand(Cmd::LightAdd, type); };
     cb.onLightDelete = [](int i) { SendCommand(Cmd::LightDelete, i); };
     cb.onLightSaveRig = [] { SendCommand(Cmd::LightSave); };
@@ -531,7 +586,10 @@ void OnReshadeBeginEffects(reshade::api::effect_runtime* runtime,
     const bool bypassForCapture = (g_pipe.capturePhase == s6::pipe::CapturePhase::CaptureFrameB);
     s6::pipe::lut_upload::PushOpticsUniforms(
         runtime, g_pipe.uniforms, snap, g_pipe.activeLutSize, g_pipe.lutLoaded, bypassForCapture);
+    PushStage(runtime, g_pipe.uniforms);
 
+    s6::pipe::game_ui::SetHidden((snap.uiFlags & s6::ipc::UiFlags::kHideGameIcons) != 0u,
+                                 runtime->get_device()->get_resource_desc(runtime->get_current_back_buffer()));
     const auto nrFilter = ExtractNrFilter(snap);
     if (g_pipe.capturePhase == s6::pipe::CapturePhase::Idle) {
         if (!g_pipe.standaloneModeAdjusted) {
@@ -609,6 +667,7 @@ void DrawOverlayCallback(uint32_t vpW, uint32_t vpH, void* /*userData*/) {
     if (g_asiStateOk) {
         s6::drawer::ToViewModel(g_asiState, g_uiVm);
     }
+    g_uiVm.stageAvailable = g_pipe.uniforms.stageCount.handle != 0u;
     g_uiVm.lutLoaded = g_pipe.lutLoaded;
     g_uiVm.captureBusy = (g_pipe.capturePhase != s6::pipe::CapturePhase::Idle);
 
@@ -760,9 +819,11 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD reason, LPVOID /*reserved*/) {
             reshade::register_event<reshade::addon_event::reshade_begin_effects>(&OnReshadeBeginEffects);
             reshade::register_event<reshade::addon_event::reshade_finish_effects>(&OnReshadeFinishEffects);
             reshade::register_event<reshade::addon_event::reshade_present>(&OnReshadePresent);
+            s6::pipe::game_ui::Register();
             break;
 
         case DLL_PROCESS_DETACH:
+            s6::pipe::game_ui::Unregister();
             reshade::unregister_event<reshade::addon_event::reshade_present>(&OnReshadePresent);
             reshade::unregister_event<reshade::addon_event::reshade_finish_effects>(&OnReshadeFinishEffects);
             reshade::unregister_event<reshade::addon_event::reshade_begin_effects>(&OnReshadeBeginEffects);

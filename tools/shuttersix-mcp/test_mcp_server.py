@@ -143,6 +143,42 @@ class TestShutterSixMcp(unittest.TestCase):
         server.set_atmosphere(cycle_hours_per_second=0.5, weather="hurricane")
         self.assertEqual(self.fake.calls[-1], ("set_atmosphere", {"cycle_hours_per_second": 0.5, "weather": "hurricane"}))
 
+    def test_shot_and_situation_names_match_the_bridge(self) -> None:
+        src = Path(__file__).resolve().parents[2] / "src"
+        shots = re.findall(r'\{ "[^"]+",\s+"(\w+)" \}', (src / "paths" / "shot_presets.h").read_text(encoding="utf-8"))
+        stages = re.findall(r'\{ "[^"]+", "(\w+)", [\d.]+f', (src / "world" / "situations.h").read_text(encoding="utf-8"))
+        text = Path(server.__file__).read_text(encoding="utf-8")
+        for names, count in ((shots, 11), (stages, 6)):
+            self.assertEqual(len(names), count)
+            for name in names:
+                self.assertIn(f'"{name}"', text)
+
+    def test_studio_tools_send_only_what_was_asked(self) -> None:
+        server.play_video_shot(mark="start", shot_type="orbit_left", angle_deg=90.0, play=True)
+        self.assertEqual(
+            self.fake.calls[-1],
+            ("dolly_path", {"action": "shot", "mark": "start", "type": "orbit_left", "angle_deg": 90.0, "play": True}),
+        )
+        server.play_video_shot(play=False)
+        self.assertEqual(self.fake.calls[-1], ("dolly_path", {"action": "shot", "play": False}))
+        server.manage_scenes(action="stage", situation="club_night")
+        cmd, args = self.fake.calls[-1]
+        self.assertEqual((cmd, args["action"], args["situation"]), ("scenes", "stage", "club_night"))
+        server.direct_cast(add_ped="dj", at_camera=False)
+        self.assertEqual(self.fake.calls[-1], ("set_actor", {"actor": -1, "add_ped": "dj", "at_camera": False}))
+        server.direct_cast(actor=2, pose="phone", face="smile", move_right_m=0.5)
+        self.assertEqual(
+            self.fake.calls[-1],
+            ("set_actor", {"actor": 2, "pose": "phone", "face": "smile",
+                           "move": {"right_m": 0.5, "away_m": 0.0, "turn_deg": 0.0}}),
+        )
+        server.manage_stage(action="add", preset="black_box", around="vehicle")
+        self.assertEqual(self.fake.calls[-1], ("stage", {"action": "add", "around": "vehicle", "preset": "black_box"}))
+        server.manage_stage(action="update", index=0, light_on=False, intensity=0.0)
+        self.assertEqual(
+            self.fake.calls[-1], ("stage", {"action": "update", "index": 0, "light_on": False, "intensity": 0.0})
+        )
+
     def test_depth_grid_sampling(self) -> None:
         center = presets.sample_depth_grid(self.fake.depth_path, 0.5, 0.5)
         self.assertTrue(center["available"])

@@ -38,6 +38,9 @@ struct CameraPath {
     std::vector<PathNode> nodes;
     bool loop = false;
     bool playerRelative = false;
+    // The nodes sample one continuous move (see shot_presets.h): it eases as a whole, not node by node, and angles and
+    // FOV keep their slope at both ends. Ignored on a loop.
+    bool singleMove = false;
     float shakeAmplitude = 0.0f; // meters (rotations scale proportionally)
     float shakeFrequency = 1.0f; // Hz base frequency
 };

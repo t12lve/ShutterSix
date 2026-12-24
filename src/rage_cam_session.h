@@ -14,6 +14,9 @@
 #include "paths/spline_path.h"
 #include "rage/vise_sdk.h"
 #include "waypoints.h"
+#include "world/real_box.h"
+#include "world/stage.h"
+#include "world/studio_cast.h"
 #include "world/time_weather.h"
 
 #include <algorithm>
@@ -60,7 +63,6 @@ struct SessionControls {
     bool playerVisible = true;
     bool playerInvincible = false;
     bool freezeNpcs = false;
-    bool p3BonePoseStubEnabled = false; // Opt-in safe stub (default off, no unsafe writes)
 
     // Cutout mask request from IPC
     uint32_t maskTarget = static_cast<uint32_t>(s6::ipc::MaskTarget::None);
@@ -72,6 +74,10 @@ struct SessionControls {
 
     // Active studio light rig
     s6::lights::LightRig activeRig{};
+
+    // ShutterSix Stage
+    s6::stage::Stage stage{};
+    bool stageDrawn = false; // the ReShade module draws it. Without it only a Real Box exists
 };
 
 struct SessionSnapshot {
@@ -101,6 +107,9 @@ struct SessionSnapshot {
     float clockHours = 12.0f; // clock of the game
     float sunriseHours = s6::world::kDefaultSunrise;
     float sunsetHours = s6::world::kDefaultSunset;
+    StudioCast::Actor character{};       // pose and expression of the player character
+    std::vector<StudioCast::Actor> cast; // peds that ShutterSix added
+    int realWalls = 0;                   // objects of the game that stand for the Real Boxes
     std::string lastStatus = "Standby";
 };
 
@@ -189,6 +198,14 @@ public:
 
     SessionSnapshot Snapshot() const noexcept;
 
+    StudioCast& Studio() noexcept { return studio_; }
+    RealBox& Walls() noexcept { return realBox_; }
+
+    // Who a stage element goes around (s6::stage::Request::around). false = not there.
+    bool StageSubject(const vise_host_api_v1* host, int around, s6::stage::Subject& out) const noexcept;
+    // What the ReShade module draws. count = 0 while neither FreeCam nor native Photo Mode is open.
+    const s6::stage::Frame& StageFrame() const noexcept { return stageFrame_; }
+
 private:
     struct PendingTeleport {
         bool active = false;
@@ -216,6 +233,7 @@ private:
     void StepAtmosphere(const vise_host_api_v1* host, const SessionControls& controls) noexcept;
     void StepActors(const vise_host_api_v1* host, const SessionControls& controls) noexcept;
     void RenderStudioLights(const vise_host_api_v1* host, const SessionControls& controls) noexcept;
+    void StepStage(const vise_host_api_v1* host, const SessionControls& controls, float dt) noexcept;
     void StepMaskResponder(const vise_host_api_v1* host, const SessionControls& controls) noexcept;
     void RestoreHiddenMaskEntities(const vise_host_api_v1* host) noexcept;
     void StepTeleport(const vise_host_api_v1* host, const Config& cfg, float dt) noexcept;
@@ -247,6 +265,12 @@ private:
     bool appliedPaused_ = false;
     bool appliedHardPause_ = true;
     int frameSkipRemaining_ = 0;
+    float settleSec_ = 0.0f;  // held time runs this long after a pose changed, else nobody would see it
+    StudioCast studio_{};
+    RealBox realBox_{};
+    s6::stage::Frame stageFrame_{};
+    bool darkWorld_ = false; // the stage holds midnight
+    float darkSec_ = 0.0f;   // it holds this long after the view closed: FreeCam closes before Photo Mode opens
     float appliedTimeScale_ = 1.0f;
     bool foldHeld_ = false;           // we switched the game's time fold to "least wins" (time_fold.h)
     bool foldHeldInCutscene_ = false;

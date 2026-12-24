@@ -51,6 +51,8 @@ struct ControlsConfig {
     uint32_t keyFrameSkip = VK_OEM_PERIOD;  // '.' frame advance
     uint32_t keyFrameSkipAlt = VK_NEXT;     // PageDown frame advance
     uint32_t keyGameHud = VK_DELETE;        // Toggle in-game HUD/radar
+    uint32_t keyPlayShot = 0;               // Play / stop the video shot, no key by default
+    uint32_t keyShowStage = VK_NUMPAD2;     // Hide / show ShutterSix Stage: it covers the menu of native Photo Mode
     uint32_t keyMoveForward = 'W';          // Auto-switched to Z on AZERTY
     uint32_t keyMoveBack = 'S';
     uint32_t keyMoveLeft = 'A';             // Auto-switched to Q on AZERTY

@@ -42,6 +42,7 @@ inline constexpr uint32_t kMcpBridgeActive = 1u << 11;    // ASI -> pipe: Local 
 inline constexpr uint32_t kMcpClientConnected = 1u << 12; // ASI -> pipe: an MCP client is connected / recently active
 inline constexpr uint32_t kCutscenePlaying = 1u << 13;    // ASI -> pipe: ANIMSCENE::_IS_CUTSCENE_PLAYING is active
 inline constexpr uint32_t kCutsceneAutoPause = 1u << 14;  // ASI -> pipe: auto-slow-time (0.0001x) on cutscene FreeCam
+inline constexpr uint32_t kHideGameIcons = 1u << 15;      // ASI -> pipe: show the image of the game without its interface
 } // namespace UiFlags
 
 namespace FrameGuideFlags {

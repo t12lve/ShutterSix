@@ -142,6 +142,7 @@ std::string BuildDefaultIni(bool isAzerty) {
        << "key_frame_skip=Period\n"
        << "key_frame_skip_alt=PageDown\n"
        << "key_game_hud=Delete\n"
+       << "key_show_stage=Numpad2\n"
        << "key_move_forward=" << (isAzerty ? "Z" : "W") << "\n"
        << "key_move_back=S\n"
        << "key_move_left=" << (isAzerty ? "Q" : "A") << "\n"
@@ -599,6 +600,8 @@ Config LoadOrCreateConfig(const std::filesystem::path& moduleDir) {
     ReadHexOrKey(ini, L"controls", L"key_frame_skip", ctrl.keyFrameSkip);
     ReadHexOrKey(ini, L"controls", L"key_frame_skip_alt", ctrl.keyFrameSkipAlt);
     ReadHexOrKey(ini, L"controls", L"key_game_hud", ctrl.keyGameHud);
+    ReadHexOrKey(ini, L"controls", L"key_play_shot", ctrl.keyPlayShot);
+    ReadHexOrKey(ini, L"controls", L"key_show_stage", ctrl.keyShowStage);
     ReadHexOrKey(ini, L"controls", L"key_move_forward", ctrl.keyMoveForward);
     ReadHexOrKey(ini, L"controls", L"key_move_back", ctrl.keyMoveBack);
     ReadHexOrKey(ini, L"controls", L"key_move_left", ctrl.keyMoveLeft);

@@ -60,6 +60,12 @@ namespace s6::drawer {
     X(int32_t, pathPlayerRelative, pathPlayerRelative)    \
     X(float, shakeAmplitude, shakeAmplitude)              \
     X(float, shakeFrequency, shakeFrequency)              \
+    X(float, nodeDurationSec, nodeDurationSec)            \
+    X(int32_t, shotType, shotType)                        \
+    X(float, shotDistanceM, shotDistanceM)                \
+    X(float, shotAngleDeg, shotAngleDeg)                  \
+    X(float, shotDurationSec, shotDurationSec)            \
+    X(int32_t, shotEase, shotEase)                        \
     X(int32_t, selectedLightIndex, selectedLightIndex)    \
     X(int32_t, lightEnabled, lightEnabled)                \
     X(int32_t, lightType, lightType)                      \
@@ -77,6 +83,7 @@ namespace s6::drawer {
 
 inline constexpr int kMaxNames = 32;
 inline constexpr int kNameLen = 48;
+inline constexpr int kMaxCastRows = 8; // vc::kMaxCast
 
 struct State {
     uint32_t size = sizeof(State); // both DLLs must come from the same build
@@ -84,6 +91,7 @@ struct State {
 #define X(type, name, member) type name = {};
     S6_DRAWER_FIELDS(X)
 #undef X
+    s6::stage::Stage stage{};
 
     // Read-only for the drawer
     int32_t hudCorner = 3;
@@ -92,14 +100,25 @@ struct State {
     float sunsetHours = 0.0f;
     int32_t pathPlaying = 0;
     int32_t nodeCount = 0;
+    int32_t shotHasStart = 0;
+    int32_t shotHasEnd = 0;
+    int32_t shotPlaying = 0;
     float pathTotalDuration = 0.0f;
     int32_t slotValid[5]{};
     float slotFovDeg[5]{};
     uint32_t maskAck = 0u; // last s6::ipc::MaskPhase that the script thread carried out
     int32_t pathCount = 0;
     int32_t lightCount = 0;
+    int32_t sceneCount = 0;
     char pathNames[kMaxNames][kNameLen]{};
     char lightNames[kMaxNames][kNameLen]{};
+    char sceneNames[kMaxNames][kNameLen]{};
+    int32_t characterPose = 0;
+    int32_t characterFace = 0;
+    int32_t castCount = 0;
+    char castNames[kMaxCastRows][kNameLen]{};
+    int32_t castPose[kMaxCastRows]{};
+    int32_t castFace[kMaxCastRows]{};
 };
 
 enum class Cmd : int32_t {
@@ -128,14 +147,26 @@ enum class Cmd : int32_t {
     LightLoad,
     ActorNudge,    // f[0..3]
     ReleaseWorld,
+    ShotSetStart,
+    ShotSetEnd,
+    ShotTogglePlay,
+    ShotPreview,   // f[0]
+    ShotKeep,
+    SceneSave,     // text
+    SceneLoad,     // i, j = 1 around the character, 2 = only its walls and lights
+    SceneDelete,   // i
+    Studio,        // i = s6::ui::StudioOp, j = actor, k = value, f[0..2]
+    Stage,         // stage
 };
 
 struct Request {
     Cmd cmd = Cmd::ToggleFreecam;
     int32_t i = 0;
     int32_t j = 0;
+    int32_t k = 0;
     float f[4]{};
     char text[64]{};
+    s6::stage::Request stage{};
 };
 
 // Exports of ShutterSix.asi. Pull returns 0 until the first state is ready.
@@ -157,12 +188,16 @@ inline State FromViewModel(const s6::ui::RangefinderViewModel& vm) {
 #define X(type, name, member) s.name = static_cast<type>(vm.member);
     S6_DRAWER_FIELDS(X)
 #undef X
+    s.stage = vm.stage;
     s.hudCorner = vm.hudCorner;
     s.cutscenePlaying = vm.cutscenePlaying ? 1 : 0;
     s.sunriseHours = vm.sunriseHours;
     s.sunsetHours = vm.sunsetHours;
     s.pathPlaying = vm.pathPlaying ? 1 : 0;
     s.nodeCount = vm.nodeCount;
+    s.shotHasStart = vm.shotHasStart ? 1 : 0;
+    s.shotHasEnd = vm.shotHasEnd ? 1 : 0;
+    s.shotPlaying = vm.shotPlaying ? 1 : 0;
     s.pathTotalDuration = vm.pathTotalDuration;
     for (int i = 0; i < 5; ++i) {
         s.slotValid[i] = vm.slots[i].valid ? 1 : 0;
@@ -170,6 +205,16 @@ inline State FromViewModel(const s6::ui::RangefinderViewModel& vm) {
     }
     CopyNames(vm.pathNames, s.pathNames, s.pathCount);
     CopyNames(vm.lightNames, s.lightNames, s.lightCount);
+    CopyNames(vm.sceneNames, s.sceneNames, s.sceneCount);
+    s.characterPose = vm.characterPose;
+    s.characterFace = vm.characterFace;
+    s.castCount = (std::min)(static_cast<int32_t>(vm.cast.size()), kMaxCastRows);
+    for (int32_t i = 0; i < s.castCount; ++i) {
+        const s6::ui::CastMemberUi& member = vm.cast[static_cast<size_t>(i)];
+        s6::ipc::SetFixedString(s.castNames[i], kNameLen, member.name.c_str());
+        s.castPose[i] = member.pose;
+        s.castFace[i] = member.face;
+    }
     return s;
 }
 
@@ -177,6 +222,7 @@ inline void ToViewModel(const State& s, s6::ui::RangefinderViewModel& vm) {
 #define X(type, name, member) vm.member = static_cast<std::remove_reference_t<decltype((vm.member))>>(s.name);
     S6_DRAWER_FIELDS(X)
 #undef X
+    vm.stage = s.stage;
     vm.focalMm = s6::optics::VFovDegToFocalMm(vm.vFovDeg);
     vm.hudCorner = s.hudCorner;
     vm.cutscenePlaying = s.cutscenePlaying != 0;
@@ -184,6 +230,9 @@ inline void ToViewModel(const State& s, s6::ui::RangefinderViewModel& vm) {
     vm.sunsetHours = s.sunsetHours;
     vm.pathPlaying = s.pathPlaying != 0;
     vm.nodeCount = s.nodeCount;
+    vm.shotHasStart = s.shotHasStart != 0;
+    vm.shotHasEnd = s.shotHasEnd != 0;
+    vm.shotPlaying = s.shotPlaying != 0;
     vm.pathTotalDuration = s.pathTotalDuration;
     for (int i = 0; i < 5; ++i) {
         vm.slots[i].valid = s.slotValid[i] != 0;
@@ -192,6 +241,13 @@ inline void ToViewModel(const State& s, s6::ui::RangefinderViewModel& vm) {
     }
     vm.pathNames.assign(s.pathNames, s.pathNames + std::clamp(s.pathCount, 0, kMaxNames));
     vm.lightNames.assign(s.lightNames, s.lightNames + std::clamp(s.lightCount, 0, kMaxNames));
+    vm.sceneNames.assign(s.sceneNames, s.sceneNames + std::clamp(s.sceneCount, 0, kMaxNames));
+    vm.characterPose = s.characterPose;
+    vm.characterFace = s.characterFace;
+    vm.cast.clear();
+    for (int32_t i = 0; i < std::clamp(s.castCount, 0, kMaxCastRows); ++i) {
+        vm.cast.push_back({ s.castNames[i], s.castPose[i], s.castFace[i] });
+    }
 }
 
 // True when a control of the drawer differs (names and read-only values do not count).
@@ -199,7 +255,7 @@ inline bool HasEdits(const State& a, const State& b) {
 #define X(type, name, member) if (a.name != b.name) return true;
     S6_DRAWER_FIELDS(X)
 #undef X
-    return false;
+    return !(a.stage == b.stage);
 }
 
 } // namespace s6::drawer

@@ -202,7 +202,7 @@ bool CaptureBackbufferFloatRgba(reshade::api::effect_runtime* runtime,
     return converted;
 }
 
-// Reads S6_DepthTex (R32F, linear 0..1) that the last pass of ShutterSix_Optics wrote for this frame.
+// Reads S6_DepthTex (R32F, linear 0..1) that a pass of ShutterSix_Optics wrote for this frame.
 bool CaptureDepthFloat(reshade::api::effect_runtime* runtime,
                        const OpticsUniforms& uniforms,
                        std::vector<float>& outDepth) {

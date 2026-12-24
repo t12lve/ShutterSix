@@ -9,13 +9,18 @@
 #include "optics/photo_studio_presets.h"
 #include "rage/photo_cam.h"
 #include "rage/time_fold.h"
+#include "world/ped_catalog.h"
+#include "world/scene_preset.h"
+#include "world/situations.h"
 #include "ui/rangefinder_ui.h"
 
 #include <algorithm>
 #include <atomic>
+#include <cmath>
 #include <cstdarg>
 #include <cstdio>
 #include <cstring>
+#include <functional>
 #include <mutex>
 #include <vector>
 
@@ -38,6 +43,8 @@ enum class CmdType : uint8_t {
     SetNearClip,
     SetCameraPose,
     ApplyFreeze,
+    Studio,
+    Stage,
 };
 
 struct Command {
@@ -47,6 +54,8 @@ struct Command {
     float vec[4]{};
     Waypoint wp{};
     CameraSlot slot{};
+    std::function<const char*(StudioCast&)> studio; // returns nullptr, or why it refused
+    s6::stage::Request stage{};
 };
 
 std::filesystem::path g_moduleDir;
@@ -76,8 +85,35 @@ bool g_pathPlaying = false;
 size_t g_activePathIdx = 0;
 double g_pathTimeSec = 0.0;
 bool g_pathScrubbed = false; // one scrubbed pose waits for the script thread
+s6::paths::Shot g_shot{};
+s6::paths::CameraPath g_shotPath{};
+
+const s6::paths::CameraPath* PlayedPath(size_t index) {
+    return index == FreeCam::kShotPath ? &g_shotPath : g_paths.GetPath(index);
+}
+
+// The camera on screen: FreeCam, else the camera of the game or of its Photo Mode.
+s6::paths::PathNode CameraNode(const SessionSnapshot& snap) {
+    s6::paths::PathNode n{};
+    n.x = snap.cam.pos[0];
+    n.y = snap.cam.pos[1];
+    n.z = snap.cam.pos[2];
+    n.pitch = snap.cam.pitch;
+    n.yaw = snap.cam.yaw;
+    n.roll = snap.cam.roll;
+    n.vFovDeg = snap.cam.fov;
+    return n;
+}
+
+std::mutex g_sceneMutex;
+std::vector<s6::world::Scene> g_scenes;
+bool g_scenesReadable = false; // false: the file holds something that we cannot read, never write over it
 
 s6::lights::LightRig g_activeRig{};
+
+std::mutex g_stageFrameMutex;
+s6::stage::Frame g_stageFrame{};
+std::atomic<uint64_t> g_lastStagePullMs{ 0u };
 
 s6::ipc::IpcChannel g_ipc;
 s6::ipc::ShutterSixIpcBlock g_localIpc{};
@@ -137,8 +173,26 @@ void MergeLiveOverrides(Config& dst, const Config& incoming) {
     dst = incoming;
 }
 
+s6::stage::Camera StageCamera(const CamState& cam) {
+    s6::stage::Camera c{};
+    std::copy(cam.pos, cam.pos + 3, c.pos);
+    c.pitchDeg = cam.pitch;
+    c.yawDeg = cam.yaw;
+    c.rollDeg = cam.roll;
+    c.vFovDeg = cam.fov;
+    c.nearClip = cam.nearClip;
+    return c;
+}
+
 void PushCommand(Command cmd) {
     std::lock_guard<std::mutex> lock(g_mailboxMutex);
+    const bool placesCamera = cmd.type == CmdType::SetCameraPose || cmd.type == CmdType::RecallSlot ||
+                              cmd.type == CmdType::JumpToWaypoint || cmd.type == CmdType::ResetToPlayer;
+    if (placesCamera && !g_pathPlaying) {
+        // The last camera of a path may still wait for the script thread: it must not win over a later order.
+        g_pathScrubbed = false;
+        g_controls.pathPlaying = false;
+    }
     g_pendingCmds.push_back(std::move(cmd));
 }
 
@@ -168,10 +222,12 @@ void VISE_CALL OnScriptTick(const vise_host_api_v1* host, float dtSeconds) {
     const float appliedBefore = rage::time_fold::AppliedScale();
     const bool cutsceneBefore = snapBefore.cutscenePlaying;
     bool toggled = false;
+    bool askedOn = false; // by MCP: a scene, a framing or a camera pose
     {
         std::lock_guard<std::mutex> lock(g_mailboxMutex);
         cfg = g_sharedCfg;
         ctrls = g_controls;
+        ctrls.stageDrawn = StageDrawn();
         g_controls.pendingFrameSkips = 0;
         g_pathScrubbed = false;
         in = g_pendingDeltas;
@@ -206,6 +262,7 @@ void VISE_CALL OnScriptTick(const vise_host_api_v1* host, float dtSeconds) {
             }
             case CmdType::SetActive:
                 if (cmd.flag) {
+                    askedOn = true;
                     (void)g_scriptSession.Activate(host, cfg);
                 } else {
                     g_scriptSession.Deactivate(host, cfg);
@@ -246,6 +303,7 @@ void VISE_CALL OnScriptTick(const vise_host_api_v1* host, float dtSeconds) {
                 g_scriptSession.SetNearClip(host, cmd.value);
                 break;
             case CmdType::SetCameraPose:
+                askedOn = askedOn || cmd.flag;
                 (void)g_scriptSession.SetPose(
                     host, cfg,
                     cmd.slot.pos[0], cmd.slot.pos[1], cmd.slot.pos[2],
@@ -255,6 +313,31 @@ void VISE_CALL OnScriptTick(const vise_host_api_v1* host, float dtSeconds) {
             case CmdType::ApplyFreeze:
                 g_scriptSession.ApplyFreezeSetting(host, cmd.flag);
                 break;
+            case CmdType::Studio:
+                if (const char* refused = cmd.studio(g_scriptSession.Studio())) {
+                    PushIpcToast("STUDIO", refused, 0u);
+                }
+                break;
+            case CmdType::Stage: {
+                using s6::stage::Op;
+                const s6::stage::Request& r = cmd.stage;
+                s6::stage::Subject subject{};
+                if ((r.op == Op::Add || r.op == Op::LineUp || r.op == Op::Around) &&
+                    !g_scriptSession.StageSubject(host, r.around, subject)) {
+                    PushIpcToast("STAGE", r.around == s6::stage::kAroundVehicle ? "NO VEHICLE HERE" : "NOBODY THERE", 0u);
+                    break;
+                }
+                bool done = false;
+                {
+                    std::lock_guard<std::mutex> lock(g_mailboxMutex);
+                    done = s6::stage::Apply(g_controls.stage, r, StageCamera(g_scriptSession.Snapshot().cam), subject);
+                    ctrls.stage = g_controls.stage;
+                }
+                if (!done) {
+                    PushIpcToast("STAGE", r.op == Op::Add ? "LIST FULL" : "NO SUCH ELEMENT", 0u);
+                }
+                break;
+            }
         }
     }
 
@@ -281,6 +364,16 @@ void VISE_CALL OnScriptTick(const vise_host_api_v1* host, float dtSeconds) {
     }
 
     g_scriptSession.Tick(host, in, cfg, ctrls, dtSeconds);
+    {
+        std::lock_guard<std::mutex> lock(g_stageFrameMutex);
+        g_stageFrame = g_scriptSession.StageFrame();
+    }
+    for (const char* notice : { g_scriptSession.Studio().TakeNotice(), g_scriptSession.Walls().TakeNotice() }) {
+        if (notice) {
+            LogEvent("Studio: %s (%s)", notice, rage::ped_spawn::LastError());
+            PushIpcToast("STUDIO", notice, 0u);
+        }
+    }
     const SessionSnapshot updated = g_scriptSession.Snapshot();
     {
         std::lock_guard<std::mutex> lock(g_mailboxMutex);
@@ -352,6 +445,8 @@ void VISE_CALL OnScriptTick(const vise_host_api_v1* host, float dtSeconds) {
         PushIpcToast("FREECAM", updated.active ? onLabel : offLabel, updated.active ? 1u : 0u);
     } else if (toggled && !updated.active) {
         PushIpcToast("FREECAM", "UNAVAILABLE", 0u);
+    } else if (askedOn && !updated.active) {
+        LogEvent("FreeCam stays off: %s", updated.lastStatus.c_str());
     }
 }
 
@@ -372,6 +467,15 @@ void Initialize(const std::filesystem::path& moduleDir, const Config& cfg) {
     std::vector<s6::lights::LightRig> loadedRigs;
     if (s6::lights::LoadRigsJson(s6::lights::GetDefaultRigsJsonPath(), loadedRigs) && !loadedRigs.empty()) {
         g_activeRig = std::move(loadedRigs[0]);
+    }
+
+    {
+        std::lock_guard<std::mutex> lock(g_sceneMutex);
+        std::string error;
+        g_scenesReadable = s6::world::LoadScenesJson(s6::world::GetDefaultScenesJsonPath(), g_scenes, &error);
+        if (!g_scenesReadable) {
+            LogEvent("Scenes file unreadable, saves are off: %s", error.c_str());
+        }
     }
 
     {
@@ -436,7 +540,7 @@ void TickRender(const Config& cfg, float dt, bool focused, bool textInputActive)
 
         // Advance spline path playback if running.
         if (g_pathPlaying) {
-            const auto* path = g_paths.GetPath(g_activePathIdx);
+            const auto* path = PlayedPath(g_activePathIdx);
             if (path && !path->nodes.empty()) {
                 g_pathTimeSec += static_cast<double>(std::clamp(dt, 0.0f, 0.25f));
                 const auto sample = s6::paths::PathManager::Evaluate(
@@ -450,7 +554,7 @@ void TickRender(const Config& cfg, float dt, bool focused, bool textInputActive)
                 const float total = s6::paths::PathManager::TotalDuration(*path);
                 if (!path->loop && g_pathTimeSec >= static_cast<double>(total)) {
                     g_pathPlaying = false;
-                    g_controls.pathPlaying = false;
+                    g_pathScrubbed = true; // the last camera of the path still has to reach the script thread
                 }
             } else {
                 g_pathPlaying = false;
@@ -640,6 +744,11 @@ void SyncIpc(const Config& cfg, HWND gameHwnd, bool drawerOpen) {
     if (ctrls.timePaused) uiFlags |= s6::ipc::UiFlags::kTimePaused;
     if (snap.cutscenePlaying) uiFlags |= s6::ipc::UiFlags::kCutscenePlaying;
     if (ctrls.cutsceneAutoPause) uiFlags |= s6::ipc::UiFlags::kCutsceneAutoPause;
+    // Never over a menu of the game: native Photo Mode and the pause menu would disappear with the icons.
+    const bool stageUp = ctrls.stage.visible && ctrls.stage.count > 0;
+    if (snap.active && !snap.photoModeLive && !snap.nativePaused && (ctrls.gameHudHidden || stageUp)) {
+        uiFlags |= s6::ipc::UiFlags::kHideGameIcons;
+    }
     if (g_mcpBridgeActive.load(std::memory_order_relaxed)) {
         uiFlags |= s6::ipc::UiFlags::kMcpBridgeActive;
         if (IsMcpClientConnected()) {
@@ -1094,6 +1203,80 @@ void RepositionPlayer(float x, float y, float z, float headingDeg) {
     PushCommand(std::move(cmd));
 }
 
+static void PushStudio(std::function<const char*(StudioCast&)> call) {
+    Command cmd{};
+    cmd.type = CmdType::Studio;
+    cmd.studio = std::move(call);
+    PushCommand(std::move(cmd));
+}
+
+void PlayPose(int actor, int pose) {
+    PushStudio([=](StudioCast& studio) { return studio.SetPose(actor, pose); });
+}
+
+void PlayFace(int actor, int face) {
+    PushStudio([=](StudioCast& studio) { return studio.SetFace(actor, face); });
+}
+
+void TurnToCamera(int actor) {
+    const SessionSnapshot snap = GetSnapshot();
+    vise::Vec3 at{ snap.playerPos[0], snap.playerPos[1], snap.playerPos[2] };
+    if (actor >= 0 && static_cast<size_t>(actor) < snap.cast.size()) {
+        at = snap.cast[static_cast<size_t>(actor)].pos;
+    }
+    // The game's heading 0 looks along +Y and turns to the left.
+    const float heading = std::atan2(at.x - snap.cam.pos[0], snap.cam.pos[1] - at.y);
+    PushStudio([=](StudioCast& studio) { return studio.TurnTo(actor, heading); });
+}
+
+void MoveActor(int actor, float right, float forward, float turnDeg) {
+    const float yaw = DegToRad(GetSnapshot().cam.yaw);
+    const vise::Vec3 by{ right * std::cos(yaw) - forward * std::sin(yaw),
+                         right * std::sin(yaw) + forward * std::cos(yaw), 0.0f };
+    PushStudio([=](StudioCast& studio) { return studio.Move(actor, by, DegToRad(turnDeg)); });
+}
+
+void AddPed(int model, bool atCamera) {
+    if (model < 0 || model >= s6::world::kPedModelCount) {
+        return;
+    }
+    const SessionSnapshot snap = GetSnapshot();
+    StudioCast::Actor ped{};
+    ped.model = s6::world::kPedModels[static_cast<size_t>(model)].model;
+    if (atCamera) {
+        constexpr float kAhead = 2.5f;
+        const float yaw = DegToRad(snap.cam.yaw);
+        ped.pos = { snap.cam.pos[0] - std::sin(yaw) * kAhead, snap.cam.pos[1] + std::cos(yaw) * kAhead, snap.cam.pos[2] };
+        ped.headingRad = yaw + DegToRad(180.0f);
+    } else {
+        ped.pos = { snap.playerPos[0], snap.playerPos[1], snap.playerPos[2] };
+        ped.headingRad = snap.playerHeadingRad;
+    }
+    PushStudio([=](StudioCast& studio) {
+        StudioCast::Actor wanted = ped;
+        if (!atCamera) {
+            // To the right of the character, then to their left, then further out on each side. Counted here: the
+            // snapshot does not know yet the ped of a click just before.
+            const int n = static_cast<int>(studio.Cast().size());
+            const float side = 0.9f * static_cast<float>(n / 2 + 1) * ((n % 2 == 0) ? 1.0f : -1.0f);
+            wanted.pos.x += std::cos(ped.headingRad) * side;
+            wanted.pos.y += std::sin(ped.headingRad) * side;
+        }
+        return studio.Add(wanted, atCamera);
+    });
+}
+
+void RemovePed(int actor) {
+    PushStudio([=](StudioCast& studio) { return studio.Remove(actor); });
+}
+
+void ClearCast() {
+    PushStudio([](StudioCast& studio) -> const char* {
+        studio.Clear();
+        return nullptr;
+    });
+}
+
 void TriggerShutter() {
     g_shutterRequested.store(true, std::memory_order_release);
 }
@@ -1168,7 +1351,7 @@ void ScrubPath(size_t pathIndex, double timeSec) {
     std::lock_guard<std::mutex> lock(g_mailboxMutex);
     g_activePathIdx = pathIndex;
     g_pathTimeSec = (std::max)(timeSec, 0.0);
-    if (const auto* p = g_paths.GetPath(pathIndex)) {
+    if (const auto* p = PlayedPath(pathIndex); p && !p->nodes.empty()) {
         g_controls.pathSample = s6::paths::PathManager::Evaluate(
             *p, g_pathTimeSec, true, g_snapshot.playerPos, g_snapshot.playerHeadingRad);
         g_controls.pathPlaying = true;
@@ -1179,6 +1362,347 @@ void ScrubPath(size_t pathIndex, double timeSec) {
 bool IsPathPlaying() {
     std::lock_guard<std::mutex> lock(g_mailboxMutex);
     return g_pathPlaying;
+}
+
+std::vector<std::string> SceneNames() {
+    std::lock_guard<std::mutex> lock(g_sceneMutex);
+    std::vector<std::string> names;
+    names.reserve(g_scenes.size());
+    for (const auto& s : g_scenes) {
+        names.push_back(s.name);
+    }
+    return names;
+}
+
+static s6::world::Scene CaptureScene() {
+    const SessionSnapshot snap = GetSnapshot();
+    const SessionControls ctrl = GetControls();
+    const s6::ipc::ShutterSixIpcBlock ipc = GetIpcSnapshot();
+
+    s6::world::Scene s{};
+    s.hasPlayer = snap.playerValid;
+    std::copy(snap.playerPos, snap.playerPos + 3, s.playerPos);
+    s.playerHeadingRad = snap.playerHeadingRad;
+    s.playerPose = s6::world::kPoses[static_cast<size_t>(snap.character.pose)].id;
+    s.playerFace = s6::world::kFaces[static_cast<size_t>(snap.character.face)].id;
+    for (const StudioCast::Actor& a : snap.cast) {
+        const auto model = std::find_if(s6::world::kPedModels.begin(), s6::world::kPedModels.end(),
+                                        [&](const s6::world::PedModel& m) { return m.model == a.model; });
+        if (model != s6::world::kPedModels.end()) {
+            s.cast.push_back({ model->id, { a.pos.x, a.pos.y, a.pos.z }, a.headingRad,
+                               s6::world::kPoses[static_cast<size_t>(a.pose)].id,
+                               s6::world::kFaces[static_cast<size_t>(a.face)].id });
+        }
+    }
+    s.camera = CameraNode(snap);
+    s.timeOfDayHours = ShownTimeOfDay(ctrl, snap);
+    s.timeCycleSpeed = ctrl.timeCycleSpeed;
+    s.weather = s6::world::WeatherId(ctrl.weatherIndex);
+    s.wetness = ctrl.wetnessOverride;
+    s.puddles = ctrl.puddleOverride;
+    s.photoFilter = s6::optics::GetPhotoFilterPreset(ctrl.photoFilterIndex).shortId;
+    s.photoFilterStrength = ctrl.photoFilterStrength;
+    s.fisheyeMode = static_cast<int>(ipc.fisheyeMode);
+    s.fisheyeStrength = ipc.fisheyeStrength;
+    s.fisheyeCircular = ipc.fisheyeCircular != 0;
+    s.fisheyeChromatic = ipc.fisheyeChromatic;
+    s.dofEnabled = ipc.opticalDofEnabled != 0;
+    s.dofFocusDist = ipc.dofFocusDist;
+    s.dofAperture = ipc.dofApertureFStop;
+    s.dofFocusUv[0] = ipc.dofFocusUv[0];
+    s.dofFocusUv[1] = ipc.dofFocusUv[1];
+    s.lut = ipc.activeLutName;
+    s.lutIntensity = ipc.lutIntensity;
+    s.grain = ipc.grainIntensity;
+    s.vignette = ipc.vignetteIntensity;
+    s.rig = ctrl.activeRig;
+    s.stage = ctrl.stage;
+    return s;
+}
+
+bool SaveScene(const std::string& name) {
+    s6::world::Scene s = CaptureScene();
+    std::lock_guard<std::mutex> lock(g_sceneMutex);
+    if (!g_scenesReadable) {
+        PushIpcToast("SCENE", "FILE UNREADABLE", 0u);
+        return false;
+    }
+    if (g_scenes.size() >= s6::world::kMaxScenes) {
+        PushIpcToast("SCENE", "LIST FULL", 0u);
+        return false;
+    }
+    s.name = s6::world::UniqueSceneName(g_scenes, name);
+    g_scenes.push_back(std::move(s));
+    std::string error;
+    if (!s6::world::SaveScenesJson(s6::world::GetDefaultScenesJsonPath(), g_scenes, &error)) {
+        g_scenes.pop_back();
+        LogEvent("Scene not saved: %s", error.c_str());
+        PushIpcToast("SCENE", "NOT SAVED", 0u);
+        return false;
+    }
+    PushIpcToast("SCENE", "SAVED", 2u);
+    return true;
+}
+
+// The cast, the pose and the expression of a scene take the place of the current ones.
+// false: the scene names something that this version does not have.
+static bool ApplyCast(const s6::world::Scene& s) {
+    const int pose = s6::world::FindPose(s.playerPose);
+    const int face = s6::world::FindFace(s.playerFace);
+    bool known = pose >= 0 && face >= 0;
+    std::vector<StudioCast::Actor> cast;
+    for (const s6::world::SceneActor& a : s.cast) {
+        const int model = s6::world::FindPedModel(a.model);
+        const int actorPose = s6::world::FindPose(a.pose);
+        const int actorFace = s6::world::FindFace(a.face);
+        known = known && model >= 0 && actorPose >= 0 && actorFace >= 0;
+        if (model < 0) {
+            continue;
+        }
+        StudioCast::Actor actor{};
+        actor.model = s6::world::kPedModels[static_cast<size_t>(model)].model;
+        actor.pose = (std::max)(actorPose, 0);
+        actor.face = (std::max)(actorFace, 0);
+        actor.pos = { a.pos[0], a.pos[1], a.pos[2] };
+        actor.headingRad = a.headingRad;
+        cast.push_back(actor);
+    }
+    PushStudio([=](StudioCast& studio) {
+        studio.Clear();
+        const char* refused = studio.SetPose(StudioCast::kCharacter, (std::max)(pose, 0));
+        if (const char* why = studio.SetFace(StudioCast::kCharacter, (std::max)(face, 0))) refused = why;
+        for (const StudioCast::Actor& actor : cast) {
+            if (const char* why = studio.Add(actor)) refused = why;
+        }
+        return refused;
+    });
+    return known;
+}
+
+static void ApplyScene(const s6::world::Scene& s) {
+    // Further away the game has not loaded the place: a ped would fall through the ground.
+    constexpr float kCastReachM = 60.0f;
+    const SessionSnapshot snap = GetSnapshot();
+    const bool castInReach = s.hasPlayer && snap.playerValid && !snap.cutscenePlaying &&
+                             std::hypot(s.playerPos[0] - snap.playerPos[0], s.playerPos[1] - snap.playerPos[1]) < kCastReachM;
+    SetPathPlaying(false);
+    SetCameraPose(s.camera.x, s.camera.y, s.camera.z, s.camera.pitch, s.camera.yaw, s.camera.roll, s.camera.vFovDeg,
+                  GetControls().nearClip, true);
+    SetTimeOfDay(true, s6::world::WrapHours(s.timeOfDayHours));
+    SetTimeCycleSpeed(s.timeCycleSpeed);
+    const auto weather = s6::world::FindWeather(s.weather);
+    SetWeatherIndex(weather.value_or(s6::world::kGameWeather));
+    SetWetnessOverride(s.wetness);
+    SetPuddleOverride(s.puddles);
+    const int filter = s6::optics::FindPhotoFilterById(s.photoFilter);
+    SetPhotoFilter((std::max)(filter, 0), s.photoFilterStrength);
+    SetActiveRig(s.rig);
+    SetStage(s.stage);
+    PatchPipeIpc([s](s6::ipc::ShutterSixIpcBlock& ipc) {
+        ipc.fisheyeMode = static_cast<decltype(ipc.fisheyeMode)>(s.fisheyeMode);
+        ipc.fisheyeStrength = s.fisheyeStrength;
+        ipc.fisheyeCircular = s.fisheyeCircular ? 1 : 0;
+        ipc.fisheyeChromatic = s.fisheyeChromatic;
+        ipc.opticalDofEnabled = s.dofEnabled ? 1 : 0;
+        ipc.dofFocusDist = s.dofFocusDist;
+        ipc.dofApertureFStop = s.dofAperture;
+        ipc.dofFocusUv[0] = s.dofFocusUv[0];
+        ipc.dofFocusUv[1] = s.dofFocusUv[1];
+        s6::ipc::SetFixedString(ipc.activeLutName, sizeof(ipc.activeLutName), s.lut.c_str());
+        ipc.lutIndex = s.lut.empty() ? -1 : 0;
+        ipc.lutIntensity = s.lutIntensity;
+        ipc.grainIntensity = s.grain;
+        ipc.vignetteIntensity = s.vignette;
+    });
+    const bool castKnown = !castInReach || ApplyCast(s);
+    LogEvent("Scene loaded: \"%s\" weather=%s filter=%s lut=\"%s\" lights=%zu cast=%zu inReach=%d", s.name.c_str(),
+             s.weather.c_str(), s.photoFilter.c_str(), s.lut.c_str(), s.rig.lights.size(), s.cast.size(), castInReach ? 1 : 0);
+    if (!castInReach && !s.cast.empty()) {
+        PushIpcToast("SCENE", snap.cutscenePlaying ? "LOADED WITHOUT CAST" : "LOADED, CAST TOO FAR", 0u);
+        return;
+    }
+    // From another version, or without the Stage option. The ReShade module reports a missing LUT.
+    const bool unknown = !weather || filter < 0 || !castKnown || (s.stage.count > 0 && !StageDrawn());
+    PushIpcToast("SCENE", unknown ? "LOADED IN PART" : "LOADED", unknown ? 0u : 2u);
+}
+
+bool LoadScene(size_t index, bool here) {
+    s6::world::Scene s{};
+    {
+        std::lock_guard<std::mutex> lock(g_sceneMutex);
+        if (index >= g_scenes.size()) {
+            return false;
+        }
+        s = g_scenes[index];
+    }
+    const SessionSnapshot snap = GetSnapshot();
+    ApplyScene(here && snap.playerValid ? s6::world::MoveSceneTo(s, snap.playerPos, snap.playerHeadingRad) : s);
+    return true;
+}
+
+bool LoadStudio(size_t index) {
+    s6::world::Scene s{};
+    {
+        std::lock_guard<std::mutex> lock(g_sceneMutex);
+        if (index >= g_scenes.size()) {
+            return false;
+        }
+        s = g_scenes[index];
+    }
+    const SessionSnapshot snap = GetSnapshot();
+    if (s.stage.count == 0 && s.rig.lights.empty()) {
+        PushIpcToast("STUDIO", "NO WALLS OR LIGHTS IN IT", 0u); // keep the current ones
+        return false;
+    }
+    if (snap.playerValid) {
+        s = s6::world::MoveSceneTo(s, snap.playerPos, snap.playerHeadingRad);
+    }
+    SetActiveRig(s.rig);
+    SetStage(s.stage);
+    PushIpcToast("STUDIO", "LOADED", 2u);
+    return true;
+}
+
+bool StageSituation(int index) {
+    const SessionSnapshot snap = GetSnapshot();
+    if (index < 0 || index >= s6::world::kSituationCount) {
+        return false;
+    }
+    if (!snap.playerValid || snap.cutscenePlaying) {
+        PushIpcToast("SCENE", snap.playerValid ? "NOT IN A CUTSCENE" : "NO CHARACTER", 0u);
+        return false;
+    }
+    const s6::world::Situation& situation = s6::world::kSituations[static_cast<size_t>(index)];
+    s6::world::Scene s = CaptureScene();
+    s.name = situation.label;
+    s6::world::ApplySituation(situation, s);
+    for (s6::world::SceneActor& a : s.cast) {
+        if (a.model == "lucia" && snap.character.model == s6::world::kPedModels[0].model) {
+            a.model = "jason"; // the player is Lucia: the other half of the duo joins her
+        }
+    }
+    const s6::stage::Stage stage = s.stage; // a situation has no stage of its own: the current one stays where it is
+    s = s6::world::MoveSceneTo(s, snap.playerPos, snap.playerHeadingRad);
+    s.stage = stage;
+    ApplyScene(s);
+    return true;
+}
+
+bool DeleteScene(size_t index) {
+    std::lock_guard<std::mutex> lock(g_sceneMutex);
+    if (index >= g_scenes.size()) {
+        return false;
+    }
+    const s6::world::Scene removed = g_scenes[index];
+    g_scenes.erase(g_scenes.begin() + static_cast<std::ptrdiff_t>(index));
+    if (!s6::world::SaveScenesJson(s6::world::GetDefaultScenesJsonPath(), g_scenes)) {
+        g_scenes.insert(g_scenes.begin() + static_cast<std::ptrdiff_t>(index), removed);
+        PushIpcToast("SCENE", "NOT DELETED", 0u);
+        return false;
+    }
+    PushIpcToast("SCENE", "DELETED", 0u);
+    return true;
+}
+
+s6::paths::Shot GetShot() {
+    std::lock_guard<std::mutex> lock(g_mailboxMutex);
+    return g_shot;
+}
+
+void UpdateShot(const std::function<void(s6::paths::Shot&)>& edit) {
+    std::lock_guard<std::mutex> lock(g_mailboxMutex);
+    edit(g_shot);
+    g_shotPath = s6::paths::ShotReady(g_shot) ? s6::paths::BuildShot(g_shot) : s6::paths::CameraPath{};
+}
+
+void MarkShot(bool end) {
+    const SessionSnapshot snap = GetSnapshot();
+    const s6::paths::PathNode cam = CameraNode(snap);
+    const float subject[3]{ snap.playerPos[0], snap.playerPos[1], snap.playerPos[2] + 0.55f }; // chest
+    UpdateShot([&](s6::paths::Shot& shot) {
+        if (end) {
+            shot.end = cam;
+            shot.hasEnd = true;
+            shot.type = s6::paths::ShotType::Free;
+        } else {
+            s6::paths::SetShotStart(shot, cam, snap.playerValid ? subject : nullptr);
+        }
+    });
+    PushIpcToast("SHOT", end ? "END SET" : "START SET", 2u);
+}
+
+bool IsShotPlaying() {
+    std::lock_guard<std::mutex> lock(g_mailboxMutex);
+    return g_pathPlaying && g_activePathIdx == kShotPath;
+}
+
+bool ToggleShot() {
+    if (IsShotPlaying()) {
+        SetPathPlaying(false);
+        PushIpcToast("SHOT", "STOPPED", 0u);
+        return true;
+    }
+    const s6::paths::Shot shot = GetShot();
+    if (!s6::paths::ShotReady(shot)) {
+        PushIpcToast("SHOT", shot.hasStart ? "SET THE END FIRST" : "SET THE START FIRST", 0u);
+        return false;
+    }
+    if (!IsActive()) {
+        SetActive(true); // a shot moves the FreeCam
+    }
+    SetPathPlaying(true, kShotPath);
+    PushIpcToast("SHOT", "PLAYING", 1u);
+    return true;
+}
+
+int KeepShot() {
+    std::lock_guard<std::mutex> lock(g_mailboxMutex);
+    if (g_shotPath.nodes.empty()) {
+        return -1;
+    }
+    auto& paths = g_paths.GetPathsMutable();
+    paths.push_back(g_shotPath);
+    paths.back().name += " " + std::to_string(paths.size());
+    return static_cast<int>(paths.size()) - 1;
+}
+
+bool StageDrawn() {
+    return IsTickTimestampFresh(GetTickCount64(), g_lastStagePullMs.load(std::memory_order_acquire), 1000u);
+}
+
+s6::stage::Stage GetStage() {
+    std::lock_guard<std::mutex> lock(g_mailboxMutex);
+    return g_controls.stage;
+}
+
+void EditStage(const std::function<void(s6::stage::Stage&)>& edit) {
+    std::lock_guard<std::mutex> lock(g_mailboxMutex);
+    edit(g_controls.stage);
+}
+
+void SetStage(const s6::stage::Stage& stage) {
+    EditStage([&](s6::stage::Stage& current) { current = stage; });
+}
+
+void PushStageRequest(const s6::stage::Request& request) {
+    Command cmd{};
+    cmd.type = CmdType::Stage;
+    cmd.stage = request;
+    PushCommand(std::move(cmd));
+}
+
+bool ToggleStage() {
+    bool visible = false;
+    {
+        std::lock_guard<std::mutex> lock(g_mailboxMutex);
+        if (g_controls.stage.count == 0 || !(g_snapshot.active || g_snapshot.photoModeLive) || !StageDrawn()) {
+            return false;
+        }
+        visible = g_controls.stage.visible = !g_controls.stage.visible;
+    }
+    LogEvent("Stage: visible=%d", visible ? 1 : 0);
+    PushIpcToast("STAGE", visible ? "SHOWN" : "HIDDEN", visible ? 1u : 0u);
+    return true;
 }
 
 s6::lights::LightRig& ActiveRig() { return g_activeRig; }
@@ -1303,3 +1827,18 @@ void RestoreForProcessExit() {
 }
 
 } // namespace vc::FreeCam
+
+// Called by the ReShade module at the start of each frame, only when it can draw the stage.
+extern "C" __declspec(dllexport) int ShutterSix_StagePull(s6::stage::Frame* out) {
+    using namespace vc::FreeCam;
+    if (!out || out->size != sizeof(s6::stage::Frame)) {
+        return 0;
+    }
+    g_lastStagePullMs.store(GetTickCount64(), std::memory_order_release);
+    if (!IsScriptTickFresh(350u)) {
+        return 0; // the script thread stopped: a menu or a loading screen
+    }
+    std::lock_guard<std::mutex> lock(g_stageFrameMutex);
+    *out = g_stageFrame;
+    return out->count > 0 ? 1 : 0;
+}

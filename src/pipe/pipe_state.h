@@ -42,6 +42,10 @@ struct OpticsUniforms {
     reshade::api::effect_texture_variable depthTex{};       // R32F, linear 0..1, written by the shader
     reshade::api::effect_texture_variable depthSourceTex{}; // ReShade DEPTH binding
     reshade::api::effect_technique opticsTechnique{};
+    // ShutterSix_Stage.fxh, optional: all three exist or none
+    reshade::api::effect_uniform_variable stageCount{};
+    reshade::api::effect_uniform_variable stageCamera{};
+    reshade::api::effect_uniform_variable stageElements{};
 };
 
 struct NrStatus {

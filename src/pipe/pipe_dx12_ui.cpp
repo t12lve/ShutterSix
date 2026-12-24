@@ -23,7 +23,6 @@
 
 #include <algorithm>
 #include <array>
-#include <atomic>
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
@@ -52,7 +51,6 @@ struct OverlayState {
     bool loggedFirstDraw = false;
     ImGuiContext* imguiCtx = nullptr;
     HWND hwnd = nullptr;
-    WNDPROC origWndProc = nullptr;
     ID3D12Device* device = nullptr;       // borrowed from ReShade
     ID3D12CommandQueue* queue = nullptr;  // borrowed from ReShade
     DXGI_FORMAT rtvFormat = DXGI_FORMAT_UNKNOWN;
@@ -74,7 +72,6 @@ struct OverlayState {
     uint64_t nextFenceValue = 1u;
     std::array<uint64_t, kMaxBackBuffers> bufferFenceValues{};
 
-    std::atomic<bool> drawerInteractive{ false };
     float appliedUiScale = 0.0f;
 };
 
@@ -109,59 +106,6 @@ void SrvFreeFn(ImGui_ImplDX12_InitInfo* info,
     }
 }
 
-LPARAM ScaleMouseToBackBuffer(HWND hwnd, LPARAM lParam) noexcept {
-    RECT rc{};
-    if (!GetClientRect(hwnd, &rc)) {
-        return lParam;
-    }
-    const int x = ClientToBackBuffer(static_cast<short>(LOWORD(lParam)), rc.right, g_ui.width);
-    const int y = ClientToBackBuffer(static_cast<short>(HIWORD(lParam)), rc.bottom, g_ui.height);
-    return MAKELPARAM(x, y);
-}
-
-bool IsMouseOrKeyMessage(UINT msg) noexcept {
-    switch (msg) {
-        case WM_MOUSEMOVE:
-        case WM_LBUTTONDOWN:
-        case WM_LBUTTONUP:
-        case WM_LBUTTONDBLCLK:
-        case WM_RBUTTONDOWN:
-        case WM_RBUTTONUP:
-        case WM_RBUTTONDBLCLK:
-        case WM_MBUTTONDOWN:
-        case WM_MBUTTONUP:
-        case WM_MOUSEWHEEL:
-        case WM_MOUSEHWHEEL:
-        case WM_KEYDOWN:
-        case WM_KEYUP:
-        case WM_SYSKEYDOWN:
-        case WM_SYSKEYUP:
-        case WM_CHAR:
-            return true;
-        default:
-            return false;
-    }
-}
-
-LRESULT CALLBACK PipeWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
-    if (g_ui.drawerInteractive.load(std::memory_order_acquire) && g_ui.imguiCtx != nullptr) {
-        ImGuiContext* prev = ImGui::GetCurrentContext();
-        ImGui::SetCurrentContext(g_ui.imguiCtx);
-        const LPARAM uiLParam = (msg == WM_MOUSEMOVE) ? ScaleMouseToBackBuffer(hwnd, lParam) : lParam;
-        const LRESULT handled = ImGui_ImplWin32_WndProcHandler(hwnd, msg, wParam, uiLParam);
-        const ImGuiIO& io = ImGui::GetIO();
-        const bool wantCapture = (io.WantCaptureMouse || io.WantCaptureKeyboard) && IsMouseOrKeyMessage(msg);
-        ImGui::SetCurrentContext(prev);
-        if (handled || wantCapture) {
-            return 1;
-        }
-    }
-    if (g_ui.origWndProc) {
-        return CallWindowProcW(g_ui.origWndProc, hwnd, msg, wParam, lParam);
-    }
-    return DefWindowProcW(hwnd, msg, wParam, lParam);
-}
-
 void WaitForGpuIdle() {
     if (!g_ui.queue || !g_ui.fence || !g_ui.fenceEvent) {
         return;
@@ -186,13 +130,6 @@ void WaitForBuffer(uint32_t idx) {
             WaitForSingleObject(g_ui.fenceEvent, 2000u);
         }
     }
-}
-
-void UninstallWndProc() {
-    if (g_ui.hwnd && g_ui.origWndProc && IsWindow(g_ui.hwnd)) {
-        SetWindowLongPtrW(g_ui.hwnd, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(g_ui.origWndProc));
-    }
-    g_ui.origWndProc = nullptr;
 }
 
 void ReleaseBackBufferViews() {
@@ -392,9 +329,6 @@ bool EnsureInitialized(reshade::api::effect_runtime* runtime) {
     ImGui_ImplDX12_Init(&initInfo);
     ImGui::SetCurrentContext(prevCtx);
 
-    g_ui.origWndProc = reinterpret_cast<WNDPROC>(
-        SetWindowLongPtrW(hwnd, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(&PipeWndProc)));
-
     g_ui.initialized = true;
     g_ui.loggedFirstDraw = false;
 
@@ -408,6 +342,7 @@ bool EnsureInitialized(reshade::api::effect_runtime* runtime) {
 }
 
 // Mouse position and buttons are read directly, so only the wheel and the keyboard come from the queue.
+// No window procedure here: the current ImGui context is one global pointer, and the window has its own thread.
 LRESULT FeedQueuedMessage(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
     switch (msg) {
         case WM_MOUSEWHEEL:
@@ -415,6 +350,8 @@ LRESULT FeedQueuedMessage(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
         case WM_CHAR:
         case WM_KEYDOWN:
         case WM_KEYUP:
+        case WM_SYSKEYDOWN:
+        case WM_SYSKEYUP:
             return ImGui_ImplWin32_WndProcHandler(hwnd, msg, wParam, lParam);
         default:
             return 0;
@@ -439,8 +376,6 @@ void RenderFrame(reshade::api::effect_runtime* runtime,
     if (!EnsureInitialized(runtime)) {
         return;
     }
-
-    g_ui.drawerInteractive.store(drawerInteractive, std::memory_order_release);
 
     const uint32_t bbIdx = runtime->get_current_back_buffer_index();
     if (bbIdx >= g_ui.bufferCount) {
@@ -475,12 +410,12 @@ void RenderFrame(reshade::api::effect_runtime* runtime,
         // The backend also queues an unscaled cursor position when the game window gets no WM_MOUSEMOVE.
         io.AddMousePosEvent(static_cast<float>(ClientToBackBuffer(cursor.x, client.right, g_ui.width)),
                             static_cast<float>(ClientToBackBuffer(cursor.y, client.bottom, g_ui.height)));
-        // ShutterSix.asi swallows WM_*BUTTONDOWN before PipeWndProc sees it, so read the button itself.
         const int primary = GetSystemMetrics(SM_SWAPBUTTON) != 0 ? VK_RBUTTON : VK_LBUTTON;
         DWORD fgPid = 0;
         GetWindowThreadProcessId(GetForegroundWindow(), &fgPid);
-        io.AddMouseButtonEvent(ImGuiMouseButton_Left,
-                               fgPid == GetCurrentProcessId() && vicesuite::RawKeyDown(primary));
+        const bool focused = fgPid == GetCurrentProcessId();
+        io.AddFocusEvent(focused); // a key held while the player leaves the game must not stay down
+        io.AddMouseButtonEvent(ImGuiMouseButton_Left, focused && vicesuite::RawKeyDown(primary));
         if (g_drainMessages) {
             g_drainMessages(&FeedQueuedMessage);
         }
@@ -552,7 +487,6 @@ void OnSwapchainReset() {
 }
 
 void Shutdown() {
-    UninstallWndProc();
     WaitForGpuIdle();
 
     if (g_ui.imguiCtx) {
@@ -582,7 +516,6 @@ void Shutdown() {
     g_ui.hwnd = nullptr;
     g_ui.initialized = false;
     g_ui.loggedFirstDraw = false;
-    g_ui.drawerInteractive.store(false, std::memory_order_release);
 }
 
 } // namespace s6::pipe::dx12_ui

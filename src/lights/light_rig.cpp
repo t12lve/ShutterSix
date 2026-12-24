@@ -110,6 +110,34 @@ json LightToJson(const StudioLight& l) {
     };
 }
 
+json RigToJson(const LightRig& rig) {
+    json lightsJson = json::array();
+    for (const auto& l : rig.lights) {
+        lightsJson.push_back(LightToJson(l));
+    }
+    return json{
+        {"name", rig.name},
+        {"dimAmbient", rig.dimAmbient},
+        {"ambientDimAmount", rig.ambientDimAmount},
+        {"lights", std::move(lightsJson)}
+    };
+}
+
+LightRig RigFromJson(const json& rj) {
+    LightRig rig{};
+    rig.name = rj.value("name", "Rig");
+    rig.dimAmbient = rj.value("dimAmbient", false);
+    rig.ambientDimAmount = std::clamp(rj.value("ambientDimAmount", 0.5f), 0.0f, 1.0f);
+    if (rj.contains("lights") && rj["lights"].is_array()) {
+        for (const auto& lj : rj["lights"]) {
+            if (lj.is_object()) {
+                rig.lights.push_back(LightFromJson(lj));
+            }
+        }
+    }
+    return rig;
+}
+
 } // namespace
 
 LinearRgb KelvinToLinearRGB(float kelvin) noexcept {
@@ -259,6 +287,14 @@ void ComputeSpotCascade(const StudioLight& light,
     }
 }
 
+std::string RigToJsonText(const LightRig& rig) {
+    return RigToJson(rig).dump();
+}
+
+LightRig RigFromJsonText(const std::string& text) {
+    return RigFromJson(json::parse(text));
+}
+
 std::filesystem::path GetDefaultRigsJsonPath() {
     wchar_t buf[MAX_PATH]{};
     const DWORD len = GetEnvironmentVariableW(L"LOCALAPPDATA", buf, MAX_PATH);
@@ -287,18 +323,7 @@ bool LoadRigsJson(const std::filesystem::path& path,
         if (root.is_object() && root.contains("rigs") && root["rigs"].is_array()) {
             for (const auto& rj : root["rigs"]) {
                 if (!rj.is_object()) continue;
-                LightRig rig{};
-                rig.name = rj.value("name", "Rig");
-                rig.dimAmbient = rj.value("dimAmbient", false);
-                rig.ambientDimAmount = std::clamp(rj.value("ambientDimAmount", 0.5f), 0.0f, 1.0f);
-                if (rj.contains("lights") && rj["lights"].is_array()) {
-                    for (const auto& lj : rj["lights"]) {
-                        if (lj.is_object()) {
-                            rig.lights.push_back(LightFromJson(lj));
-                        }
-                    }
-                }
-                loaded.push_back(std::move(rig));
+                loaded.push_back(RigFromJson(rj));
             }
         }
         outRigs = std::move(loaded);
@@ -322,16 +347,7 @@ bool SaveRigsJson(const std::filesystem::path& path,
         root["schemaVersion"] = 1;
         json arr = json::array();
         for (const auto& rig : rigs) {
-            json lightsJson = json::array();
-            for (const auto& l : rig.lights) {
-                lightsJson.push_back(LightToJson(l));
-            }
-            arr.push_back(json{
-                {"name", rig.name},
-                {"dimAmbient", rig.dimAmbient},
-                {"ambientDimAmount", rig.ambientDimAmount},
-                {"lights", std::move(lightsJson)}
-            });
+            arr.push_back(RigToJson(rig));
         }
         root["rigs"] = std::move(arr);
 

@@ -9,6 +9,7 @@
 
 #include "../ipc/shuttersix_ipc.h"
 #include "../keybinds.h"
+#include "../world/stage.h"
 
 #include <cstdint>
 #include <filesystem>
@@ -25,13 +26,21 @@ enum class DrawerTab : uint8_t {
     Color   = 1,
     Capture = 2,
     Rig     = 3,
-    Keys    = 4,
+    Scene   = 4,
+    Stage   = 5, // absent without ShutterSix_Stage.fxh
+    Keys    = 6,
 };
 
 struct CameraSlotUi {
     bool valid = false;
     float focalMm = 35.0f;
     float vFovDeg = 50.0f;
+};
+
+struct CastMemberUi {
+    std::string name;
+    int pose = 0;
+    int face = 0;
 };
 
 struct RangefinderViewModel {
@@ -174,6 +183,29 @@ struct RangefinderViewModel {
     float nodeDurationSec = 3.0f;
     bool nodeEaseInOut = true;
 
+    // Saved scenes
+    std::vector<std::string> sceneNames;
+
+    // Studio: the character and the peds that ShutterSix added
+    int characterPose = 0; // s6::world::kPoses
+    int characterFace = 0; // s6::world::kFaces
+    std::vector<CastMemberUi> cast;
+
+    // ShutterSix Stage, the optional walls and volumes
+    bool stageAvailable = false; // ShutterSix_Stage.fxh is compiled: ReShade module only
+    s6::stage::Stage stage;
+
+    // Video shot
+    int shotType = 1;             // s6::paths::ShotType
+    float shotDistanceM = 2.0f;
+    float shotAngleDeg = 60.0f;
+    float shotDurationSec = 6.0f;
+    bool shotEase = true;
+    bool shotHasStart = false;
+    bool shotHasEnd = false;
+    bool shotPlaying = false;
+    float shotPreviewT = 0.0f;
+
     // Custom Studio Lights
     std::vector<std::string> lightNames;
     int selectedLightIndex = -1;
@@ -195,7 +227,6 @@ struct RangefinderViewModel {
     bool playerVisible = true;
     bool playerInvincible = false;
     bool freezeNpcs = false;
-    bool p3BonePoseStubEnabled = false;
 
     // Optional hotkey labels shown in footer/header hints
     std::string runtimeLabel = "STANDALONE";
@@ -203,6 +234,17 @@ struct RangefinderViewModel {
     // Sync helpers for ShutterSixIpcBlock
     void SyncFromIpc(const s6::ipc::ShutterSixIpcBlock& ipc) noexcept;
     void WriteToIpc(s6::ipc::ShutterSixIpcBlock& ipc) const noexcept;
+};
+
+enum class StudioOp : int32_t {
+    Pose,       // value = s6::world::kPoses
+    Face,       // value = s6::world::kFaces
+    FaceCamera,
+    Move,       // metres to the right and away, as the camera sees them, and degrees to turn
+    Add,        // value = s6::world::kPedModels, actor = 1 at the camera, 0 beside the character
+    Remove,
+    Clear,
+    Stage,      // value = s6::world::kSituations
 };
 
 struct RangefinderCallbacks {
@@ -248,6 +290,25 @@ struct RangefinderCallbacks {
     std::function<void()> onPathSaveJson;
     std::function<void()> onPathLoadJson;
 
+    // Saved scenes
+    std::function<void(const std::string& name)> onSceneSave;
+    std::function<void(int sceneIndex, bool here)> onSceneLoad;
+    std::function<void(int sceneIndex)> onStudioLoad; // only the walls and the lights of the scene
+    std::function<void(int sceneIndex)> onSceneDelete;
+
+    // Studio. actor: -1 = the character, 0.. = RangefinderViewModel::cast
+    std::function<void(StudioOp op, int actor, int value, float right, float away, float turnDeg)> onStudio;
+
+    // Stage buttons. The settings of an element are edited in RangefinderViewModel::stage.
+    std::function<void(const s6::stage::Request& request)> onStage;
+
+    // Video shot
+    std::function<void()> onShotSetStart;
+    std::function<void()> onShotSetEnd;
+    std::function<void()> onShotTogglePlay;
+    std::function<void(float t)> onShotPreview;
+    std::function<void()> onShotKeep;
+
     // Studio Lights
     std::function<void(int lightType)> onLightAdd;
     std::function<void(int lightIndex)> onLightDelete;
@@ -268,6 +329,20 @@ struct RangefinderUiState {
     int customW = 3840;
     int customH = 2160;
     char newPathName[64] = "Path 1";
+    char newSceneName[48] = "Scene";
+    char newStudioName[48] = "Studio";
+    int selectedScene = 0;
+    int sceneToDelete = -1;                 // the second click on Delete confirms
+    int studioActor = -1;                   // -1 = the character
+    int studioCastSeen = 0;
+    bool studioPickNew = false;             // Add was pressed: select the ped once it is in the list
+    int studioModel = 0;
+    int studioSituation = 0;
+    int stageElement = 0;
+    int stagePreset = 0;
+    int stageAround = s6::stage::kAroundCharacter;
+    int stageCountSeen = 0;
+    bool stagePickNew = false;              // Add was pressed: select the element once it is in the list
     std::vector<s6::keys::Row> keyRows;
     bool keysLoaded = false;
     int keyListening = -1;                  // row waiting for a key, -1 = none

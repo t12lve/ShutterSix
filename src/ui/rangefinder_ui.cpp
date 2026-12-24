@@ -1,11 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "rangefinder_ui.h"
 #include "rangefinder_style.h"
+#include "drawer_state.h"
+#include "stage_tab.h"
 
 #include "../optics/dlss_nr_presets.h"
 #include "../optics/focal_math.h"
 #include "../optics/photo_studio_presets.h"
+#include "../paths/shot_presets.h"
 #include "../vicesuite.h"
+#include "../world/ped_catalog.h"
+#include "../world/pose_catalog.h"
+#include "../world/situations.h"
 #include "../world/time_weather.h"
 #include "version.h"
 
@@ -124,9 +130,10 @@ void RenderPipeBadge(const RangefinderViewModel& vm, float scale) {
     }
 }
 
-bool DrawUnderlineTabs(DrawerTab& activeTab, float width, float scale) {
-    constexpr const char* kLabels[5] = { "Optics", "Color", "Capture", "Rig", "Keys" };
-    const float tabW = width * 0.2f;
+bool DrawUnderlineTabs(DrawerTab& activeTab, bool stageAvailable, float width, float scale) {
+    constexpr const char* kLabels[] = { "Optics", "Color", "Capture", "Rig", "Scene", "Stage", "Keys" };
+    constexpr int kTabCount = IM_ARRAYSIZE(kLabels);
+    const float tabW = width / static_cast<float>(stageAvailable ? kTabCount : kTabCount - 1);
     const float tabH = std::round(30.0f * scale);
     const ImVec2 origin = ImGui::GetCursorScreenPos();
     ImDrawList* dl = ImGui::GetWindowDrawList();
@@ -134,10 +141,14 @@ bool DrawUnderlineTabs(DrawerTab& activeTab, float width, float scale) {
     const float fontSize = std::max(11.0f, ImGui::GetFontSize() * 0.92f);
 
     bool changed = false;
-    for (int i = 0; i < 5; ++i) {
+    int column = 0;
+    for (int i = 0; i < kTabCount; ++i) {
+        if (i == static_cast<int>(DrawerTab::Stage) && !stageAvailable) {
+            continue;
+        }
         const bool isSelected = (static_cast<int>(activeTab) == i);
-        const ImVec2 tMin(origin.x + std::round(tabW * static_cast<float>(i)), origin.y);
-        const ImVec2 tMax(origin.x + std::round(tabW * static_cast<float>(i + 1)), origin.y + tabH);
+        const ImVec2 tMin(origin.x + std::round(tabW * static_cast<float>(column)), origin.y);
+        const ImVec2 tMax(origin.x + std::round(tabW * static_cast<float>(++column)), origin.y + tabH);
 
         ImGui::SetCursorScreenPos(tMin);
         ImGui::PushID(i);
@@ -1113,7 +1124,61 @@ void RenderRigTab(RangefinderViewModel& vm,
         cb.onReleaseWorld();
     }
 
-    // 2. Camera Paths (Dolly Cam)
+    // 2. Video shot: one move from a start camera
+    DrawSectionHeader("Video Shot", scale);
+    const auto shotType = static_cast<s6::paths::ShotType>(std::clamp(vm.shotType, 0, s6::paths::kShotTypeCount - 1));
+    if (ToggleChip("Set Start", vm.shotHasStart, ImVec2(halfW, 0.0f)) && cb.onShotSetStart) { cb.onShotSetStart(); }
+    if (ImGui::IsItemHovered()) {
+        ImGui::SetTooltip("Stores the current camera as the first image of the shot.");
+    }
+    ImGui::SameLine();
+    if (ToggleChip("Set End", vm.shotHasEnd && shotType == s6::paths::ShotType::Free, ImVec2(halfW, 0.0f)) && cb.onShotSetEnd) {
+        cb.onShotSetEnd();
+    }
+    if (ImGui::IsItemHovered()) {
+        ImGui::SetTooltip("Stores the current camera as the last image and selects Free A > B.\nThe other shots need no end.");
+    }
+    ImGui::SetNextItemWidth(availW);
+    if (ImGui::BeginCombo("##shot_type", s6::paths::kShotTypes[static_cast<std::size_t>(shotType)].uiLabel,
+                          ImGuiComboFlags_HeightLarge)) {
+        for (int i = 0; i < s6::paths::kShotTypeCount; ++i) {
+            if (ImGui::Selectable(s6::paths::kShotTypes[static_cast<std::size_t>(i)].uiLabel, vm.shotType == i)) {
+                vm.shotType = i;
+            }
+        }
+        ImGui::EndCombo();
+    }
+    if (s6::paths::IsOrbit(shotType)) {
+        ImGui::SetNextItemWidth(availW);
+        ImGui::SliderFloat("##shot_angle", &vm.shotAngleDeg, 5.0f, 360.0f, "Angle %.0f deg");
+    } else if (shotType != s6::paths::ShotType::Free) {
+        ImGui::SetNextItemWidth(availW);
+        ImGui::SliderFloat("##shot_dist", &vm.shotDistanceM, 0.1f, s6::paths::kMaxShotDistanceM, "Distance %.1f m",
+                           ImGuiSliderFlags_Logarithmic);
+    }
+    ImGui::SetNextItemWidth(availW);
+    ImGui::SliderFloat("##shot_dur", &vm.shotDurationSec, s6::paths::kMinShotSec, s6::paths::kMaxShotSec, "Duration %.1f s",
+                       ImGuiSliderFlags_Logarithmic);
+    ImGui::Checkbox("Soft Start and Stop", &vm.shotEase);
+    const bool shotReady = vm.shotHasStart && (shotType != s6::paths::ShotType::Free || vm.shotHasEnd);
+    if (shotReady) {
+        ImGui::SetNextItemWidth(availW);
+        if (ImGui::SliderFloat("##shot_preview", &vm.shotPreviewT, 0.0f, vm.shotDurationSec, "Preview %.2f s") && cb.onShotPreview) {
+            cb.onShotPreview(vm.shotPreviewT);
+        }
+        if (ToggleChip(vm.shotPlaying ? "Stop Shot" : "Play Shot", vm.shotPlaying, ImVec2(halfW, 0.0f)) && cb.onShotTogglePlay) {
+            cb.onShotTogglePlay();
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Keep as Path", ImVec2(halfW, 0.0f)) && cb.onShotKeep) { cb.onShotKeep(); }
+    } else {
+        ImGui::PushStyleColor(ImGuiCol_Text, Palette::kInkMuted);
+        ImGui::TextWrapped("%s", vm.shotHasStart ? "Frame the last image, then press Set End."
+                                                 : "Frame the first image with FreeCam, then press Set Start.");
+        ImGui::PopStyleColor();
+    }
+
+    // 3. Camera Paths (Dolly Cam)
     DrawSectionHeader("Camera Paths (Catmull-Rom)", scale);
     const char* curPath = (vm.activePathIndex >= 0 && static_cast<std::size_t>(vm.activePathIndex) < vm.pathNames.size())
                               ? vm.pathNames[static_cast<std::size_t>(vm.activePathIndex)].c_str()
@@ -1149,6 +1214,9 @@ void RenderRigTab(RangefinderViewModel& vm,
     ImGui::SameLine();
     if (ImGui::Button("Delete Node", ImVec2(halfW, 0.0f)) && cb.onPathDeleteNode) { cb.onPathDeleteNode(); }
 
+    ImGui::SetNextItemWidth(availW);
+    ImGui::SliderFloat("##node_dur", &vm.nodeDurationSec, 0.1f, 30.0f, "New Node Lasts %.1f s", ImGuiSliderFlags_Logarithmic);
+
     if (vm.pathTotalDuration > 0.0f) {
         ImGui::SetNextItemWidth(availW);
         if (ImGui::SliderFloat("##scrub", &vm.pathScrubT, 0.0f, vm.pathTotalDuration, "Scrub %.2f s")) {
@@ -1181,7 +1249,7 @@ void RenderRigTab(RangefinderViewModel& vm,
     if (ImGui::Button("Load Paths", ImVec2(halfW, 0.0f)) && cb.onPathLoadJson) { cb.onPathLoadJson(); }
     if (ImGui::Button("Teleport Player Here", ImVec2(availW, 0.0f)) && cb.onTeleportPlayer) { cb.onTeleportPlayer(); }
 
-    // 3. Custom Studio Lights
+    // 4. Custom Studio Lights
     DrawSectionHeader("Studio Lights", scale);
     if (ImGui::Button("+ Point", ImVec2(thirdW, 0.0f)) && cb.onLightAdd) { cb.onLightAdd(0); }
     ImGui::SameLine();
@@ -1232,7 +1300,7 @@ void RenderRigTab(RangefinderViewModel& vm,
     ImGui::SameLine();
     if (ImGui::Button("Load Rig", ImVec2(halfW, 0.0f)) && cb.onLightLoadRig) { cb.onLightLoadRig(); }
 
-    // 4. Actor Basics
+    // 5. Actor Basics
     DrawSectionHeader("Actor Basics", scale);
     ImGui::Checkbox("Player Visible", &vm.playerVisible);
     ImGui::SameLine(availW * 0.52f);
@@ -1245,6 +1313,161 @@ void RenderRigTab(RangefinderViewModel& vm,
     ImGui::SameLine();
     if (ImGui::Button("Rot +15", ImVec2(thirdW, 0.0f)) && cb.onActorNudge) { cb.onActorNudge(0.0f, 0.0f, 0.0f, 15.0f); }
 
+}
+
+// A list of a catalogue in src/world/. True when the user picked an entry, also the one that is on already.
+template <class Table>
+bool PickFrom(const char* id, const Table& table, int& index) {
+    bool picked = false;
+    index = std::clamp(index, 0, static_cast<int>(table.size()) - 1);
+    ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
+    if (ImGui::BeginCombo(id, table[static_cast<std::size_t>(index)].label, ImGuiComboFlags_HeightLarge)) {
+        for (int i = 0; i < static_cast<int>(table.size()); ++i) {
+            if (ImGui::Selectable(table[static_cast<std::size_t>(i)].label, i == index)) {
+                index = i;
+                picked = true;
+            }
+        }
+        ImGui::EndCombo();
+    }
+    return picked;
+}
+
+void RenderSceneTab(const RangefinderViewModel& vm,
+                    const RangefinderCallbacks& cb,
+                    RangefinderUiState& state,
+                    float scale) {
+    const float availW = ImGui::GetContentRegionAvail().x;
+    const float gap = ImGui::GetStyle().ItemSpacing.x;
+    const float halfW = (availW - gap) * 0.5f;
+    const float quarterW = (availW - 3.0f * gap) * 0.25f;
+    const auto studio = [&](StudioOp op, int actor, int value = 0, float right = 0.0f, float away = 0.0f, float turnDeg = 0.0f) {
+        if (cb.onStudio) cb.onStudio(op, actor, value, right, away, turnDeg);
+    };
+
+    DrawSectionHeader("Staged Situations", scale);
+    PickFrom("##situation", s6::world::kSituations, state.studioSituation);
+    if (ImGui::Button("Set Up Around Character", ImVec2(availW, 0.0f))) {
+        studio(StudioOp::Stage, -1, state.studioSituation);
+        state.studioActor = -1;
+        state.studioPickNew = false;
+    }
+    if (ImGui::IsItemHovered()) {
+        ImGui::SetTooltip("Places a cast, a camera, lights, a time and a weather around your character.\n"
+                          "It replaces the current cast and lights. Change what you want, then save it as a scene.");
+    }
+
+    DrawSectionHeader("Pose & Expression", scale);
+    const int castCount = static_cast<int>(vm.cast.size());
+    if (state.studioPickNew && castCount > state.studioCastSeen) {
+        state.studioActor = castCount - 1;
+        state.studioPickNew = false;
+    }
+    state.studioCastSeen = castCount;
+    state.studioActor = std::clamp(state.studioActor, -1, castCount - 1);
+    const int actor = state.studioActor;
+    const auto actorName = [&](int i) { return i < 0 ? "Character" : vm.cast[static_cast<std::size_t>(i)].name.c_str(); };
+    ImGui::SetNextItemWidth(availW);
+    if (ImGui::BeginCombo("##studio_actor", actorName(actor))) {
+        for (int i = -1; i < castCount; ++i) {
+            ImGui::PushID(i);
+            if (ImGui::Selectable(actorName(i), i == actor)) state.studioActor = i;
+            ImGui::PopID();
+        }
+        ImGui::EndCombo();
+    }
+    int pose = actor < 0 ? vm.characterPose : vm.cast[static_cast<std::size_t>(actor)].pose;
+    int face = actor < 0 ? vm.characterFace : vm.cast[static_cast<std::size_t>(actor)].face;
+    ImGui::TextUnformatted("Pose");
+    if (PickFrom("##studio_pose", s6::world::kPoses, pose)) studio(StudioOp::Pose, actor, pose);
+    ImGui::TextUnformatted("Expression");
+    if (PickFrom("##studio_face", s6::world::kFaces, face)) studio(StudioOp::Face, actor, face);
+    if (ImGui::Button("Left", ImVec2(quarterW, 0.0f))) studio(StudioOp::Move, actor, 0, -0.25f);
+    ImGui::SameLine();
+    if (ImGui::Button("Right", ImVec2(quarterW, 0.0f))) studio(StudioOp::Move, actor, 0, 0.25f);
+    ImGui::SameLine();
+    if (ImGui::Button("Closer", ImVec2(quarterW, 0.0f))) studio(StudioOp::Move, actor, 0, 0.0f, -0.25f);
+    ImGui::SameLine();
+    if (ImGui::Button("Away", ImVec2(quarterW, 0.0f))) studio(StudioOp::Move, actor, 0, 0.0f, 0.25f);
+    if (ImGui::Button("Turn -15", ImVec2(quarterW, 0.0f))) studio(StudioOp::Move, actor, 0, 0.0f, 0.0f, -15.0f);
+    ImGui::SameLine();
+    if (ImGui::Button("Turn +15", ImVec2(quarterW, 0.0f))) studio(StudioOp::Move, actor, 0, 0.0f, 0.0f, 15.0f);
+    ImGui::SameLine();
+    if (ImGui::Button("Face Camera", ImVec2(halfW, 0.0f))) studio(StudioOp::FaceCamera, actor);
+
+    DrawSectionHeader("Studio Cast", scale);
+    PickFrom("##studio_model", s6::world::kPedModels, state.studioModel);
+    ImGui::BeginDisabled(castCount >= s6::drawer::kMaxCastRows);
+    if (ImGui::Button("Add at Camera", ImVec2(halfW, 0.0f))) {
+        studio(StudioOp::Add, 1, state.studioModel);
+        state.studioPickNew = true;
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Add Beside", ImVec2(halfW, 0.0f))) {
+        studio(StudioOp::Add, 0, state.studioModel);
+        state.studioPickNew = true;
+    }
+    ImGui::EndDisabled();
+    ImGui::BeginDisabled(castCount == 0);
+    ImGui::BeginDisabled(actor < 0);
+    if (ImGui::Button("Remove", ImVec2(halfW, 0.0f))) studio(StudioOp::Remove, actor);
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    if (ImGui::Button("Clear Cast", ImVec2(halfW, 0.0f))) studio(StudioOp::Clear, -1);
+    ImGui::EndDisabled();
+    ImGui::PushStyleColor(ImGuiCol_Text, Palette::kInkMuted);
+    ImGui::TextWrapped("Poses and cast stay while FreeCam or Photo Mode is open, and 10 seconds more. 8 people at most.");
+    ImGui::PopStyleColor();
+
+    DrawSectionHeader("Saved Scenes", scale);
+    ImGui::SetNextItemWidth(availW);
+    ImGui::InputTextWithHint("##new_scene", "Scene name", state.newSceneName, sizeof(state.newSceneName));
+    if (ImGui::Button("Save Scene", ImVec2(availW, 0.0f)) && cb.onSceneSave) {
+        cb.onSceneSave(state.newSceneName);
+        state.selectedScene = static_cast<int>(vm.sceneNames.size()); // the new one
+        state.sceneToDelete = -1;
+    }
+    if (ImGui::IsItemHovered()) {
+        ImGui::SetTooltip("Stores camera, time, weather, filter, LUT, lens effects, lights, pose, expression, cast and stage.");
+    }
+
+    const int count = static_cast<int>(vm.sceneNames.size());
+    if (count == 0) {
+        ImGui::PushStyleColor(ImGuiCol_Text, Palette::kInkMuted);
+        ImGui::TextWrapped("No scene yet.");
+        ImGui::PopStyleColor();
+        return;
+    }
+    const int selected = std::clamp(state.selectedScene, 0, count - 1);
+    ImGui::SetNextItemWidth(availW);
+    if (ImGui::BeginCombo("##scene_sel", vm.sceneNames[static_cast<std::size_t>(selected)].c_str(), ImGuiComboFlags_HeightLarge)) {
+        for (int i = 0; i < count; ++i) {
+            ImGui::PushID(i);
+            if (ImGui::Selectable(vm.sceneNames[static_cast<std::size_t>(i)].c_str(), i == selected)) {
+                state.selectedScene = i;
+                state.sceneToDelete = -1;
+            }
+            ImGui::PopID();
+        }
+        ImGui::EndCombo();
+    }
+    if (ImGui::Button("Load Here", ImVec2(halfW, 0.0f)) && cb.onSceneLoad) { cb.onSceneLoad(selected, true); }
+    if (ImGui::IsItemHovered()) {
+        ImGui::SetTooltip("Places the camera, the lights and the cast around your character, where it stands now.");
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Load at Origin", ImVec2(halfW, 0.0f)) && cb.onSceneLoad) { cb.onSceneLoad(selected, false); }
+    if (ImGui::IsItemHovered()) {
+        ImGui::SetTooltip("Places the camera and the lights where you saved the scene.\nYour character does not move. "
+                          "The cast comes only within 60 m of that place.");
+    }
+    const bool confirm = state.sceneToDelete == selected;
+    if (ImGui::Button(confirm ? "Delete for Good?###scene_del" : "Delete###scene_del", ImVec2(availW, 0.0f)) && cb.onSceneDelete) {
+        if (confirm) {
+            cb.onSceneDelete(selected);
+        }
+        state.sceneToDelete = confirm ? -1 : selected;
+    }
 }
 
 uint32_t PollPressedKey() {
@@ -1706,7 +1929,10 @@ void RenderRangefinderDrawer(RangefinderViewModel& vm,
         ImGui::Dummy(ImVec2(0.0f, std::round(4.0f * scale)));
 
         // 3. Underline section tabs
-        DrawUnderlineTabs(state.activeTab, ImGui::GetContentRegionAvail().x, scale);
+        if (state.activeTab == DrawerTab::Stage && !vm.stageAvailable) {
+            state.activeTab = DrawerTab::Scene; // the effects were reloaded without it
+        }
+        DrawUnderlineTabs(state.activeTab, vm.stageAvailable, ImGui::GetContentRegionAvail().x, scale);
 
         // 4. Scrollable body
         const float bodyH = std::max(60.0f, ImGui::GetContentRegionAvail().y - footerH - std::round(4.0f * scale));
@@ -1719,6 +1945,8 @@ void RenderRangefinderDrawer(RangefinderViewModel& vm,
             case DrawerTab::Color:   RenderColorTab(vm, cb, state, scale); break;
             case DrawerTab::Capture: RenderCaptureTab(vm, cb, state, scale); break;
             case DrawerTab::Rig:     RenderRigTab(vm, cb, state, scale); break;
+            case DrawerTab::Scene:   RenderSceneTab(vm, cb, state, scale); break;
+            case DrawerTab::Stage:   RenderStageTab(vm, cb, state, scale); break;
             case DrawerTab::Keys:    RenderKeysTab(vm, state, scale); break;
         }
         // The bound key is still down for a few frames: the ASI would read it as a hotkey press.

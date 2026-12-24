@@ -95,8 +95,21 @@ add_library(ShutterSix SHARED
     src/optics/dlss_nr_presets.h
     src/paths/spline_path.h
     src/paths/spline_path.cpp
+    src/paths/shot_presets.h
+    src/paths/shot_presets.cpp
     src/lights/light_rig.h
     src/lights/light_rig.cpp
+    src/world/scene_preset.h
+    src/world/scene_preset.cpp
+    src/world/stage.h
+    src/world/stage.cpp
+    src/world/pose_catalog.h
+    src/world/ped_catalog.h
+    src/world/situations.h
+    src/world/studio_cast.h
+    src/world/studio_cast.cpp
+    src/world/real_box.h
+    src/world/real_box.cpp
     src/mcp/mcp_framing.h
     src/mcp/mcp_bridge.h
     src/mcp/mcp_bridge.cpp
@@ -106,6 +119,8 @@ add_library(ShutterSix SHARED
     src/ui/rangefinder_style.cpp
     src/ui/rangefinder_ui.h
     src/ui/rangefinder_ui.cpp
+    src/ui/stage_tab.h
+    src/ui/stage_tab.cpp
     src/ui/drawer_state.h
     src/rage/vise_sdk.h
     src/rage/fault_guard.h
@@ -117,6 +132,8 @@ add_library(ShutterSix SHARED
     src/rage/time_fold.h
     src/rage/rage_runtime.h
     src/rage/photo_cam.cpp
+    src/rage/ped_spawn.h
+    src/rage/ped_spawn.cpp
     src/rage/rage_runtime.cpp
     src/rage_cam_session.h
     src/rage_cam_session.cpp
@@ -168,6 +185,8 @@ add_library(ShutterSix_Pipe SHARED
     src/pipe/pipe_state.h
     src/pipe/pipe_dlss_nr.h
     src/pipe/pipe_dlss_nr.cpp
+    src/pipe/pipe_game_ui.h
+    src/pipe/pipe_game_ui.cpp
     src/pipe/pipe_lut_upload.h
     src/pipe/pipe_lut_upload.cpp
     src/pipe/pipe_capture.h
@@ -202,7 +221,11 @@ add_library(ShutterSix_Pipe SHARED
     src/ui/rangefinder_style.cpp
     src/ui/rangefinder_ui.h
     src/ui/rangefinder_ui.cpp
+    src/ui/stage_tab.h
+    src/ui/stage_tab.cpp
     src/ui/drawer_state.h
+    src/world/stage.h
+    src/world/stage.cpp
 )
 
 set_target_properties(ShutterSix_Pipe PROPERTIES
@@ -250,6 +273,7 @@ add_executable(shuttersix_tests
     tests/vicecam_tests.cpp
     tests/shuttersix_unit_tests.h
     tests/shuttersix_unit_tests.cpp
+    tests/stage_tests.cpp
     src/backend.cpp
     src/config.cpp
     src/keybinds.cpp
@@ -258,7 +282,12 @@ add_executable(shuttersix_tests
     src/waypoints.cpp
     src/ipc/ipc_channel.cpp
     src/paths/spline_path.cpp
+    src/paths/shot_presets.cpp
     src/lights/light_rig.cpp
+    src/world/scene_preset.cpp
+    src/world/stage.cpp
+    src/world/studio_cast.cpp
+    src/world/real_box.cpp
     src/lut/cube_lut.cpp
     src/lut/starter_luts.cpp
     src/capture/tiff_writer.cpp
@@ -269,6 +298,7 @@ add_executable(shuttersix_tests
     src/rage/fault_guard.cpp
     src/rage/inline_hook.cpp
     src/rage/photo_cam.cpp
+    src/rage/ped_spawn.cpp
     src/rage/rage_runtime.cpp
     src/rage_cam_session.cpp
 )

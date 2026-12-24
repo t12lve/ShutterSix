@@ -50,6 +50,7 @@ Name: "custom"; Description: "Custom installation"; Flags: iscustom
 Name: "Core"; Description: "ShutterSix Core (ShutterSix.asi)"; Types: full compact custom; Flags: fixed
 Name: "ReShadeRuntime"; Description: "ReShade 6.9.1 Add-on Support (pre-configured dxgi.dll + preset)"; Types: full compact
 Name: "ReShade"; Description: "ReShade 6.8+ Pipe & Optics Shader (ShutterSix_Pipe.addon64 + ShutterSix_Optics.fx)"; Types: full compact
+Name: "Stage"; Description: "ShutterSix Stage — Walls, LED Panels & Volumes for Photos (needs the ReShade Pipe)"; Types: full compact
 Name: "StarterLUTs"; Description: "Starter .cube LUTs (5 calibrated 33-cube LUTs)"; Types: full compact
 Name: "ShutterSixPLUS"; Description: "ShutterSixPLUS — 40 Curated GTA VI LUTs (Free Forever)"; Types: full
 Name: "McpServer"; Description: "ShutterSIX MCP — Local AI Photographer Server (Beta, 100% Free)"; Types: full compact
@@ -68,6 +69,9 @@ Source: "..\third_party\reshade_runtime\ReShadeUI.fxh"; DestDir: "{app}\reshade-
 ; ReShade 6.8+ companion add-on & FX shader
 Source: "..\build\Release\ShutterSix_Pipe.addon64"; DestDir: "{app}"; Components: ReShade; Flags: ignoreversion
 Source: "..\shaders\ShutterSix_Optics.fx"; DestDir: "{app}\reshade-shaders\Shaders"; Components: ReShade; Flags: ignoreversion
+
+; ShutterSix Stage: this one file turns the option on
+Source: "..\shaders\ShutterSix_Stage.fxh"; DestDir: "{app}\reshade-shaders\Shaders"; Components: Stage and ReShade; Flags: ignoreversion
 
 ; Starter LUTs (5 calibrated .cube files)
 Source: "..\assets\luts\starter\*.cube"; DestDir: "{localappdata}\ShutterSix\luts\starter"; Components: StarterLUTs; Flags: ignoreversion
@@ -92,6 +96,10 @@ Source: "..\tools\shuttersix-mcp\*.py"; DestDir: "{app}\ShutterSix_MCP"; Compone
 Source: "..\tools\shuttersix-mcp\requirements.txt"; DestDir: "{app}\ShutterSix_MCP"; Components: McpServer; Flags: ignoreversion
 Source: "..\tools\shuttersix-mcp\pyproject.toml"; DestDir: "{app}\ShutterSix_MCP"; Components: McpServer; Flags: ignoreversion
 Source: "..\tools\shuttersix-mcp\configs\*"; DestDir: "{app}\ShutterSix_MCP\configs"; Components: McpServer; Flags: ignoreversion
+
+[InstallDelete]
+; The option was unticked over a version that had it
+Type: files; Name: "{app}\reshade-shaders\Shaders\ShutterSix_Stage.fxh"; Components: not Stage
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\ShutterSix_Docs"

@@ -13,8 +13,11 @@
 #include "../optics/dlss_nr_presets.h"
 #include "../optics/focal_math.h"
 #include "../optics/photo_studio_presets.h"
+#include "../paths/shot_presets.h"
 #include "../paths/spline_path.h"
 #include "../vicesuite.h"
+#include "../world/ped_catalog.h"
+#include "../world/situations.h"
 #include "../world/time_weather.h"
 #include "version.h"
 
@@ -190,6 +193,36 @@ void WaitMsSafe(uint32_t ms) {
     }
 }
 
+const char* PedModelId(uint64_t model) noexcept {
+    for (const auto& m : s6::world::kPedModels) {
+        if (m.model == model) return m.id;
+    }
+    return "";
+}
+
+json CastJson(const vc::SessionSnapshot& snap) {
+    json cast = json::array();
+    for (const vc::StudioCast::Actor& a : snap.cast) {
+        cast.push_back({
+            { "index", cast.size() },
+            { "model", PedModelId(a.model) },
+            { "ready", a.ped.valid() },
+            { "pos", { a.pos.x, a.pos.y, a.pos.z } },
+            { "heading_deg", vc::WrapDeg(vc::RadToDeg(a.headingRad)) },
+            { "pose", s6::world::kPoses[static_cast<size_t>(a.pose)].id },
+            { "face", s6::world::kFaces[static_cast<size_t>(a.face)].id },
+        });
+    }
+    return cast;
+}
+
+template <class Table>
+json CatalogIds(const Table& table) {
+    json ids = json::array();
+    for (const auto& entry : table) ids.push_back(entry.id);
+    return ids;
+}
+
 json BuildStateJson() {
     const vc::SessionSnapshot snap = vc::FreeCam::GetSnapshot();
     const vc::SessionControls ctrl = vc::FreeCam::GetControls();
@@ -247,10 +280,14 @@ json BuildStateJson() {
             { "in_vehicle", snap.inVehicle },
             { "pos", { snap.playerPos[0], snap.playerPos[1], snap.playerPos[2] } },
             { "heading_deg", vc::WrapDeg(vc::RadToDeg(snap.playerHeadingRad)) },
+            { "model", PedModelId(snap.character.model) },
             { "visible", ctrl.playerVisible },
             { "invincible", ctrl.playerInvincible },
             { "freeze_npcs", ctrl.freezeNpcs },
+            { "pose", s6::world::kPoses[static_cast<size_t>(snap.character.pose)].id },
+            { "face", s6::world::kFaces[static_cast<size_t>(snap.character.face)].id },
         } },
+        { "cast", CastJson(snap) },
         { "time", {
             { "paused", ctrl.timePaused },
             { "hard_pause", ctrl.hardPause },
@@ -957,6 +994,36 @@ json HandleDollyPath(const json& args) {
         vc::FreeCam::SetPathPlaying(false);
         return json{ { "playing", false } };
     }
+    if (action == "shot") {
+        std::optional<s6::paths::ShotType> type;
+        if (args.contains("type")) {
+            type = s6::paths::FindShotType(args["type"].get<std::string>());
+            if (!type) throw std::runtime_error("unknown shot type");
+        }
+        const std::string mark = args.value("mark", "");
+        if (mark == "start" || mark == "end") vc::FreeCam::MarkShot(mark == "end");
+        vc::FreeCam::UpdateShot([&](s6::paths::Shot& shot) {
+            if (type) shot.type = *type;
+            shot.distanceM = std::clamp(args.value("distance_m", shot.distanceM), 0.1f, s6::paths::kMaxShotDistanceM);
+            shot.angleDeg = std::clamp(args.value("angle_deg", shot.angleDeg), 5.0f, 360.0f);
+            shot.durationSec = std::clamp(args.value("duration_sec", shot.durationSec), s6::paths::kMinShotSec, s6::paths::kMaxShotSec);
+            shot.ease = args.value("ease", shot.ease);
+        });
+        if (args.contains("play") && args["play"].get<bool>() != vc::FreeCam::IsShotPlaying()) (void)vc::FreeCam::ToggleShot();
+        const int kept = args.value("keep", false) ? vc::FreeCam::KeepShot() : -1;
+        const s6::paths::Shot shot = vc::FreeCam::GetShot();
+        return json{
+            { "type", s6::paths::kShotTypes[static_cast<size_t>(shot.type)].id },
+            { "types", CatalogIds(s6::paths::kShotTypes) },
+            { "ready", s6::paths::ShotReady(shot) },
+            { "playing", vc::FreeCam::IsShotPlaying() },
+            { "distance_m", shot.distanceM },
+            { "angle_deg", shot.angleDeg },
+            { "duration_sec", shot.durationSec },
+            { "ease", shot.ease },
+            { "kept_as_path", kept },
+        };
+    }
     if (action == "delete") {
         vc::FreeCam::SetPathPlaying(false);
         const bool ok = (idx >= 0) && mgr.DeletePath(static_cast<size_t>(idx));
@@ -1023,8 +1090,158 @@ json HandleSetActor(const json& args) {
     if (args.value("teleport_player_here", false)) {
         vc::FreeCam::TeleportPlayerHere(args.value("snap_ground", true));
     }
+    if (args.value("clear_cast", false)) {
+        vc::FreeCam::ClearCast();
+    }
+    if (args.contains("add_ped")) {
+        const int model = s6::world::FindPedModel(args["add_ped"].get<std::string>());
+        if (model < 0) throw std::runtime_error("unknown ped model");
+        vc::FreeCam::AddPed(model, args.value("at_camera", true));
+    }
+    const int actor = args.value("actor", vc::StudioCast::kCharacter);
+    if (args.contains("pose")) {
+        const int pose = s6::world::FindPose(args["pose"].get<std::string>());
+        if (pose < 0) throw std::runtime_error("unknown pose");
+        vc::FreeCam::PlayPose(actor, pose);
+    }
+    if (args.contains("face")) {
+        const int face = s6::world::FindFace(args["face"].get<std::string>());
+        if (face < 0) throw std::runtime_error("unknown face");
+        vc::FreeCam::PlayFace(actor, face);
+    }
+    if (args.contains("move") && args["move"].is_object()) {
+        const json& m = args["move"];
+        vc::FreeCam::MoveActor(actor, m.value("right_m", 0.0f), m.value("away_m", 0.0f), m.value("turn_deg", 0.0f));
+    }
+    if (args.value("turn_to_camera", false)) {
+        vc::FreeCam::TurnToCamera(actor);
+    }
+    if (args.value("remove", false)) {
+        vc::FreeCam::RemovePed(actor);
+    }
     WaitMsSafe(args.value("wait_ms", 45u));
-    return json{ { "player", BuildStateJson()["player"] } };
+    const json state = BuildStateJson();
+    json out{ { "player", state["player"] }, { "cast", state["cast"] } };
+    if (args.value("catalog", false)) {
+        out["poses"] = CatalogIds(s6::world::kPoses);
+        out["faces"] = CatalogIds(s6::world::kFaces);
+        out["ped_models"] = CatalogIds(s6::world::kPedModels);
+    }
+    return out;
+}
+
+json HandleScenes(const json& args) {
+    const std::string action = ToLowerAscii(args.value("action", "list"));
+    const size_t index = args.value("index", size_t{ 0 });
+    bool ok = true;
+    if (action == "save") {
+        ok = vc::FreeCam::SaveScene(args.value("name", "Scene"));
+    } else if (action == "load") {
+        ok = vc::FreeCam::LoadScene(index, args.value("here", true));
+    } else if (action == "load_studio") {
+        ok = vc::FreeCam::LoadStudio(index);
+    } else if (action == "delete") {
+        ok = vc::FreeCam::DeleteScene(index);
+    } else if (action == "stage") {
+        const int situation = s6::world::FindById(s6::world::kSituations, args.at("situation").get<std::string>());
+        if (situation < 0) throw std::runtime_error("unknown situation");
+        ok = vc::FreeCam::StageSituation(situation);
+    } else if (action != "list") {
+        throw std::runtime_error("unknown action");
+    }
+    WaitMsSafe(args.value("wait_ms", 45u));
+    return json{ { "done", ok }, { "scenes", vc::FreeCam::SceneNames() }, { "situations", CatalogIds(s6::world::kSituations) } };
+}
+
+json HandleStage(const json& args) {
+    using s6::stage::Op;
+    const std::string action = ToLowerAscii(args.value("action", "list"));
+    s6::stage::Request request{};
+    request.index = args.value("index", 0);
+    if (args.contains("around")) {
+        const json& around = args["around"];
+        if (around.is_number_integer() && around.get<int>() >= 0) {
+            request.around = around.get<int>();
+        } else if (around == "vehicle") {
+            request.around = s6::stage::kAroundVehicle;
+        } else if (around != "character") {
+            throw std::runtime_error("around must be character, vehicle or the number of a cast member");
+        }
+    }
+
+    if (action == "update") {
+        bool found = false;
+        vc::FreeCam::EditStage([&](s6::stage::Stage& stage) {
+            stage.visible = args.value("visible", stage.visible);
+            stage.darkWorld = args.value("dark_world", stage.darkWorld);
+            found = request.index >= 0 && request.index < stage.count;
+            if (!found) {
+                return;
+            }
+            s6::stage::Element e = stage.elements[static_cast<size_t>(request.index)];
+            e.enabled = args.value("enabled", e.enabled);
+            e.size[0] = args.value("width_m", e.size[0]);
+            e.size[1] = args.value("depth_m", e.size[1]);
+            e.size[2] = args.value("height_m", e.size[2]);
+            e.hue = args.value("hue", e.hue);
+            e.saturation = args.value("saturation", e.saturation);
+            e.brightness = args.value("brightness", e.brightness);
+            e.lightOn = args.value("light_on", e.lightOn);
+            e.intensity = args.value("intensity", e.intensity);
+            e.range = args.value("range_m", e.range);
+            stage.elements[static_cast<size_t>(request.index)] = s6::stage::Sanitize(e);
+        });
+        if (!found && args.contains("index")) throw std::runtime_error("no element with this index");
+    } else if (action != "list") {
+        if (action == "add") {
+            request.op = Op::Add;
+            request.value = s6::stage::PresetFromId(args.at("preset").get<std::string>());
+            if (request.value < 0) throw std::runtime_error("unknown stage preset");
+        } else if (action == "remove") {
+            request.op = Op::Remove;
+        } else if (action == "clear") {
+            request.op = Op::Clear;
+        } else if (action == "line_up") {
+            request.op = Op::LineUp;
+        } else if (action == "fit") {
+            request.op = Op::Around;
+        } else if (action == "restore") {
+            request.op = Op::Restore;
+        } else if (action == "move") {
+            request.op = Op::Nudge;
+            request.move[0] = args.value("right_m", 0.0f);
+            request.move[1] = args.value("away_m", 0.0f);
+            request.move[2] = args.value("up_m", 0.0f);
+            request.move[3] = args.value("turn_deg", 0.0f);
+        } else {
+            throw std::runtime_error("unknown action");
+        }
+        const int before = vc::FreeCam::GetStage().count;
+        vc::FreeCam::PushStageRequest(request);
+        // The game adds it at its next script tick. The caller needs its index: wait for it, 1 s at most when it is refused.
+        for (int i = 0; request.op == Op::Add && i < 40 && vc::FreeCam::GetStage().count == before; ++i) WaitMsSafe(25u);
+    }
+    WaitMsSafe(args.value("wait_ms", 45u));
+
+    const s6::stage::Stage stage = vc::FreeCam::GetStage();
+    json elements = json::array();
+    for (int i = 0; i < stage.count; ++i) {
+        const s6::stage::Element& e = stage.elements[static_cast<size_t>(i)];
+        elements.push_back({
+            { "index", i }, { "preset", s6::stage::Presets()[e.preset].id }, { "enabled", e.enabled },
+            { "pos", { e.pos[0], e.pos[1], e.pos[2] } }, { "heading_deg", e.headingDeg },
+            { "width_m", e.size[0] }, { "depth_m", e.size[1] }, { "height_m", e.size[2] },
+            { "hue", e.hue }, { "saturation", e.saturation }, { "brightness", e.brightness },
+            { "light_on", e.lightOn }, { "intensity", e.intensity }, { "range_m", e.range },
+        });
+    }
+    json presets = json::array();
+    for (const s6::stage::Preset& p : s6::stage::Presets()) {
+        presets.push_back(p.id);
+    }
+    return json{ { "available", vc::FreeCam::StageDrawn() }, { "visible", stage.visible },
+                 { "dark_world", stage.darkWorld }, { "real_walls", vc::FreeCam::GetSnapshot().realWalls },
+                 { "elements", elements }, { "presets", presets } };
 }
 
 json HandleSetHotsampling(const json& args) {
@@ -1306,6 +1523,12 @@ std::string DispatchRequestLine(const std::string& line) {
         } else if (cmd == "dolly_path") {
             resp["ok"] = true;
             resp["data"] = HandleDollyPath(args);
+        } else if (cmd == "scenes") {
+            resp["ok"] = true;
+            resp["data"] = HandleScenes(args);
+        } else if (cmd == "stage") {
+            resp["ok"] = true;
+            resp["data"] = HandleStage(args);
         } else if (cmd == "set_actor") {
             resp["ok"] = true;
             resp["data"] = HandleSetActor(args);

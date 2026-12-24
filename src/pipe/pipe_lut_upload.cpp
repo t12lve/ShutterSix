@@ -103,6 +103,9 @@ void CacheOpticsUniforms(reshade::api::effect_runtime* runtime, OpticsUniforms& 
     out.lutSize = runtime->find_uniform_variable(kEffectName, "S6_LutSize");
     out.grainIntensity = runtime->find_uniform_variable(kEffectName, "S6_GrainIntensity");
     out.vignetteIntensity = runtime->find_uniform_variable(kEffectName, "S6_VignetteIntensity");
+    out.stageCount = runtime->find_uniform_variable(kEffectName, "S6_StageCount");
+    out.stageCamera = runtime->find_uniform_variable(kEffectName, "S6_StageCamera");
+    out.stageElements = runtime->find_uniform_variable(kEffectName, "S6_StageElements");
     out.lutTex = runtime->find_texture_variable(kEffectName, "S6_LutTex");
     out.depthTex = runtime->find_texture_variable(kEffectName, "S6_DepthTex");
     out.depthSourceTex = runtime->find_texture_variable(kEffectName, "DepthBufferTex");

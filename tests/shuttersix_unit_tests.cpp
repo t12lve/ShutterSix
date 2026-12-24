@@ -14,7 +14,13 @@
 #include "mcp/mcp_framing.h"
 #include "optics/dlss_nr_presets.h"
 #include "optics/focal_math.h"
+#include "paths/shot_presets.h"
 #include "paths/spline_path.h"
+#include "world/ped_catalog.h"
+#include "world/pose_catalog.h"
+#include "world/scene_preset.h"
+#include "world/situations.h"
+#include "world/time_weather.h"
 #include "pipe/pipe_runtime_filter.h"
 
 #include <algorithm>
@@ -458,6 +464,126 @@ void TestSplinePaths(const std::filesystem::path& tempDir) {
 }
 
 // ============================================================================
+// 2b. Video shots
+// ============================================================================
+void TestShotPresets(const std::filesystem::path& tempDir) {
+    using namespace s6::paths;
+
+    // The subject stands 4 m in front of the camera, off-centre: the framing of the user must hold.
+    PathNode cam{};
+    cam.x = 100.0f; cam.y = 50.0f; cam.z = 10.0f;
+    cam.yaw = 8.0f; cam.pitch = -3.0f; cam.roll = 4.0f; cam.vFovDeg = 40.0f;
+    const float subject[3]{ 100.0f, 54.0f, 10.5f };
+
+    const auto same = [](const EvaluatedCameraSample& s, const PathNode& n) {
+        return Near(s.x, n.x, 1e-3f) && Near(s.y, n.y, 1e-3f) && Near(s.z, n.z, 1e-3f) &&
+               std::fabs(ShortestAngleDeltaDeg(s.yaw, n.yaw)) < 0.01f && Near(s.pitch, n.pitch, 0.01f) &&
+               Near(s.roll, n.roll, 0.01f) && Near(s.vFovDeg, n.vFovDeg, 0.01f);
+    };
+    const auto distance = [&](const EvaluatedCameraSample& s) {
+        return std::hypot(s.x - subject[0], s.y - subject[1], s.z - subject[2]);
+    };
+    // Angle between the view and the subject, around the vertical axis.
+    const auto aimOffset = [&](const EvaluatedCameraSample& s) {
+        const float aim = std::atan2(-(subject[0] - s.x), subject[1] - s.y) * 180.0f / 3.14159265f;
+        return ShortestAngleDeltaDeg(aim, s.yaw);
+    };
+
+    Shot shot{};
+    Expect(!ShotReady(shot), "shots.not_ready_without_start");
+    SetShotStart(shot, cam, subject);
+    Expect(ShotReady(shot) && Near(shot.target[1], 54.0f), "shots.subject_is_target");
+    shot.durationSec = 8.0f;
+    shot.angleDeg = 360.0f;
+    shot.distanceM = 2.0f;
+
+    for (int i = 1; i < kShotTypeCount; ++i) {
+        shot.type = static_cast<ShotType>(i);
+        const CameraPath path = BuildShot(shot);
+        const std::string id = kShotTypes[static_cast<std::size_t>(i)].id;
+        Expect(same(PathManager::Evaluate(path, 0.0, false), cam), ("shots.first_camera." + id).c_str());
+        Expect(Near(PathManager::TotalDuration(path), 8.0f, 0.01f), ("shots.duration." + id).c_str());
+        float worst = 0.0f;
+        for (double t = 0.0; t <= 8.0; t += 0.05) {
+            const auto s = PathManager::Evaluate(path, t, false);
+            worst = std::max(worst, std::fabs(ShortestAngleDeltaDeg(aimOffset(s), 8.0f)));
+        }
+        Expect(worst < 0.5f, ("shots.framing_holds." + id).c_str(), "deg=" + std::to_string(worst));
+    }
+
+    // Directions
+    const auto last = [&](ShotType type) {
+        shot.type = type;
+        return PathManager::Evaluate(BuildShot(shot), 99.0, false);
+    };
+    const float d0 = std::hypot(4.0f, 0.5f);
+    Expect(Near(distance(last(ShotType::PushIn)), d0 - 2.0f, 1e-3f), "shots.push_in_distance");
+    Expect(Near(distance(last(ShotType::PullOut)), d0 + 2.0f, 1e-3f), "shots.pull_out_distance");
+    Expect(last(ShotType::TruckLeft).x < 98.1f && last(ShotType::TruckRight).x > 101.9f, "shots.truck_sides");
+    Expect(Near(last(ShotType::CraneUp).z, 12.0f, 1e-3f) && Near(last(ShotType::CraneDown).z, 8.0f, 1e-3f), "shots.crane");
+    shot.angleDeg = 90.0f;
+    Expect(last(ShotType::OrbitRight).x > 103.9f && last(ShotType::OrbitLeft).x < 96.1f, "shots.orbit_sides");
+    shot.distanceM = 20.0f;
+    Expect(Near(distance(last(ShotType::PushIn)), 0.5f, 1e-3f), "shots.push_in_stops_before_subject");
+
+    // The orbit keeps its distance, the dolly zoom keeps the size of the subject.
+    shot.angleDeg = 360.0f;
+    for (const ShotType type : { ShotType::OrbitLeft, ShotType::DollyZoomIn, ShotType::DollyZoomOut }) {
+        shot.type = type;
+        const CameraPath path = BuildShot(shot);
+        const auto measure = [&](const EvaluatedCameraSample& s) {
+            return type == ShotType::OrbitLeft ? distance(s) : distance(s) * std::tan(s.vFovDeg * 3.14159265f / 360.0f);
+        };
+        const float want = measure(PathManager::Evaluate(path, 0.0, false));
+        float worst = 0.0f;
+        for (double t = 0.0; t <= 8.0; t += 0.05) {
+            worst = std::max(worst, std::fabs(measure(PathManager::Evaluate(path, t, false)) / want - 1.0f));
+        }
+        Expect(worst < 0.02f, "shots.constant_measure", "error=" + std::to_string(worst));
+    }
+
+    // An eased shot is slow at both ends only: with an ease on each node it would stop 16 times.
+    shot.type = ShotType::TruckRight;
+    shot.distanceM = 8.0f;
+    const CameraPath truck = BuildShot(shot);
+    const auto speed = [&](double t) {
+        return (PathManager::Evaluate(truck, t + 0.01, false).x - PathManager::Evaluate(truck, t - 0.01, false).x) / 0.02f;
+    };
+    Expect(speed(0.1) < 0.2f && speed(7.9) < 0.2f, "shots.soft_ends");
+    float slowest = 99.0f;
+    for (double t = 3.0; t <= 5.0; t += 0.02) {
+        slowest = std::min(slowest, speed(t));
+    }
+    Expect(slowest > 1.2f, "shots.no_stop_in_the_middle", "m/s=" + std::to_string(slowest));
+
+    // Free move: both cameras of the user, untouched, with a straight line between them.
+    PathNode end = cam;
+    end.x += 6.0f; end.yaw = -170.0f; end.vFovDeg = 20.0f;
+    shot.type = ShotType::Free;
+    Expect(!ShotReady(shot), "shots.free_needs_an_end");
+    shot.end = end;
+    shot.hasEnd = true;
+    const CameraPath freeMove = BuildShot(shot);
+    Expect(same(PathManager::Evaluate(freeMove, 0.0, false), cam) &&
+               same(PathManager::Evaluate(freeMove, 99.0, false), end), "shots.free_ends_exact");
+
+    // Nobody in front of the camera: turn around a point 5 m ahead.
+    const float behind[3]{ 100.0f, 40.0f, 10.0f };
+    SetShotStart(shot, cam, behind);
+    Expect(shot.target[1] > 54.5f && shot.target[1] < 55.0f, "shots.target_ahead_without_subject");
+
+    // The kept path survives the file, and a file of an older version keeps an ease on each node.
+    const auto jsonPath = tempDir / "test_shot.json";
+    std::vector<CameraPath> loaded;
+    Expect(SavePathsJson(jsonPath, { truck }) && LoadPathsJson(jsonPath, loaded) && loaded.size() == 1 &&
+               loaded[0].singleMove && loaded[0].nodes.size() == truck.nodes.size(), "shots.json_roundtrip");
+    std::ofstream(jsonPath, std::ios::trunc) << R"({"schemaVersion":1,"paths":[{"name":"Old","nodes":[{"x":1.0}]}]})";
+    Expect(LoadPathsJson(jsonPath, loaded) && loaded.size() == 1 && !loaded[0].singleMove, "shots.old_json");
+
+    std::cout << "[PASS] Video shots\n";
+}
+
+// ============================================================================
 // 3. Custom Studio Light Rigs
 // ============================================================================
 void TestLightRigs(const std::filesystem::path& tempDir) {
@@ -511,6 +637,107 @@ void TestLightRigs(const std::filesystem::path& tempDir) {
 // ============================================================================
 // 4. Lock-Free 512B IPC Framing
 // ============================================================================
+void TestScenes(const std::filesystem::path& tempDir) {
+    using namespace s6::world;
+
+    // The character looks north (+Y). The camera stands 3 m in front, looks back at them, a lamp stands on their right.
+    Scene s{};
+    s.name = "Beach \"sunset\"";
+    s.hasPlayer = true;
+    s.playerPos[0] = 10.0f; s.playerPos[1] = 20.0f; s.playerPos[2] = 5.0f;
+    s.camera.x = 10.0f; s.camera.y = 23.0f; s.camera.z = 6.0f;
+    s.camera.yaw = 180.0f; s.camera.pitch = -4.0f; s.camera.roll = 2.0f; s.camera.vFovDeg = 33.0f;
+    s.timeOfDayHours = 18.25f; s.timeCycleSpeed = 0.5f;
+    s.weather = "fog"; s.wetness = 0.4f; s.puddles = 0.2f;
+    s.photoFilter = "photo_07"; s.photoFilterStrength = 0.6f;
+    s.fisheyeMode = 2; s.fisheyeStrength = 0.3f; s.fisheyeCircular = true; s.fisheyeChromatic = 0.1f;
+    s.dofEnabled = true; s.dofFocusDist = 3.0f; s.dofAperture = 1.8f; s.dofFocusUv[0] = 0.25f; s.dofFocusUv[1] = 0.75f;
+    s.lut = "Neon Night"; s.lutIntensity = 0.7f; s.grain = 0.05f; s.vignette = 0.3f;
+    s6::lights::StudioLight lamp{};
+    lamp.pos[0] = 12.0f; lamp.pos[1] = 20.0f; lamp.pos[2] = 7.0f; lamp.dirYawDeg = 90.0f;
+    s6::lights::StudioLight follow = lamp;
+    follow.attachMode = s6::lights::LightAttachMode::SubjectRelative;
+    s.rig.lights = { lamp, follow };
+    s.playerPose = "arms_crossed";
+    s.playerFace = "smile";
+    s.cast = { { "dj", { 11.0f, 20.0f, 5.0f }, 0.5f, "dance_techno", "excited" } };
+    s.stage.count = 1;
+    s.stage.elements[0].pos[0] = 10.0f; s.stage.elements[0].pos[1] = 18.0f; s.stage.elements[0].pos[2] = 4.0f;
+    s.stage.elements[0].headingDeg = 180.0f; s.stage.elements[0].hue = 210.0f; s.stage.darkWorld = true;
+
+    const auto file = tempDir / "scenes" / "scenes.json";
+    std::string err;
+    std::vector<Scene> loaded{ s };
+    Expect(LoadScenesJson(file, loaded, &err) && loaded.empty(), "scenes.missing_file_is_empty", err);
+    Expect(SaveScenesJson(file, { s, Scene{} }, &err), "scenes.save", err);
+    Expect(LoadScenesJson(file, loaded, &err) && loaded.size() == 2, "scenes.load", err);
+    const Scene r = loaded.empty() ? Scene{} : loaded[0];
+    Expect(r.name == s.name && r.hasPlayer && Near(r.playerPos[1], 20.0f) && Near(r.camera.y, 23.0f) &&
+               Near(r.camera.yaw, 180.0f) && Near(r.camera.pitch, -4.0f) && Near(r.camera.roll, 2.0f) &&
+               Near(r.camera.vFovDeg, 33.0f), "scenes.roundtrip_camera");
+    Expect(Near(r.timeOfDayHours, 18.25f) && Near(r.timeCycleSpeed, 0.5f) && r.weather == "fog" &&
+               Near(r.wetness, 0.4f) && Near(r.puddles, 0.2f), "scenes.roundtrip_sky");
+    Expect(r.photoFilter == "photo_07" && Near(r.photoFilterStrength, 0.6f) && r.fisheyeMode == 2 &&
+               Near(r.fisheyeStrength, 0.3f) && r.fisheyeCircular && Near(r.fisheyeChromatic, 0.1f) && r.dofEnabled &&
+               Near(r.dofFocusDist, 3.0f) && Near(r.dofAperture, 1.8f) && Near(r.dofFocusUv[0], 0.25f) &&
+               Near(r.dofFocusUv[1], 0.75f) && r.lut == "Neon Night" && Near(r.lutIntensity, 0.7f) &&
+               Near(r.grain, 0.05f) && Near(r.vignette, 0.3f), "scenes.roundtrip_look");
+    Expect(r.rig.lights.size() == 2 && Near(r.rig.lights[0].pos[0], 12.0f), "scenes.roundtrip_lights");
+    Expect(r.playerPose == "arms_crossed" && r.playerFace == "smile" && r.cast.size() == 1 && r.cast[0].model == "dj" &&
+               Near(r.cast[0].pos[0], 11.0f) && Near(r.cast[0].headingRad, 0.5f) && r.cast[0].pose == "dance_techno" &&
+               r.cast[0].face == "excited", "scenes.roundtrip_cast");
+    Expect(r.stage.count == 1 && r.stage.darkWorld && Near(r.stage.elements[0].pos[1], 18.0f) &&
+               Near(r.stage.elements[0].hue, 210.0f) && loaded.size() == 2 && loaded[1].stage.count == 0, "scenes.roundtrip_stage");
+    Expect(loaded.size() == 2 && !loaded[1].hasPlayer && loaded[1].weather == "game" && loaded[1].wetness < 0.0f,
+           "scenes.game_values_stay_game_values");
+
+    // The character moved and now looks west (heading +90 deg): in front is -X, on the right is +Y.
+    const float pos[3]{ 100.0f, 200.0f, 50.0f };
+    const Scene moved = MoveSceneTo(s, pos, 1.57079633f);
+    Expect(Near(moved.camera.x, 97.0f, 1e-3f) && Near(moved.camera.y, 200.0f, 1e-3f) && Near(moved.camera.z, 51.0f, 1e-3f) &&
+               Near(moved.camera.yaw, -90.0f, 1e-2f) && Near(moved.camera.pitch, -4.0f), "scenes.here_moves_camera");
+    Expect(Near(moved.rig.lights[0].pos[0], 100.0f, 1e-3f) && Near(moved.rig.lights[0].pos[1], 202.0f, 1e-3f) &&
+               Near(moved.rig.lights[0].pos[2], 52.0f, 1e-3f) &&
+               Near(std::fabs(moved.rig.lights[0].dirYawDeg), 180.0f, 1e-2f), "scenes.here_moves_world_lights");
+    Expect(Near(moved.rig.lights[1].pos[0], 12.0f) && Near(moved.rig.lights[1].dirYawDeg, 90.0f),
+           "scenes.here_keeps_attached_lights");
+    Expect(Near(moved.cast[0].pos[0], 100.0f, 1e-3f) && Near(moved.cast[0].pos[1], 201.0f, 1e-3f) &&
+               Near(moved.cast[0].headingRad, 0.5f + 1.57079633f, 1e-3f), "scenes.here_moves_cast");
+    Expect(Near(moved.stage.elements[0].pos[0], 102.0f, 1e-3f) && Near(moved.stage.elements[0].pos[1], 200.0f, 1e-3f) &&
+               Near(moved.stage.elements[0].pos[2], 49.0f, 1e-3f) &&
+               Near(std::remainder(moved.stage.elements[0].headingDeg - 270.0f, 360.0f), 0.0f, 1e-2f), "scenes.here_moves_stage");
+
+    // Staged situations: each name exists, the camera sees every actor, and the look of the user stays.
+    for (int i = 0; i < kSituationCount; ++i) {
+        const Situation& situation = kSituations[static_cast<std::size_t>(i)];
+        Scene staged = s;
+        ApplySituation(situation, staged);
+        bool ok = FindById(kSituations, situation.id) == i && FindPose(staged.playerPose) >= 0 &&
+                  FindFace(staged.playerFace) >= 0 && FindWeather(staged.weather).has_value() && !staged.cast.empty() &&
+                  staged.lut == "Neon Night" && staged.photoFilter == "photo_07";
+        staged.cast.push_back({}); // the character, at (0, 0)
+        for (const SceneActor& a : staged.cast) {
+            ok = ok && (a.model.empty() || FindPedModel(a.model) >= 0) && FindPose(a.pose) >= 0 && FindFace(a.face) >= 0;
+            const float dx = a.pos[0] - staged.camera.x;
+            const float dy = a.pos[1] - staged.camera.y;
+            const float yaw = s6::optics::DegToRad(staged.camera.yaw);
+            const float ahead = -std::sin(yaw) * dx + std::cos(yaw) * dy;
+            const float side = std::cos(yaw) * dx + std::sin(yaw) * dy;
+            const float halfWidth = std::tan(s6::optics::DegToRad(staged.camera.vFovDeg) * 0.5f) * 16.0f / 9.0f * ahead;
+            ok = ok && ahead > 1.0f && std::fabs(side) + 0.25f < halfWidth;
+        }
+        Expect(ok, "situations.names_and_framing", situation.id);
+    }
+
+    Expect(UniqueSceneName({ s }, "") == "Scene" && UniqueSceneName({ s }, s.name) == s.name + " 2", "scenes.unique_name");
+
+    // A damaged file is reported, and the list in memory does not change.
+    std::ofstream(file, std::ios::trunc) << "{ \"scenes\": [ { \"name\": ";
+    Expect(!LoadScenesJson(file, loaded, &err) && loaded.size() == 2, "scenes.damaged_file_is_reported");
+
+    std::cout << "[PASS] Saved scenes\n";
+}
+
 void TestIpcFraming() {
     using namespace s6::ipc;
 
@@ -1292,7 +1519,9 @@ int RunShutterSixUnitTests() {
 
     TestOpticsMath();
     TestSplinePaths(tempDir);
+    TestShotPresets(tempDir);
     TestLightRigs(tempDir);
+    TestScenes(tempDir);
     TestIpcFraming();
     TestCubeLuts(repoRoot);
     TestCaptureIO(tempDir);

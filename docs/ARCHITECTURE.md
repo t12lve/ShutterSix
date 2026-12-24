@@ -12,6 +12,11 @@ Technical architecture for the ShutterSix virtual photography suite (DirectX 12 
 | Input & hotkeys | `src/input.{h,cpp}`, `src/config.{h,cpp}` | WndProc subclass, user32/XInput suppression, Alt-Tab Focus-Loss Guard, AZERTY/QWERTY auto-detect, `ShutterSix.ini` hot-reload |
 | Optics & camera | `src/optics/focal_math.h`, `src/camera.{h,cpp}`, `src/hotsample.{h,cpp}` | 35mm focal math (`1.0°–145.0°`), 9-stop rail, fisheye vFOV boost, 5 camera slots, borderless dynamic hotsampling |
 | Camera paths & lights | `src/paths/spline_path.{h,cpp}`, `src/lights/light_rig.{h,cpp}` | Centripetal Catmull-Rom Dolly Cam, player-relative coords, handheld shake, uncapped Kelvin/RGB Point & Spot cascade rigs |
+| Video shots | `src/paths/shot_presets.{h,cpp}` | Pure `BuildShot(Shot) -> CameraPath`; eased as a whole with `CameraPath::easeWholePath` |
+| Scenes & studio cast | `src/world/scene_preset.{h,cpp}`, `src/world/situations.h`, `src/world/studio_cast.{h,cpp}`, `src/world/{pose,ped}_catalog.h`, `src/rage/ped_spawn.{h,cpp}` | Scenes hold ids, never list positions; `MoveSceneTo` moves camera, world lights, cast and stage; poses, expressions, ped creation and their lifetime |
+| ShutterSix Stage (optional) | `src/world/stage.{h,cpp}`, `src/ui/stage_tab.{h,cpp}`, `shaders/ShutterSix_Stage.fxh` | Walls and hollow volumes. The ASI builds a `Frame` per script tick (`ShutterSix_StagePull`), the Pipe pulls it when ReShade begins the effects and sets the uniforms, the shader draws at real depth. Lights are nodes given to `DRAW_LIGHT_WITH_RANGE`. `ShutterSix_Optics.fx` includes the file with `#if exists`: no file, no uniforms, no tab. See `docs/specs/shuttersix-stage.md` |
+| Real Box | `src/world/real_box.{h,cpp}`, `src/rage/ped_spawn.{h,cpp}` | Six wall objects placed from `RealBoxPanels`. Created one at a time far above the player, found there with `GET_CLOSEST_OBJECT_OF_TYPE`, then placed. **Claim before delete** (`SET_ENTITY_AS_MISSION_ENTITY`): the game ignores `DELETE_OBJECT` from a script that does not own the object, and our tick does not always run in the same script |
+| Game icons | `src/pipe/pipe_game_ui.{h,cpp}` | The game draws its interface in a layer, then puts it over the image with one blended triangle. The target has the size **and the format** of the final image; scene passes have other formats. ReShade draw events leave this triangle out while `UiFlags::kHideGameIcons` is set. `DLSSG.HUDLess` is no way out: that image still contains the money |
 | Session & natives | `src/freecam.{h,cpp}`, `src/rage_cam_session.{h,cpp}`, `src/rage/*` | Render/script mailbox, RAGE 9 native calls on `vise_host_api_v1`, 2-frame mask entity toggle, PE/native scan |
 | Shared UI | `src/ui/rangefinder_style.{h,cpp}`, `src/ui/rangefinder_ui.{h,cpp}`, `src/overlay.{h,cpp}`, `src/inspector.{h,cpp}` | Precision Rangefinder Right Drawer (`Optics / Color / Capture / Rig`) and 28px Telemetry Strip, pure ImGui |
 | ReShade 6.8+ Pipe | `src/pipe/{pipe_state.h,pipe_dlss_nr.*,pipe_lut_upload.*,pipe_capture.*,pipe_main.cpp}` | Companion add-on (`ShutterSix_Pipe.addon64`, ABI 20), DLSS 5 NR bridge, LUT texture upload, HDR/depth capture, overlay handoff |
@@ -25,6 +30,7 @@ All writable runtime data is isolated under `%LOCALAPPDATA%\ShutterSix\` (no fil
 - `ShutterSix.ini` — bindings, layout, camera defaults, capture directory
 - `ShutterSixPaths.json` — saved Catmull-Rom camera paths
 - `ShutterSixRigs.json` — saved studio light rigs
+- `ShutterSixScenes.json` — saved scenes
 - `luts\starter\` — 5 built-in `33³` `.cube` starter LUTs
 - `luts\ShutterSixPLUS\` — 40 curated `33³` `.cube` LUTs + `manifest.json` (Free Forever, optional, default ON)
 - `luts\custom\` — user-supplied `.cube` files
@@ -100,6 +106,9 @@ Game Process (DX12 / RAGE 9)
 ## 7. Verified RAGE 9 Native Boundaries
 
 Camera, world, actor, and lighting paths strictly target natives verified in `third_party/vise/vise_natives.hpp` / `vise_game.hpp`:
+- **Pose traps:** `SET_ENTITY_HEADING` does nothing on a ped that plays a scenario. Use `_SET_ENTITY_COORDS_AND_HEADING_NO_OFFSET`, then start the scenario again. `CLEAR_PED_TASKS` finishes the animation first (up to 5 s) and, in the same tick, also cancels a new pose: stop with `CLEAR_PED_TASKS_IMMEDIATELY`.
+- **Held time and people:** the game creates peds, poses and expressions only while the world runs. ShutterSix lets it run while a ped is created and 2 s after each change, then holds time again.
+- **Ped creation:** `PED::_CREATE_PED_OUTFIT_VARIANT` returns a task on the heap of the running script. Call it only inside ShutterSix's own script hook, pin the task, and read the ped from it.
 - **Timestop trap:** Passing `0.0f` to `World::set_time_scale` trips `g_TimeScaleLocked`. ShutterSix uses `MISC::SET_GAME_PAUSED` for hard pause and `0.0001f` (with `_UNLOCK_TIME_SCALE`) as the slow-mo fallback.
 - **Wetness vs rain:** `MISC::SET_RAIN` is orphaned; surface wetness uses `MISC::SET_WIND_DIRECTION` (cleared with `_CLEAR_WIND_DIRECTION`). Puddles use `_SET_PUDDLE_LEVEL_OVERRIDE`.
 - **Spot lights:** `DRAW_SPOT_LIGHT*` is absent in the native table. `s6::lights::ComputeSpotCascade` decomposes spot cones into stepped point-light nodes rendered with `GRAPHICS::DRAW_LIGHT_WITH_RANGE`, `_SET_LIGHT_SHADOWS_ENABLED`, and `PLAYER::_SET_SPOT_LIGHT_*`.
