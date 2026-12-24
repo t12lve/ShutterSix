@@ -59,6 +59,8 @@ stand in. Each element has a size, a colour and a light of its own. An optional 
 
 ## Known limits
 
+- Open defect: ReShade copies the depth at present time, and the copy is sometimes incomplete. A drawn shape then covers part of the person or all of the person, on screen and in captures. Seen with DLSS frame generation x4: 1.5 % of the frames at normal speed, and three of the LED wall captures of 2026-12-24. To try: `[DEPTH] DepthCopyBeforeClears=1` in `ReShade.ini`. `Real Box` is not concerned.
+
 - Elements are drawn after the image of the game: no reflection of them in the game, no shadow of the character on them, and
   the photo that the game itself saves does not contain them. ShutterSix captures do.
 - **They also cover the menu of the native Photo Mode** where no closer object stands: hide the stage with the key, set the lights

@@ -768,6 +768,18 @@
   color: var(--color-ink);
 }
 
+/* Six links and the French labels: one line down to the width where the menu hides. */
+@media (max-width: 75rem) {
+  .nav-links {
+    gap: var(--space-md);
+  }
+
+  .nav-links a {
+    font-size: var(--text-xs);
+    white-space: nowrap;
+  }
+}
+
 /* One row per studio function: text on the left, captures on the right. */
 .studio-head {
   margin-bottom: var(--space-2xl);

@@ -19,6 +19,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - **Saved Studios in the `Stage` Tab:** `Load Studio Here` takes only the walls and the lights of a saved scene and puts them around the character. Over MCP: `manage_scenes(action="load_studio")`.
 - **Four MCP Tools:** `direct_cast`, `manage_scenes`, `manage_stage` and `play_video_shot`.
 
+### Known Issue
+- **A Drawn Shape Can Cover the Person:** ReShade sometimes gives an incomplete depth image. The shape then hides part of the person, or all of the person, on screen and in the photo. Seen with DLSS frame generation x4 on. `Real Box` does not have this issue.
+
 ### Fixed
 - **Crash With the Drawer Open (`src/pipe/pipe_dx12_ui.cpp`):** the ReShade module read the window messages of the game on one thread while it drew the drawer on another. Both used the same ImGui pointer, so the game could stop at any moment while the drawer was open. The module no longer reads these messages itself.
 - **Frame-Skip Did Nothing:** `.`, `PageDown` and the `+1..+10` buttons have had no effect since v0.1.0. The world now advances by the number of frames asked for, then stops again.
