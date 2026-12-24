@@ -7,7 +7,7 @@ RAW-grade EXR captures, 35mm optics, 45 3D `.cube` LUTs, multi-pass DLSS 5 filte
 
 **English** · [Français](README.fr.md) · [Interactive HTML Guide (FR)](docs/GUIDE.html) · [ShutterSIX MCP Guide — Beta (EN)](docs/MCP_GUIDE_EN.md) · [Guide ShutterSIX MCP — Bêta (FR)](docs/MCP_GUIDE_FR.md) · [Live Demo (YouTube)](https://youtu.be/ETZ5jntNiRg) · [Changelog](CHANGELOG.md)
 
-`v0.8.0` · `GPL-3.0` · `VODKA & VISE` · `ReShade 6.9.1 Bundled` · `ShutterSIX MCP (Beta)` · `Zero Telemetry`
+`v0.9.0` · `GPL-3.0` · `VODKA & VISE` · `ReShade 6.9.1 Bundled` · `ShutterSIX MCP (Beta)` · `Zero Telemetry`
 
 </div>
 
@@ -70,14 +70,28 @@ Hooks `_nvngx.dll` cleanly above `nvngx_dlssnr.dll` (so NVIDIA caller validation
 
 ### Otis_Inf-Style Rig: Paths, Hotsampling, Studio Lights & World
 - **Catmull-Rom Camera Paths (Dolly Cam):** Multi-node centripetal splines (`alpha = 0.5`), shortest-arc rotation blending, per-node FoV/Roll/ToD/LUT/DoF/Fisheye interpolation, loop, player-relative tracking, 3-octave handheld shake, and JSON save/load (`ShutterSixPaths.json`).
+- **Video Shots:** Frame a start and an end, or pick `Push In`, `Pull Out`, `Truck`, `Crane`, `Orbit` or `Dolly Zoom` and an amount. 1 to 60 seconds, soft start and stop, preview, and `Keep as Path`.
+- **Poses, Expressions & Studio Cast:** 28 poses and 13 facial expressions for the character you play and for up to 8 added people (37 models). They stay while FreeCam or Photo Mode is open, then leave (not checked yet inside the game's native Photo Mode).
+- **Six Staged Situations & Saved Scenes:** `Duo Selfie`, `Photo Shoot`, `Beach Day`, `Street Crew`, `Club Night` and `Police Stop` set up cast, camera, lights, time and weather in one click. Save up to 32 scenes of your own and load them around the character or at their original place (`ShutterSixScenes.json`).
+- **ShutterSix Stage (Optional on Install, Ticked by Default):** Put a plain wall, an LED wall, a studio cove, a black box, a tunnel, a cylinder or a dome around the character, a cast member or a vehicle. `Real Box` uses real walls of the game: they block the sun and the sky, so only your own lights count. In FreeCam the game's icons (money, car) leave the picture while the stage is on screen. Save a studio once, load it anywhere. Size, colour, and a light with on / off, intensity and range for each. Drawn at its real depth in ReShade, so captures, depth of field and LUTs include it. Tried in game with VISE in FreeCam; `Real Box` also inside the native Photo Mode, lit with the game's own lights. Limits, except for `Real Box`: no reflections, no shadows on the walls, and the stage covers the menu of the native Photo Mode until you hide it (`Numpad 2`).
 - **Dynamic Hotsampling:** Live borderless resize presets (`4:5 IG`, `2:3 Poster`, `1:1 Square`, `21:9 Scope`, `4K`, `6K`, `8K`, or custom `W×H`) plus 1-click **Restore Native**.
 - **Uncapped Studio Light Rigs:** Point and Spot lights with Kelvin (`1800K–12000K`) or RGB color, `World` / `Camera Relative` / `Subject Relative` attachment, ambient dim toggle, and JSON save/load (`ShutterSixRigs.json`).
 - **Timestop, Slow-Mo & Frame-Skip:** Hard pause or `0.0001x` fallback (prevents hair/cloth explosions), `0.01x–4.0x` game speed, `+1..+10` frame advance, Alt-Tab Focus-Loss Guard, 5 persistent Camera Save Slots, Time of Day (Sunrise, Noon, Golden Hour, Sunset, Blue Hour, Night), Day/Night Cycle, 9 Weathers, Wetness/Puddles, HUD toggle, and Actor visibility/invulnerability/nudge/NPC freeze.
 
+| `Real Box`, one light, and a custom LUT for the black walls | `Real Box` inside the game's native Photo Mode |
+| :---: | :---: |
+| ![Jason lit from one side on pure black](docs/media/feat-box-black.jpg) | ![Native Photo Mode light menu inside the Real Box](docs/media/feat-pm-lights.jpg) |
+| **28 poses** | **13 facial expressions** |
+| ![Contact sheet of the 28 poses](docs/media/feat-poses.jpg) | ![Contact sheet of the 13 facial expressions](docs/media/feat-faces.jpg) |
+| **`Club Night`, one of the six staged situations** | **`LED Wall` from ShutterSix Stage** |
+| ![Five people dance under pink and blue lights](docs/media/feat-sit-club.jpg) | ![Jason in front of a blue LED wall](docs/media/feat-led.jpg) |
+
+**[See every function with its own capture on the website](https://t12lve.github.io/ShutterSix/#studio)**.
+
 ### ShutterSIX MCP (Beta · 100% Free, Opt-In, Local-Only)
 Tell **Antigravity, OpenCode, Claude Desktop, Claude Code, Codex CLI, or Cursor** — even with fast/small models like **Mistral** or **DeepSeek Flash** — what shot you want in one sentence:
 - **1-Call Studio Macro (`shoot_photo`):** Automatically takes over FreeCam / Native Photo Mode, freezes time (`0.0001x` soft timestop), hides HUD, frames the subject via RAGE Z-up polar orbit & rule of thirds, fuzzy-matches your 45 LUTs, samples the real `R32F` depth map for tack-sharp 6-blade bokeh autofocus, tunes DLSS 5 NR + Hotsampling, and captures the full RAW bundle.
-- **Live Visual Loop + 17 Granular Tools:** `preview_frame` returns a clean post-FX JPEG directly as an MCP `Image`, `sample_depth` locks focus on any point/zone, plus full control over Studio Lights, Dolly Paths, Slots 1–5, Atmosphere, and Actor tools.
+- **Live Visual Loop + 21 Granular Tools:** `preview_frame` returns a clean post-FX JPEG directly as an MCP `Image`, `sample_depth` locks focus on any point/zone, plus full control over Studio Lights, Dolly Paths, Video Shots, Scenes, Poses & Cast, Stage, Slots 1–5, Atmosphere, and Actor tools.
 - **Zero Network Sockets:** Opt-in (`Capture > Local MCP Bridge (ShutterSIX MCP - Beta)` or `[mcp] enabled=1`) over a local-only Windows Named Pipe (`\\.\pipe\ShutterSix_MCP_v1`, `PIPE_REJECT_REMOTE_CLIENTS`).
 - **100% Free & Open-Source (GPL v3):** **ShutterSIX MCP** itself is completely free. Any potential fees come strictly from the third-party AI client or model provider you choose (paid API or subscription).  
   *Tip:* Clients such as **OpenCode** offer free (usage-limited) options — for example via **DeepSeek** models — so you can try ShutterSIX MCP at zero cost. *(ShutterSix is not affiliated with OpenCode, and this is not a commercial partnership or sponsorship.)*
@@ -129,6 +143,7 @@ Keyboard layout is auto-detected on first run and **every key is rebindable live
 | Reset Camera (Roll & FOV) | `B` | `B` | `Y` or `R3` |
 | Teleport Player to Camera | `Ctrl+T` | `Ctrl+T` | `LB + RB + A` |
 | Timestop (Pause / Resume) | `P` / `Numpad 0` | `P` / `Numpad 0` | — |
+| Hide / Show Stage | `Numpad 2` | `Numpad 2` | — |
 | Frame-Skip (`+N` frames) | `.` / `PageDown` | `.` / `PageDown` | — |
 | Hide Game HUD / Minimap | `Delete` | `Delete` | — |
 | Telemetry Strip / Cycle Corner | `PageUp` / `Ctrl+PageUp` | `PageUp` / `Ctrl+PageUp` | — |
@@ -139,13 +154,13 @@ Keyboard layout is auto-detected on first run and **every key is rebindable live
 ## Installation
 
 ### Option 1 — Classic Windows Installer (Recommended)
-Run **`ShutterSix-Setup-v0.8.0.exe`** (Inno Setup 6, no admin required, clean Windows uninstaller):
+Run **`ShutterSix-Setup-v0.9.0.exe`** (Inno Setup 6, no admin required, clean Windows uninstaller):
 1. Auto-detects your **VODKA** (`mods\`) or **VISE** (`plugins\`) folder (if you pick `mods\` directly, it auto-normalizes one level up so nothing nests).
 2. Bundles official **ReShade 6.9.1 Add-on Support** + pre-configured `ShutterSix_Default.ini` + `ShutterSix_Optics.fx` (warns if a custom `dxgi.dll` is already present).
-3. Lets you toggle **ShutterSixPLUS (40 free LUTs)** and the optional **ShutterSIX MCP (Beta)** (`ShutterSix_MCP\`) and drops offline guides into `ShutterSix_Docs\`.
+3. Lets you toggle **ShutterSixPLUS (40 free LUTs)**, **ShutterSix Stage** (walls, LED walls and volumes) and the optional **ShutterSIX MCP (Beta)** (`ShutterSix_MCP\`) and drops offline guides into `ShutterSix_Docs\`.
 
 ### Option 2 — ZIP / PowerShell Installer
-Extract `ShutterSix-v0.8.0-Full-With-ShutterSixPLUS.zip` (or `Core.zip`) and run:
+Extract `ShutterSix-v0.9.0-Full-With-ShutterSixPLUS.zip` (or `Core.zip`) and run:
 ```powershell
 .\install_shuttersix.ps1
 # Or non-interactive:

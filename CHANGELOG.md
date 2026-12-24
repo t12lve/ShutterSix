@@ -4,6 +4,25 @@ All notable changes to **ShutterSix** (GPL-3.0-or-later fork of [PEVsufferer/Vic
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.9.0] - 2026-12-24
+
+### Added
+- **`Scene` Tab:** one place for people, poses, expressions, staged situations and saved scenes.
+- **Poses and Facial Expressions (`src/world/pose_catalog.h`, `src/world/studio_cast.{h,cpp}`):** 28 poses (arms crossed, phone selfie, smoke, sit, dance, photographer, ...) and 13 expressions, for the character you play and for added people. `Left`, `Right`, `Closer`, `Away`, `Turn` and `Face Camera` place each of them without losing the pose.
+- **Studio Cast (`src/rage/ped_spawn.{h,cpp}`, `src/world/ped_catalog.h`):** up to 8 people from a list of 37, in front of the camera or beside the character. ShutterSix only ever deletes the people that it created. Poses and cast stay while FreeCam or Photo Mode is open, and 10 seconds more. They leave at once when a cutscene starts. Not checked yet inside the game's native Photo Mode.
+- **Six Staged Situations (`src/world/situations.h`):** `Duo Selfie`, `Photo Shoot`, `Beach Day`, `Street Crew`, `Club Night` and `Police Stop` place a cast, a camera, lights, a time and a weather around the character.
+- **Saved Scenes (`src/world/scene_preset.{h,cpp}`, `ShutterSixScenes.json`):** up to 32 scenes with camera, time, weather, filter, LUT, lens effects, lights, pose, expression and cast. `Load Here` rebuilds the scene around the character, `Load at Origin` puts it back where you saved it.
+- **Video Shots in the `Rig` Tab (`src/paths/shot_presets.{h,cpp}`):** frame a start and an end, or pick `Push In`, `Pull Out`, `Truck`, `Crane`, `Orbit` or `Dolly Zoom` and an amount. 1 to 60 seconds, soft start and stop, preview, `Keep as Path`, and a `Play / stop shot` key without a default binding. New path nodes also get a duration setting: it was fixed at 3 seconds.
+- **ShutterSix Stage, an Optional Part (`src/world/stage.{h,cpp}`, `src/ui/stage_tab.{h,cpp}`, `shaders/ShutterSix_Stage.fxh`):** up to 8 simple elements around the character, a cast member or a vehicle. Backgrounds: `Plain Wall`, `LED Wall`, `Studio Cove`. Hollow volumes to stand in: `Black Box`, `Colour Box`, `Tunnel`, `Cylinder`, `Dome`. Each has its own size (0.2 to 60 m), place, colour, and a light with on / off, intensity and range. ShutterSix draws them in ReShade at their real depth, so the character stands in front of them and depth of field, LUTs and captures include them. `Dark World` holds midnight while the stage is on screen. Saved scenes keep the stage. The drawer has a `Stage` tab, and `Numpad 2` hides or shows the stage. Ticked by default in the installer; without it, the tab is absent. Tried in game with VISE in FreeCam; `Real Box` and one drawn wall also inside the native Photo Mode, with the game's own lights in the box.
+- **`Real Box` in the Stage (`src/world/real_box.{h,cpp}`):** six real concrete walls of the game around the subject, 2 to 15 m. They block the sun, the sky and the street lights, so only the lights that you add count, with real shadows and bounces. ShutterSix only ever deletes the walls that it created.
+- **Game Icons Leave the Picture (`src/pipe/pipe_game_ui.{h,cpp}`):** money, car and house icons no longer show in FreeCam while the stage is on screen, or while the game HUD is hidden (`Delete`). Needs the ReShade module. Frame rate at the same place: 188.2 with the icons on screen, 187.3 without them (frame generation on). Off in the native Photo Mode and in the pause menu, whose menus use the same layer.
+- **Saved Studios in the `Stage` Tab:** `Load Studio Here` takes only the walls and the lights of a saved scene and puts them around the character. Over MCP: `manage_scenes(action="load_studio")`.
+- **Four MCP Tools:** `direct_cast`, `manage_scenes`, `manage_stage` and `play_video_shot`.
+
+### Fixed
+- **Crash With the Drawer Open (`src/pipe/pipe_dx12_ui.cpp`):** the ReShade module read the window messages of the game on one thread while it drew the drawer on another. Both used the same ImGui pointer, so the game could stop at any moment while the drawer was open. The module no longer reads these messages itself.
+- **Frame-Skip Did Nothing:** `.`, `PageDown` and the `+1..+10` buttons have had no effect since v0.1.0. The world now advances by the number of frames asked for, then stops again.
+
 ## [0.8.0] - 2026-12-24
 
 ### Added

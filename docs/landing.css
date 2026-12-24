@@ -768,6 +768,91 @@
   color: var(--color-ink);
 }
 
+/* One row per studio function: text on the left, captures on the right. */
+.studio-head {
+  margin-bottom: var(--space-2xl);
+}
+
+.feature {
+  display: grid;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 2fr);
+  gap: var(--space-2xl);
+  align-items: start;
+  padding-block: var(--space-2xl);
+  border-top: var(--rule-hair) solid var(--color-rule);
+}
+
+.feature-copy {
+  position: sticky;
+  top: calc(var(--banner-height) + var(--space-lg));
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+
+.feature-title {
+  font-size: var(--text-title);
+  letter-spacing: var(--tracking-display);
+  color: var(--color-ink);
+}
+
+.feature-text {
+  color: var(--color-ink-2);
+  max-width: 48ch;
+}
+
+.feature-media {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-sm);
+  min-width: 0;
+}
+
+.feature-media img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: var(--rule-hair) solid var(--color-rule);
+  border-radius: var(--radius-card);
+  background: var(--color-paper-2);
+}
+
+.thumbs {
+  display: grid;
+  gap: var(--space-sm);
+}
+
+.thumbs-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.thumbs-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.thumbs-4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.thumb {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xs);
+  min-width: 0;
+}
+
+.camera-stack {
+  row-gap: var(--space-2xl);
+  margin-bottom: var(--space-3xl);
+}
+
+.camera-stack figcaption {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xs);
+}
+
 /* ShutterSIX MCP */
 .mcp-head {
   margin-bottom: var(--space-xl);
@@ -1219,6 +1304,7 @@
   .hero-grid,
   .section-split,
   .dlss-layout,
+  .feature,
   .gallery-stack,
   .controls-grid,
   .install-grid {
@@ -1227,6 +1313,19 @@
 
   .nav-links {
     display: none;
+  }
+
+  .feature {
+    gap: var(--space-lg);
+  }
+
+  .feature-copy {
+    position: static;
+  }
+
+  .thumbs-3,
+  .thumbs-4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .spec-row {

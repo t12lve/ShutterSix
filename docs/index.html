@@ -42,7 +42,7 @@
         "description": "Free GTA VI PC photo mod. Describe a shot and your AI agent frames, focuses and saves it over local MCP. FreeCam, 16-bit EXR, depth maps, 45 LUTs.",
         "applicationCategory": "MultimediaApplication",
         "operatingSystem": "Windows",
-        "softwareVersion": "0.8.0",
+        "softwareVersion": "0.9.0",
         "isAccessibleForFree": true,
         "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
         "license": "https://www.gnu.org/licenses/gpl-3.0.html",
@@ -55,7 +55,7 @@
         "@type": "SoftwareSourceCode",
         "@id": "https://t12lve.github.io/ShutterSix/#mcp",
         "name": "ShutterSIX MCP",
-        "description": "Local MCP server that lets an AI agent control the ShutterSix camera in GTA VI on PC. 17 tools, beta.",
+        "description": "Local MCP server that lets an AI agent control the ShutterSix camera in GTA VI on PC. 21 tools, beta.",
         "codeRepository": "https://github.com/t12lve/ShutterSix",
         "programmingLanguage": "Python",
         "license": "https://www.gnu.org/licenses/gpl-3.0.html",
@@ -91,10 +91,11 @@
 
       <nav aria-label="Primary">
         <ul class="nav-links">
+          <li><a href="#studio" data-i18n="nav_studio">Studio</a></li>
           <li><a href="#mcp" data-i18n="nav_mcp">AI photographer</a></li>
           <li><a href="#capture" data-i18n="nav_capture">RAW and depth</a></li>
           <li><a href="#dlss5" data-i18n="nav_dlss5">Live UI and DLSS 5</a></li>
-          <li><a href="#gallery" data-i18n="nav_gallery">Shots</a></li>
+          <li><a href="#gallery" data-i18n="nav_gallery">Camera and light</a></li>
           <li><a href="#install" data-i18n="nav_install">Install</a></li>
         </ul>
       </nav>
@@ -129,9 +130,9 @@
             <span class="hero-name" aria-hidden="true"><span style="--i:0">S</span><span style="--i:1">h</span><span style="--i:2">u</span><span style="--i:3">t</span><span style="--i:4">t</span><span style="--i:5">e</span><span style="--i:6">r</span><span style="--i:7">S</span><span style="--i:8">i</span><span style="--i:9">x</span></span>
           </div>
           <h1 class="hero-title" data-i18n="hero_title">Turn GTA VI into a full-frame camera.</h1>
-          <p class="hero-lede" data-i18n="hero_lede">Describe a photo in one sentence and your AI agent frames, focuses and shoots it. Or take the FreeCam yourself, with 16-bit EXR, 45 LUTs and DLSS 5 filters.</p>
+          <p class="hero-lede" data-i18n="hero_lede">Build a studio around your character, light it and fly the camera yourself. Or describe the photo in one sentence and your AI agent takes it. With 16-bit EXR, 45 LUTs and DLSS 5 filters.</p>
           <div class="hero-actions">
-            <a class="btn-primary" href="#install" data-i18n="hero_cta">Download v0.8.0</a>
+            <a class="btn-primary" href="#install" data-i18n="hero_cta">Download v0.9.0</a>
             <a class="btn-secondary" href="#mcp" data-i18n="hero_mcp">See the AI photographer</a>
           </div>
 
@@ -166,6 +167,290 @@
           </button>
           <figcaption class="frame-caption" data-i18n="hero_sim">Captured live in GTA VI. Pick a focal length or an aperture to simulate it on this photo.</figcaption>
         </figure>
+      </div>
+    </section>
+
+    <section class="band" id="studio">
+      <div class="container">
+        <div class="section-head studio-head">
+          <h2 class="section-title" data-i18n="st_title">Build a photo studio inside the game.</h2>
+          <p class="section-note" data-i18n="st_note">New in 0.9.0. Walls, lights, people, poses and scenes, from three tabs of the drawer. Here is each function, one at a time.</p>
+        </div>
+        <div class="feature-list">
+          <article class="feature">
+            <div class="feature-copy">
+              <h3 class="feature-title" data-i18n="f_box_t">Real Box</h3>
+              <p class="feature-text" data-i18n="f_box_d">Six real concrete walls of the game close around your subject, from 2 to 15 m. They block the sun, the sky and the street lights. Only the lights you add count, with real shadows. The first picture also uses a custom LUT that turns the walls fully black.</p>
+              <p class="feature-where"><span class="kbd">Insert</span> <span class="kbd">Stage</span></p>
+            </div>
+            <div class="feature-media">
+              <button type="button" class="frame-trigger" data-lightbox="feat-box-black">
+                <img src="./media/feat-box-black.jpg" width="1600" height="900" loading="lazy" decoding="async" alt="Jason with crossed arms on a pure black background in GTA VI, lit from one side inside a ShutterSix Real Box">
+              </button>
+              <div class="thumbs thumbs-3">
+                <button type="button" class="frame-trigger" data-lightbox="feat-box-lamp">
+                  <img src="./media/feat-box-lamp.jpg" width="1600" height="900" loading="lazy" decoding="async" alt="Close portrait lit by a single lamp inside the Real Box">
+                </button>
+                <button type="button" class="frame-trigger" data-lightbox="feat-box-shower">
+                  <img src="./media/feat-box-shower.jpg" width="1600" height="900" loading="lazy" decoding="async" alt="Jason under one overhead light, the concrete walls of the Real Box lost in the dark">
+                </button>
+                <button type="button" class="frame-trigger" data-lightbox="feat-box-colours">
+                  <img src="./media/feat-box-colours.jpg" width="1600" height="900" loading="lazy" decoding="async" alt="Blue and pink studio lights on Jason and on the concrete wall of the Real Box">
+                </button>
+                <button type="button" class="frame-trigger" data-lightbox="feat-box-duo">
+                  <img src="./media/feat-box-duo.jpg" width="1600" height="900" loading="lazy" decoding="async" alt="Lucia and Jason side by side inside the Real Box with a warm and a cold light">
+                </button>
+                <button type="button" class="frame-trigger" data-lightbox="feat-box-lucia">
+                  <img src="./media/feat-box-lucia.jpg" width="1600" height="900" loading="lazy" decoding="async" alt="Lucia backlit in pink against the concrete wall of the Real Box">
+                </button>
+                <button type="button" class="frame-trigger" data-lightbox="feat-box-teal">
+                  <img src="./media/feat-box-teal.jpg" width="1600" height="900" loading="lazy" decoding="async" alt="Lucia and Jason face the camera under a cold teal light in the Real Box">
+                </button>
+              </div>
+            </div>
+          </article>
+          <article class="feature">
+            <div class="feature-copy">
+              <h3 class="feature-title" data-i18n="f_pm_t">Inside the game's Photo Mode</h3>
+              <p class="feature-text" data-i18n="f_pm_d">Open the native Photo Mode in the box: the walls stay, and the game's own lights shine on them. Then press End to fly the ShutterSix camera.</p>
+              <p class="feature-where"><span class="kbd">Insert</span> <span class="kbd">Stage</span></p>
+            </div>
+            <div class="feature-media">
+              <button type="button" class="frame-trigger" data-lightbox="feat-pm-lights">
+                <img src="./media/feat-pm-lights.jpg" width="1280" height="720" loading="lazy" decoding="async" alt="The lighting menu of the GTA VI native Photo Mode, with a spotlight placed on Jason inside a ShutterSix Real Box">
+              </button>
+              <div class="thumbs thumbs-4">
+                <button type="button" class="frame-trigger" data-lightbox="feat-pm-green-1">
+                  <img src="./media/feat-pm-green-1.jpg" width="1600" height="900" loading="lazy" decoding="async" alt="Jason from behind in a Real Box lit green by the lights of the native Photo Mode">
+                </button>
+                <button type="button" class="frame-trigger" data-lightbox="feat-pm-green-2">
+                  <img src="./media/feat-pm-green-2.jpg" width="1600" height="900" loading="lazy" decoding="async" alt="The same green box from a tilted camera">
+                </button>
+                <button type="button" class="frame-trigger" data-lightbox="feat-pm-green-3">
+                  <img src="./media/feat-pm-green-3.jpg" width="1600" height="900" loading="lazy" decoding="async" alt="The same green box, level and from closer">
+                </button>
+                <button type="button" class="frame-trigger" data-lightbox="feat-pm-green-4">
+                  <img src="./media/feat-pm-green-4.jpg" width="1600" height="900" loading="lazy" decoding="async" alt="The same green box, camera moved to the left">
+                </button>
+              </div>
+              <div class="thumbs thumbs-2">
+                <button type="button" class="frame-trigger" data-lightbox="feat-pm-jump">
+                  <img src="./media/feat-pm-jump.jpg" width="1600" height="900" loading="lazy" decoding="async" alt="Jason jumps off a wooden deck at night, taken inside the native Photo Mode">
+                </button>
+                <button type="button" class="frame-trigger" data-lightbox="feat-pm-wall">
+                  <img src="./media/feat-pm-wall.jpg" width="1600" height="900" loading="lazy" decoding="async" alt="Jason in front of a bright white wall drawn by ShutterSix, inside the native Photo Mode">
+                </button>
+              </div>
+            </div>
+          </article>
+          <article class="feature">
+            <div class="feature-copy">
+              <h3 class="feature-title" data-i18n="f_shape_t">Eight drawn shapes</h3>
+              <p class="feature-text" data-i18n="f_shape_d">Backgrounds to stand in front of, volumes to stand in. Each one has its size, place, colour and light. They sit at their real depth, so your subject stays in front. They cast no shadow and no reflection: for that, use the Real Box.</p>
+              <p class="feature-where"><span class="kbd">Insert</span> <span class="kbd">Stage</span></p>
+            </div>
+            <div class="feature-media">
+              <button type="button" class="frame-trigger" data-lightbox="feat-led">
+                <img src="./media/feat-led.jpg" width="1280" height="720" loading="lazy" decoding="async" alt="Jason lit by a warm lamp in front of a blue LED wall at night">
+              </button>
+              <div class="thumbs thumbs-4">
+                <figure class="thumb">
+                  <button type="button" class="frame-trigger" data-lightbox="feat-shape-plain-wall">
+                    <img src="./media/feat-shape-plain-wall.jpg" width="960" height="540" loading="lazy" decoding="async" alt="Jason with a grey wall from ShutterSix Stage">
+                  </button>
+                  <figcaption class="frame-caption">Plain Wall</figcaption>
+                </figure>
+                <figure class="thumb">
+                  <button type="button" class="frame-trigger" data-lightbox="feat-shape-led-wall">
+                    <img src="./media/feat-shape-led-wall.jpg" width="960" height="540" loading="lazy" decoding="async" alt="Jason with a purple LED wall from ShutterSix Stage">
+                  </button>
+                  <figcaption class="frame-caption">LED Wall</figcaption>
+                </figure>
+                <figure class="thumb">
+                  <button type="button" class="frame-trigger" data-lightbox="feat-shape-studio-cove">
+                    <img src="./media/feat-shape-studio-cove.jpg" width="960" height="540" loading="lazy" decoding="async" alt="Jason with a grey studio cove from ShutterSix Stage">
+                  </button>
+                  <figcaption class="frame-caption">Studio Cove</figcaption>
+                </figure>
+                <figure class="thumb">
+                  <button type="button" class="frame-trigger" data-lightbox="feat-shape-black-box">
+                    <img src="./media/feat-shape-black-box.jpg" width="960" height="540" loading="lazy" decoding="async" alt="Jason with a black box from ShutterSix Stage">
+                  </button>
+                  <figcaption class="frame-caption">Black Box</figcaption>
+                </figure>
+                <figure class="thumb">
+                  <button type="button" class="frame-trigger" data-lightbox="feat-shape-colour-box">
+                    <img src="./media/feat-shape-colour-box.jpg" width="960" height="540" loading="lazy" decoding="async" alt="Jason with a pink box from ShutterSix Stage">
+                  </button>
+                  <figcaption class="frame-caption">Colour Box</figcaption>
+                </figure>
+                <figure class="thumb">
+                  <button type="button" class="frame-trigger" data-lightbox="feat-shape-tunnel">
+                    <img src="./media/feat-shape-tunnel.jpg" width="960" height="540" loading="lazy" decoding="async" alt="Jason with a blue tunnel open onto the street from ShutterSix Stage">
+                  </button>
+                  <figcaption class="frame-caption">Tunnel</figcaption>
+                </figure>
+                <figure class="thumb">
+                  <button type="button" class="frame-trigger" data-lightbox="feat-shape-cylinder">
+                    <img src="./media/feat-shape-cylinder.jpg" width="960" height="540" loading="lazy" decoding="async" alt="Jason with a orange cylinder from ShutterSix Stage">
+                  </button>
+                  <figcaption class="frame-caption">Cylinder</figcaption>
+                </figure>
+                <figure class="thumb">
+                  <button type="button" class="frame-trigger" data-lightbox="feat-shape-dome">
+                    <img src="./media/feat-shape-dome.jpg" width="960" height="540" loading="lazy" decoding="async" alt="Jason with a blue dome from ShutterSix Stage">
+                  </button>
+                  <figcaption class="frame-caption">Dome</figcaption>
+                </figure>
+              </div>
+            </div>
+          </article>
+          <article class="feature">
+            <div class="feature-copy">
+              <h3 class="feature-title" data-i18n="f_pose_t">28 poses</h3>
+              <p class="feature-text" data-i18n="f_pose_d">Arms crossed, selfie, drink, dance, yoga, photographer on one knee. For the character you play and for the people you add. The four leaning poses need a wall. Not checked yet inside the game's Photo Mode.</p>
+              <p class="feature-where"><span class="kbd">Insert</span> <span class="kbd">Scene</span></p>
+            </div>
+            <div class="feature-media">
+              <button type="button" class="frame-trigger" data-lightbox="feat-poses">
+                <img src="./media/feat-poses.jpg" width="1856" height="1278" loading="lazy" decoding="async" alt="Contact sheet of the 28 ShutterSix poses, each with its name">
+              </button>
+            </div>
+          </article>
+          <article class="feature">
+            <div class="feature-copy">
+              <h3 class="feature-title" data-i18n="f_face_t">13 facial expressions</h3>
+              <p class="feature-text" data-i18n="f_face_d">Smile, wink, kiss, anger, fear, eyes closed. The face changes, the pose stays.</p>
+              <p class="feature-where"><span class="kbd">Insert</span> <span class="kbd">Scene</span></p>
+            </div>
+            <div class="feature-media">
+              <button type="button" class="frame-trigger" data-lightbox="feat-faces">
+                <img src="./media/feat-faces.jpg" width="1856" height="678" loading="lazy" decoding="async" alt="Contact sheet of the 13 ShutterSix facial expressions on Jason, each with its name">
+              </button>
+            </div>
+          </article>
+          <article class="feature">
+            <div class="feature-copy">
+              <h3 class="feature-title" data-i18n="f_cast_t">A cast of up to 8 people</h3>
+              <p class="feature-text" data-i18n="f_cast_d">Choose from 37 models, then move, turn and pose each person. They leave 10 seconds after you close FreeCam and Photo Mode. ShutterSix only removes the people it created. Not checked yet inside the game's Photo Mode.</p>
+              <p class="feature-where"><span class="kbd">Insert</span> <span class="kbd">Scene</span></p>
+            </div>
+            <div class="feature-media">
+              <button type="button" class="frame-trigger" data-lightbox="feat-cast">
+                <img src="./media/feat-cast.jpg" width="1136" height="639" loading="lazy" decoding="async" alt="Jason in a row with eight people added by ShutterSix in GTA VI">
+              </button>
+              <button type="button" class="frame-trigger" data-lightbox="feat-cast-duo">
+                <img src="./media/feat-cast-duo.jpg" width="1600" height="900" loading="lazy" decoding="async" alt="Jason and Lucia with crossed arms, side by side in daylight">
+              </button>
+            </div>
+          </article>
+          <article class="feature">
+            <div class="feature-copy">
+              <h3 class="feature-title" data-i18n="f_sit_t">Six ready-made situations</h3>
+              <p class="feature-text" data-i18n="f_sit_d">One click sets the people, their poses, the camera, the lights, the time and the weather. Change what you want, then save it as your own scene.</p>
+              <p class="feature-where"><span class="kbd">Insert</span> <span class="kbd">Scene</span></p>
+            </div>
+            <div class="feature-media">
+              <div class="thumbs thumbs-2">
+                <figure class="thumb">
+                  <button type="button" class="frame-trigger" data-lightbox="feat-sit-duo">
+                    <img src="./media/feat-sit-duo.jpg" width="1600" height="900" loading="lazy" decoding="async" alt="Jason takes a phone photo beside Lucia at sunset">
+                  </button>
+                  <figcaption class="frame-caption">Duo Selfie</figcaption>
+                </figure>
+                <figure class="thumb">
+                  <button type="button" class="frame-trigger" data-lightbox="feat-sit-photo">
+                    <img src="./media/feat-sit-photo.jpg" width="1136" height="639" loading="lazy" decoding="async" alt="Jason poses for a photographer beside his car">
+                  </button>
+                  <figcaption class="frame-caption">Photo Shoot</figcaption>
+                </figure>
+                <figure class="thumb">
+                  <button type="button" class="frame-trigger" data-lightbox="feat-sit-beach">
+                    <img src="./media/feat-sit-beach.jpg" width="1136" height="639" loading="lazy" decoding="async" alt="Four people drink and dance in the sun">
+                  </button>
+                  <figcaption class="frame-caption">Beach Day</figcaption>
+                </figure>
+                <figure class="thumb">
+                  <button type="button" class="frame-trigger" data-lightbox="feat-sit-street">
+                    <img src="./media/feat-sit-street.jpg" width="1600" height="900" loading="lazy" decoding="async" alt="Five people in a line on a dark street, one lit from above">
+                  </button>
+                  <figcaption class="frame-caption">Street Crew</figcaption>
+                </figure>
+                <figure class="thumb">
+                  <button type="button" class="frame-trigger" data-lightbox="feat-sit-club">
+                    <img src="./media/feat-sit-club.jpg" width="1600" height="900" loading="lazy" decoding="async" alt="Five people dance at night under pink and blue lights">
+                  </button>
+                  <figcaption class="frame-caption">Club Night</figcaption>
+                </figure>
+                <figure class="thumb">
+                  <button type="button" class="frame-trigger" data-lightbox="feat-sit-police">
+                    <img src="./media/feat-sit-police.jpg" width="1136" height="639" loading="lazy" decoding="async" alt="Two police officers face Jason under red and blue lights">
+                  </button>
+                  <figcaption class="frame-caption">Police Stop</figcaption>
+                </figure>
+              </div>
+            </div>
+          </article>
+          <article class="feature">
+            <div class="feature-copy">
+              <h3 class="feature-title" data-i18n="f_scene_t">Saved scenes and studios</h3>
+              <p class="feature-text" data-i18n="f_scene_d">Save up to 32 scenes: camera, light, weather, look, poses, people and walls. Load one around your character anywhere on the map, or load only its studio.</p>
+              <p class="feature-where"><span class="kbd">Insert</span> <span class="kbd">Scene</span></p>
+            </div>
+            <div class="feature-media">
+              <button type="button" class="frame-trigger" data-lightbox="feat-scene">
+                <img src="./media/feat-scene.jpg" width="1280" height="720" loading="lazy" decoding="async" alt="A saved scene loaded around Jason: three people, their poses and a purple LED wall">
+              </button>
+            </div>
+          </article>
+          <article class="feature">
+            <div class="feature-copy">
+              <h3 class="feature-title" data-i18n="f_shot_t">Video shots</h3>
+              <p class="feature-text" data-i18n="f_shot_d">Frame the start, choose a move and press Play. From 1 to 60 seconds, with a soft start and a soft stop.</p>
+              <p class="feature-where"><span class="kbd">Insert</span> <span class="kbd">Rig</span></p>
+            </div>
+            <div class="feature-media">
+              <div class="spec-ledger">
+                <div class="spec-row">
+                  <span class="spec-file">Push In / Pull Out</span>
+                  <span class="spec-desc" data-i18n="sh_1">Moves towards the subject, or away from it.</span>
+                </div>
+                <div class="spec-row">
+                  <span class="spec-file">Truck Left / Right</span>
+                  <span class="spec-desc" data-i18n="sh_2">Slides to the side.</span>
+                </div>
+                <div class="spec-row">
+                  <span class="spec-file">Crane Up / Down</span>
+                  <span class="spec-desc" data-i18n="sh_3">Rises or comes down, and keeps the aim.</span>
+                </div>
+                <div class="spec-row">
+                  <span class="spec-file">Orbit</span>
+                  <span class="spec-desc" data-i18n="sh_4">Turns around the subject at the same distance.</span>
+                </div>
+                <div class="spec-row">
+                  <span class="spec-file">Dolly Zoom</span>
+                  <span class="spec-desc" data-i18n="sh_5">Moves and zooms together: the subject keeps its size.</span>
+                </div>
+                <div class="spec-row">
+                  <span class="spec-file">Free A &gt; B</span>
+                  <span class="spec-desc" data-i18n="sh_6">Goes from your start frame to your end frame.</span>
+                </div>
+              </div>
+            </div>
+          </article>
+          <article class="feature">
+            <div class="feature-copy">
+              <h3 class="feature-title" data-i18n="f_icon_t">No game icons in the picture</h3>
+              <p class="feature-text" data-i18n="f_icon_d">Money, car and house icons leave the FreeCam picture while the stage is on screen, or when you hide the HUD. Left, with the icons. Right, without. On the pose, face, cast and situation pictures above, the icons were removed afterwards.</p>
+              <p class="feature-where"><span class="kbd">Insert</span> <span class="kbd">Stage</span></p>
+            </div>
+            <div class="feature-media">
+              <button type="button" class="frame-trigger" data-lightbox="feat-icons">
+                <img src="./media/feat-icons.jpg" width="1600" height="448" loading="lazy" decoding="async" alt="A Real Box with the money and car icons of the game on the left, and without them on the right">
+              </button>
+            </div>
+          </article>
+        </div>
       </div>
     </section>
 
@@ -222,7 +507,7 @@ capture_raw()</code></pre>
 
         <div class="controls-grid mcp-details">
           <div>
-            <h3 class="mcp-subtitle" data-i18n="mcp_tools">17 tools behind one sentence.</h3>
+            <h3 class="mcp-subtitle" data-i18n="mcp_tools">21 tools behind one sentence.</h3>
             <ul class="lut-list">
               <li><span data-i18n="mcp_t1">Frame the player by angle, distance and rule of thirds</span><code class="lut-count">frame_subject</code></li>
               <li><span data-i18n="mcp_t2">Focus from the game's real depth buffer</span><code class="lut-count">sample_depth</code></li>
@@ -231,6 +516,8 @@ capture_raw()</code></pre>
               <li><span data-i18n="mcp_t5">Place Point and Spot studio lights</span><code class="lut-count">manage_studio_lights</code></li>
               <li><span data-i18n="mcp_t6">Find a LUT by name and set its strength</span><code class="lut-count">set_color_and_luts</code></li>
               <li><span data-i18n="mcp_t7">Save the RAW set and return every file path</span><code class="lut-count">capture_raw</code></li>
+              <li><span data-i18n="mcp_t8">Pose the character, add people and stage a scene</span><code class="lut-count">direct_cast</code></li>
+              <li><span data-i18n="mcp_t9">Put a wall, an LED wall or a black box around the subject</span><code class="lut-count">manage_stage</code></li>
             </ul>
             <p class="section-note mcp-after" data-i18n="mcp_small">One call to shoot_photo does the whole sequence, so small models such as Mistral or DeepSeek Flash can use it too.</p>
           </div>
@@ -384,6 +671,121 @@ capture_raw()</code></pre>
     <section class="band" id="gallery">
       <div class="container">
         <div class="gallery-head">
+          <h2 class="section-title" data-i18n="cam_title">Camera and light, function by function.</h2>
+          <p class="section-note" data-i18n="cam_note">Real captures from the game. These twelve were graded and retouched afterwards in Photoshop.</p>
+        </div>
+        <div class="gallery-stack camera-stack">
+          <figure class="shot-figure">
+            <button type="button" class="frame-trigger" data-lightbox="feat-cam-seaplane">
+              <img src="./media/feat-cam-seaplane.jpg" width="1600" height="900" loading="lazy" decoding="async" alt="Seaplane seen from above over turquoise water, with a tilted horizon">
+            </button>
+            <figcaption>
+              <h3 class="feature-title" data-i18n="c_fly_t">FreeCam</h3>
+              <p class="feature-text" data-i18n="c_fly_d">Fly anywhere, through walls and leaves, and tilt the horizon. It also works inside the game's Photo Mode.</p>
+            </figcaption>
+          </figure>
+          <figure class="shot-figure">
+            <button type="button" class="frame-trigger" data-lightbox="feat-cam-iguana">
+              <img src="./media/feat-cam-iguana.jpg" width="1600" height="900" loading="lazy" decoding="async" alt="Blue iguana on a dirt road in front of Jason on a pink mobility scooter">
+            </button>
+            <figcaption>
+              <h3 class="feature-title" data-i18n="c_low_t">Ground level</h3>
+              <p class="feature-text" data-i18n="c_low_d">Put the lens on the road, right in front of the subject.</p>
+            </figcaption>
+          </figure>
+          <figure class="shot-figure">
+            <button type="button" class="frame-trigger" data-lightbox="feat-cam-lenses">
+              <img src="./media/feat-cam-lenses.jpg" width="1600" height="900" loading="lazy" decoding="async" alt="The same sunset scene at 12, 35 and 85 mm, side by side">
+            </button>
+            <figcaption>
+              <h3 class="feature-title" data-i18n="c_lens_t">Lenses from 12 to 600 mm</h3>
+              <p class="feature-text" data-i18n="c_lens_d">Same position, three lenses: 12, 35 and 85 mm.</p>
+            </figcaption>
+          </figure>
+          <figure class="shot-figure">
+            <button type="button" class="frame-trigger" data-lightbox="feat-cam-bokeh">
+              <img src="./media/feat-cam-bokeh.jpg" width="1600" height="900" loading="lazy" decoding="async" alt="Jason in profile at sunset with a soft blurred bay behind him">
+            </button>
+            <figcaption>
+              <h3 class="feature-title" data-i18n="c_blur_t">Lens blur</h3>
+              <p class="feature-text" data-i18n="c_blur_d">A 6-blade iris blurs the background from the real depth of the game. This one is at f/1.4.</p>
+            </figcaption>
+          </figure>
+          <figure class="shot-figure">
+            <button type="button" class="frame-trigger" data-lightbox="feat-cam-wide">
+              <img src="./media/feat-cam-wide.jpg" width="1600" height="900" loading="lazy" decoding="async" alt="Ultra-wide view of Jason in an orange hat on a fast airboat">
+            </button>
+            <figcaption>
+              <h3 class="feature-title" data-i18n="c_wide_t">Ultra-wide and fisheye</h3>
+              <p class="feature-text" data-i18n="c_wide_d">139° from top to bottom on this shot. Fisheye projections are there too.</p>
+            </figcaption>
+          </figure>
+          <figure class="shot-figure">
+            <button type="button" class="frame-trigger" data-lightbox="feat-cam-crash">
+              <img src="./media/feat-cam-crash.jpg" width="1600" height="900" loading="lazy" decoding="async" alt="Car frozen in mid-air during a crash on a bridge">
+            </button>
+            <figcaption>
+              <h3 class="feature-title" data-i18n="c_stop_t">Timestop</h3>
+              <p class="feature-text" data-i18n="c_stop_d">Freeze the world, slow it down to 0.01x or step it frame by frame, and fly around the moment.</p>
+            </figcaption>
+          </figure>
+          <figure class="shot-figure">
+            <button type="button" class="frame-trigger" data-lightbox="feat-cam-golden">
+              <img src="./media/feat-cam-golden.jpg" width="1600" height="900" loading="lazy" decoding="async" alt="Orange classic car under palm trees at golden hour">
+            </button>
+            <figcaption>
+              <h3 class="feature-title" data-i18n="c_hour_t">Time of day</h3>
+              <p class="feature-text" data-i18n="c_hour_d">Sunrise, noon, golden hour, sunset, blue hour or night in one click. Or a day/night cycle that keeps turning.</p>
+            </figcaption>
+          </figure>
+          <figure class="shot-figure">
+            <button type="button" class="frame-trigger" data-lightbox="feat-cam-hurricane">
+              <img src="./media/feat-cam-hurricane.jpg" width="1600" height="900" loading="lazy" decoding="async" alt="Jason beside an empty road under a green hurricane sky">
+            </button>
+            <figcaption>
+              <h3 class="feature-title" data-i18n="c_sky_t">Nine weathers</h3>
+              <p class="feature-text" data-i18n="c_sky_d">From clear sun to a hurricane, with wet ground and puddles.</p>
+            </figcaption>
+          </figure>
+          <figure class="shot-figure">
+            <button type="button" class="frame-trigger" data-lightbox="feat-cam-luts">
+              <img src="./media/feat-cam-luts.jpg" width="1600" height="900" loading="lazy" decoding="async" alt="Woman with turquoise hair in a salon, split into five colour looks">
+            </button>
+            <figcaption>
+              <h3 class="feature-title" data-i18n="c_lut_t">45 LUTs, and your own</h3>
+              <p class="feature-text" data-i18n="c_lut_d">One picture, five looks from the included .cube files. Your own files load from the custom folder.</p>
+            </figcaption>
+          </figure>
+          <figure class="shot-figure">
+            <button type="button" class="frame-trigger" data-lightbox="feat-cam-face">
+              <img src="./media/feat-cam-face.jpg" width="1600" height="900" loading="lazy" decoding="async" alt="Close-up of an older man with glasses, with fine skin and beard detail">
+            </button>
+            <figcaption>
+              <h3 class="feature-title" data-i18n="c_nr_t">DLSS 5 Neural Rendering</h3>
+              <p class="feature-text" data-i18n="c_nr_d">Three passes on a close-up. You can also use it only for the capture.</p>
+            </figcaption>
+          </figure>
+          <figure class="shot-figure">
+            <button type="button" class="frame-trigger" data-lightbox="feat-cam-raw">
+              <img src="./media/feat-cam-raw.jpg" width="1600" height="900" loading="lazy" decoding="async" alt="Jason holds a colourful fish, dark on the left and developed on the right">
+            </button>
+            <figcaption>
+              <h3 class="feature-title" data-i18n="c_exr_t">16-bit EXR</h3>
+              <p class="feature-text" data-i18n="c_exr_d">Left, the shot as it was saved. Right, the same EXR developed afterwards.</p>
+            </figcaption>
+          </figure>
+          <figure class="shot-figure">
+            <button type="button" class="frame-trigger" data-lightbox="feat-cam-files">
+              <img src="./media/feat-cam-files.jpg" width="1600" height="900" loading="lazy" decoding="async" alt="The same shot as a colour picture, a depth map and a white cutout mask">
+            </button>
+            <figcaption>
+              <h3 class="feature-title" data-i18n="c_aov_t">Colour, depth and mask</h3>
+              <p class="feature-text" data-i18n="c_aov_d">One press saves all three. They line up in Photoshop.</p>
+            </figcaption>
+          </figure>
+        </div>
+
+        <div class="gallery-head">
           <h2 class="section-title" data-i18n="gal_title">Shot live in GTA VI.</h2>
           <p class="section-note" data-i18n="gal_note">Unlocked 6-DoF FreeCam, native Photo Mode takeover, and zero HUD clutter.</p>
         </div>
@@ -402,6 +804,34 @@ capture_raw()</code></pre>
             </button>
             <figcaption class="frame-caption" data-i18n="gal_c2">Golden hour 16:9 portrait with ShutterSix optics and 3D .cube LUTs.</figcaption>
           </figure>
+
+          <figure class="shot-figure">
+            <button type="button" class="frame-trigger" data-lightbox="feat-cam-phone">
+              <img src="./media/feat-cam-phone.jpg" width="1600" height="900" loading="lazy" decoding="async" alt="Jason holds a phone in full sun, seen from below">
+            </button>
+            <figcaption class="frame-caption" data-i18n="g_phone">Jason with his phone under the sun, from a low camera. Graded and retouched afterwards.</figcaption>
+          </figure>
+
+          <figure class="shot-figure">
+            <button type="button" class="frame-trigger" data-lightbox="shot-boat">
+              <img src="./media/shot-boat.jpg" width="1600" height="900" loading="lazy" decoding="async" alt="Motorboat in the waves under an orange and purple sky">
+            </button>
+            <figcaption class="frame-caption" data-i18n="g_boat">Chasing a boat after sunset, camera tilted with the waves.</figcaption>
+          </figure>
+
+          <figure class="shot-figure">
+            <button type="button" class="frame-trigger" data-lightbox="shot-sea">
+              <img src="./media/shot-sea.jpg" width="1600" height="900" loading="lazy" decoding="async" alt="Small boat on a wide calm sea at dusk">
+            </button>
+            <figcaption class="frame-caption" data-i18n="g_sea">The same boat from above, with the whole bay in frame.</figcaption>
+          </figure>
+
+          <figure class="shot-figure">
+            <button type="button" class="frame-trigger" data-lightbox="shot-diver">
+              <img src="./media/shot-diver.jpg" width="1600" height="900" loading="lazy" decoding="async" alt="Jason in profile with a diving mask and air tank at dusk">
+            </button>
+            <figcaption class="frame-caption" data-i18n="g_diver">Jason in diving gear, lit only by the end of the day.</figcaption>
+          </figure>
         </div>
       </div>
     </section>
@@ -416,6 +846,14 @@ capture_raw()</code></pre>
             <li><span data-i18n="lut_r3">Custom .cube hot-reload (17³, 33³, 65³)</span><span class="lut-count">GPU 16F</span></li>
             <li><span data-i18n="lut_r4">Hotsampling presets plus native restore</span><span class="lut-count">4:5 to 8K</span></li>
             <li><span data-i18n="lut_r5">Studio Point and Spot rigs (JSON)</span><span class="lut-count">1800-12000K</span></li>
+            <li><span data-i18n="lut_r6">Camera paths with your own points, speed and handheld shake</span><span class="lut-count">Rig</span></li>
+            <li><span data-i18n="lut_r7">Camera positions to save and recall</span><span class="lut-count">5 slots</span></li>
+            <li><span data-i18n="lut_r8">Gamepad laid out like a DJI remote</span><span class="lut-count">Mode 2</span></li>
+            <li><span data-i18n="lut_r9">Every key can be changed in the drawer</span><span class="lut-count">Keys</span></li>
+            <li><span data-i18n="lut_r10">FreeCam and Photo Mode inside cutscenes</span><span class="lut-count">End</span></li>
+            <li><span data-i18n="lut_r11">Framing guides, never in the picture</span><span class="lut-count">2.39:1</span></li>
+            <li><span data-i18n="lut_r12">Near clip for macro shots, and black bars removed</span><span class="lut-count">0.01 m</span></li>
+            <li><span data-i18n="lut_r13">Photo Mode filters of the game, in FreeCam too</span><span class="lut-count">12</span></li>
           </ul>
         </div>
 
@@ -474,8 +912,8 @@ capture_raw()</code></pre>
         </div>
 
         <div class="install-box">
-          <span class="install-filename">ShutterSix-Setup-v0.8.0.exe</span>
-          <a class="btn-primary" href="https://github.com/t12lve/ShutterSix/releases" data-i18n="inst_btn">Download v0.8.0</a>
+          <span class="install-filename">ShutterSix-Setup-v0.9.0.exe</span>
+          <a class="btn-primary" href="https://github.com/t12lve/ShutterSix/releases" data-i18n="inst_btn">Download v0.9.0</a>
           <a class="btn-secondary" href="./GUIDE.html" data-i18n="inst_guide">Open HTML guide</a>
           <a class="tip-link" href="https://streamlabs.com/t12lve/tip" target="_blank" rel="noopener noreferrer" data-i18n="inst_tip">Tip any amount</a>
         </div>
@@ -485,7 +923,7 @@ capture_raw()</code></pre>
 
   <footer class="site-footer">
     <div class="container footer-inner">
-      <p class="footer-credits" data-i18n="foot_credits">ShutterSix v0.8.0 (GPL v3), forked from PEVsufferer/ViceCam. Credits: letilav0/VISE, CaullenOmdahl/vi-spectator-cam, ReShade 6.9.1, Dear ImGui, MinHook, tinyexr, stb_image_write, nlohmann/json, GITC-Uplift, OptiScaler-DLSSNR, OpenNR-ReShade, VODKA.</p>
+      <p class="footer-credits" data-i18n="foot_credits">ShutterSix v0.9.0 (GPL v3), forked from PEVsufferer/ViceCam. Credits: letilav0/VISE, CaullenOmdahl/vi-spectator-cam, ReShade 6.9.1, Dear ImGui, MinHook, tinyexr, stb_image_write, nlohmann/json, GITC-Uplift, OptiScaler-DLSSNR, OpenNR-ReShade, VODKA.</p>
       <div class="footer-links">
         <a href="https://github.com/t12lve/ShutterSix">GitHub</a>
         <a href="https://github.com/t12lve/ShutterSix/blob/main/README.md">English readme</a>
@@ -499,7 +937,7 @@ capture_raw()</code></pre>
 
   <dialog class="lightbox" id="lightbox" aria-label="Fullscreen image viewer">
     <div class="lightbox-bar">
-      <span class="lightbox-counter" id="lb-counter">1 / 11</span>
+      <span class="lightbox-counter" id="lb-counter">1 / 62</span>
       <p class="lightbox-caption" id="lb-caption"></p>
       <div class="lightbox-actions">
         <button type="button" class="ghost-btn" id="lb-prev" aria-label="Previous image" data-i18n="lb_prev">Prev</button>
@@ -518,6 +956,73 @@ capture_raw()</code></pre>
     (function () {
       const i18n = {
         en: {
+          f_box_t: "Real Box",
+          f_box_d: "Six real concrete walls of the game close around your subject, from 2 to 15 m. They block the sun, the sky and the street lights. Only the lights you add count, with real shadows. The first picture also uses a custom LUT that turns the walls fully black.",
+          f_pm_t: "Inside the game's Photo Mode",
+          f_pm_d: "Open the native Photo Mode in the box: the walls stay, and the game's own lights shine on them. Then press End to fly the ShutterSix camera.",
+          f_shape_t: "Eight drawn shapes",
+          f_shape_d: "Backgrounds to stand in front of, volumes to stand in. Each one has its size, place, colour and light. They sit at their real depth, so your subject stays in front. They cast no shadow and no reflection: for that, use the Real Box.",
+          f_pose_t: "28 poses",
+          f_pose_d: "Arms crossed, selfie, drink, dance, yoga, photographer on one knee. For the character you play and for the people you add. The four leaning poses need a wall. Not checked yet inside the game's Photo Mode.",
+          f_face_t: "13 facial expressions",
+          f_face_d: "Smile, wink, kiss, anger, fear, eyes closed. The face changes, the pose stays.",
+          f_cast_t: "A cast of up to 8 people",
+          f_cast_d: "Choose from 37 models, then move, turn and pose each person. They leave 10 seconds after you close FreeCam and Photo Mode. ShutterSix only removes the people it created. Not checked yet inside the game's Photo Mode.",
+          f_sit_t: "Six ready-made situations",
+          f_sit_d: "One click sets the people, their poses, the camera, the lights, the time and the weather. Change what you want, then save it as your own scene.",
+          f_scene_t: "Saved scenes and studios",
+          f_scene_d: "Save up to 32 scenes: camera, light, weather, look, poses, people and walls. Load one around your character anywhere on the map, or load only its studio.",
+          sh_1: "Moves towards the subject, or away from it.",
+          sh_2: "Slides to the side.",
+          sh_3: "Rises or comes down, and keeps the aim.",
+          sh_4: "Turns around the subject at the same distance.",
+          sh_5: "Moves and zooms together: the subject keeps its size.",
+          sh_6: "Goes from your start frame to your end frame.",
+          f_shot_t: "Video shots",
+          f_shot_d: "Frame the start, choose a move and press Play. From 1 to 60 seconds, with a soft start and a soft stop.",
+          f_icon_t: "No game icons in the picture",
+          f_icon_d: "Money, car and house icons leave the FreeCam picture while the stage is on screen, or when you hide the HUD. Left, with the icons. Right, without. On the pose, face, cast and situation pictures above, the icons were removed afterwards.",
+          nav_studio: "Studio",
+          st_title: "Build a photo studio inside the game.",
+          st_note: "New in 0.9.0. Walls, lights, people, poses and scenes, from three tabs of the drawer. Here is each function, one at a time.",
+          c_fly_t: "FreeCam",
+          c_fly_d: "Fly anywhere, through walls and leaves, and tilt the horizon. It also works inside the game's Photo Mode.",
+          c_low_t: "Ground level",
+          c_low_d: "Put the lens on the road, right in front of the subject.",
+          c_lens_t: "Lenses from 12 to 600 mm",
+          c_lens_d: "Same position, three lenses: 12, 35 and 85 mm.",
+          c_blur_t: "Lens blur",
+          c_blur_d: "A 6-blade iris blurs the background from the real depth of the game. This one is at f/1.4.",
+          c_wide_t: "Ultra-wide and fisheye",
+          c_wide_d: "139° from top to bottom on this shot. Fisheye projections are there too.",
+          c_stop_t: "Timestop",
+          c_stop_d: "Freeze the world, slow it down to 0.01x or step it frame by frame, and fly around the moment.",
+          c_hour_t: "Time of day",
+          c_hour_d: "Sunrise, noon, golden hour, sunset, blue hour or night in one click. Or a day/night cycle that keeps turning.",
+          c_sky_t: "Nine weathers",
+          c_sky_d: "From clear sun to a hurricane, with wet ground and puddles.",
+          c_lut_t: "45 LUTs, and your own",
+          c_lut_d: "One picture, five looks from the included .cube files. Your own files load from the custom folder.",
+          c_nr_t: "DLSS 5 Neural Rendering",
+          c_nr_d: "Three passes on a close-up. You can also use it only for the capture.",
+          c_exr_t: "16-bit EXR",
+          c_exr_d: "Left, the shot as it was saved. Right, the same EXR developed afterwards.",
+          c_aov_t: "Colour, depth and mask",
+          c_aov_d: "One press saves all three. They line up in Photoshop.",
+          g_phone: "Jason with his phone under the sun, from a low camera. Graded and retouched afterwards.",
+          g_boat: "Chasing a boat after sunset, camera tilted with the waves.",
+          g_sea: "The same boat from above, with the whole bay in frame.",
+          g_diver: "Jason in diving gear, lit only by the end of the day.",
+          cam_title: "Camera and light, function by function.",
+          cam_note: "Real captures from the game. These twelve were graded and retouched afterwards in Photoshop.",
+          lut_r6: "Camera paths with your own points, speed and handheld shake",
+          lut_r7: "Camera positions to save and recall",
+          lut_r8: "Gamepad laid out like a DJI remote",
+          lut_r9: "Every key can be changed in the drawer",
+          lut_r10: "FreeCam and Photo Mode inside cutscenes",
+          lut_r11: "Framing guides, never in the picture",
+          lut_r12: "Near clip for macro shots, and black bars removed",
+          lut_r13: "Photo Mode filters of the game, in FreeCam too",
           nav_mcp: "AI photographer",
           hero_mcp: "See the AI photographer",
           mcp_title: "Say the shot. Your AI agent takes it.",
@@ -529,7 +1034,7 @@ capture_raw()</code></pre>
           mcp_c1: "Shot through ShutterSIX MCP: 85 mm, golden hour, depth autofocus, 2-pass DLSS 5.",
           mcp_q2: "“Rainy night, 35 mm. Add a studio light on my character, then shoot with the 3-pass DLSS 5 filter.”",
           mcp_c2: "Shot through ShutterSIX MCP: 35 mm, rainy night, studio lights, 3-pass DLSS 5.",
-          mcp_tools: "17 tools behind one sentence.",
+          mcp_tools: "21 tools behind one sentence.",
           mcp_t1: "Frame the player by angle, distance and rule of thirds",
           mcp_t2: "Focus from the game's real depth buffer",
           mcp_t3: "Look at a clean preview, then adjust the shot",
@@ -537,6 +1042,8 @@ capture_raw()</code></pre>
           mcp_t5: "Place Point and Spot studio lights",
           mcp_t6: "Find a LUT by name and set its strength",
           mcp_t7: "Save the RAW set and return every file path",
+          mcp_t8: "Pose the character, add people and stage a scene",
+          mcp_t9: "Put a wall, an LED wall or a black box around the subject",
           mcp_small: "One call to shoot_photo does the whole sequence, so small models such as Mistral or DeepSeek Flash can use it too.",
           mcp_setup: "Connect it in three steps.",
           mcp_s1: "Run the ShutterSix installer with ShutterSIX MCP ticked. With Python 3.10 or later, install the requirements:",
@@ -546,13 +1053,13 @@ capture_raw()</code></pre>
           mcp_priv: "The bridge is a local Windows pipe and opens no network port. Your AI client may still send your prompts and previews to its model provider, and that provider may charge you.",
           nav_capture: "RAW and depth",
           nav_dlss5: "Live UI and DLSS 5",
-          nav_gallery: "Shots",
+          nav_gallery: "Camera and light",
           nav_install: "Install",
           btn_pause: "Pause backdrop",
           btn_play: "Resume backdrop",
           hero_title: "Turn GTA VI into a full-frame camera.",
-          hero_lede: "Describe a photo in one sentence and your AI agent frames, focuses and shoots it. Or take the FreeCam yourself, with 16-bit EXR, 45 LUTs and DLSS 5 filters.",
-          hero_cta: "Download v0.8.0",
+          hero_lede: "Build a studio around your character, light it and fly the camera yourself. Or describe the photo in one sentence and your AI agent takes it. With 16-bit EXR, 45 LUTs and DLSS 5 filters.",
+          hero_cta: "Download v0.9.0",
           hero_sim: "Captured live in GTA VI. Pick a focal length or an aperture to simulate it on this photo.",
           hero_cap: "Captured live in GTA VI with ShutterSix optics and shallow iris bokeh.",
           cap_title: "One shutter press, six files.",
@@ -611,13 +1118,80 @@ capture_raw()</code></pre>
           inst_p1: "Auto-detects VODKA mods\\ and VISE plugins\\.",
           inst_p2: "Smart Handoff avoids double DX12 hooks under Frame Gen.",
           inst_p3: "Ships with offline HTML guide, 100% free local ShutterSIX MCP (beta), and uninstaller.",
-          inst_btn: "Download v0.8.0",
+          inst_btn: "Download v0.9.0",
           inst_guide: "Open HTML guide",
           inst_tip: "Tip any amount",
           foot_tip: "Donate",
-          foot_credits: "ShutterSix v0.8.0 (GPL v3), forked from PEVsufferer/ViceCam. Credits: letilav0/VISE, CaullenOmdahl/vi-spectator-cam, ReShade 6.9.1, Dear ImGui, MinHook, tinyexr, stb_image_write, nlohmann/json, GITC-Uplift, OptiScaler-DLSSNR, OpenNR-ReShade, VODKA."
+          foot_credits: "ShutterSix v0.9.0 (GPL v3), forked from PEVsufferer/ViceCam. Credits: letilav0/VISE, CaullenOmdahl/vi-spectator-cam, ReShade 6.9.1, Dear ImGui, MinHook, tinyexr, stb_image_write, nlohmann/json, GITC-Uplift, OptiScaler-DLSSNR, OpenNR-ReShade, VODKA."
         },
         fr: {
+          f_box_t: "Real Box",
+          f_box_d: "Six vrais murs en béton du jeu se ferment autour de ton sujet, de 2 à 15 m. Ils bloquent le soleil, le ciel et les lampadaires. Seules tes lumières comptent, avec de vraies ombres. La première image utilise aussi un LUT personnel qui rend les murs tout noirs.",
+          f_pm_t: "Dans le Mode Photo du jeu",
+          f_pm_d: "Ouvre le Mode Photo natif dans la boîte : les murs restent, et les lumières du jeu les éclairent. Appuie ensuite sur End pour prendre la caméra ShutterSix.",
+          f_shape_t: "Huit formes dessinées",
+          f_shape_d: "Des fonds à mettre derrière, des volumes où entrer. Chacun a sa taille, sa place, sa couleur et sa lumière. Ils sont à leur vraie profondeur, donc ton sujet reste devant. Ils ne font ni ombre ni reflet : pour ça, prends la Real Box.",
+          f_pose_t: "28 poses",
+          f_pose_d: "Bras croisés, selfie, verre, danse, yoga, photographe à genoux. Pour ton personnage et pour les gens que tu ajoutes. Les quatre poses adossées demandent un mur. Pas encore vérifié dans le Mode Photo du jeu.",
+          f_face_t: "13 expressions du visage",
+          f_face_d: "Sourire, clin d'œil, bisou, colère, peur, yeux fermés. Le visage change, la pose reste.",
+          f_cast_t: "Jusqu'à 8 figurants",
+          f_cast_d: "Choisis parmi 37 modèles, puis déplace, tourne et pose chaque personne. Elles partent 10 secondes après la fermeture de la FreeCam et du Mode Photo. ShutterSix ne retire que les gens qu'il a créés. Pas encore vérifié dans le Mode Photo du jeu.",
+          f_sit_t: "Six mises en situation",
+          f_sit_d: "Un clic place les gens, leurs poses, la caméra, les lumières, l'heure et la météo. Change ce que tu veux, puis garde le tout comme ta propre scène.",
+          f_scene_t: "Scènes et studios sauvegardés",
+          f_scene_d: "Garde jusqu'à 32 scènes : caméra, lumière, météo, rendu, poses, gens et murs. Recharge-les autour de ton personnage n'importe où sur la carte, ou ne recharge que le studio.",
+          sh_1: "Avance vers le sujet, ou s'en éloigne.",
+          sh_2: "Glisse sur le côté.",
+          sh_3: "Monte ou descend, et garde la visée.",
+          sh_4: "Tourne autour du sujet, à distance égale.",
+          sh_5: "Avance et zoome en même temps : le sujet garde sa taille.",
+          sh_6: "Va de ton cadrage de départ à ton cadrage d'arrivée.",
+          f_shot_t: "Plans vidéo",
+          f_shot_d: "Cadre le départ, choisis un mouvement et lance Play. De 1 à 60 secondes, avec un départ et un arrêt doux.",
+          f_icon_t: "Pas d'icône du jeu sur l'image",
+          f_icon_d: "L'argent et les icônes de voiture et de maison quittent l'image de la FreeCam quand le studio est affiché, ou quand tu masques le HUD. À gauche, avec les icônes. À droite, sans. Sur les images de poses, de visages, de figurants et de situations ci-dessus, les icônes ont été retirées après coup.",
+          nav_studio: "Studio",
+          st_title: "Monte un studio photo dans le jeu.",
+          st_note: "Nouveau dans la 0.9.0. Murs, lumières, gens, poses et scènes, depuis trois onglets du tiroir. Voici chaque fonction, une par une.",
+          c_fly_t: "FreeCam",
+          c_fly_d: "Vole où tu veux, à travers murs et feuilles, et incline l'horizon. Marche aussi dans le Mode Photo du jeu.",
+          c_low_t: "Au ras du sol",
+          c_low_d: "Pose l'objectif sur la route, juste devant le sujet.",
+          c_lens_t: "Focales de 12 à 600 mm",
+          c_lens_d: "Même position, trois focales : 12, 35 et 85 mm.",
+          c_blur_t: "Flou d'objectif",
+          c_blur_d: "Un iris à 6 lamelles floute le fond selon la vraie profondeur du jeu. Ici à f/1.4.",
+          c_wide_t: "Ultra grand-angle et fisheye",
+          c_wide_d: "139° de haut en bas sur cette photo. Des projections fisheye sont aussi incluses.",
+          c_stop_t: "Timestop",
+          c_stop_d: "Fige le monde, ralentis-le jusqu'à 0,01x ou avance image par image, et tourne autour de l'instant.",
+          c_hour_t: "Heure du jour",
+          c_hour_d: "Lever du soleil, midi, heure dorée, coucher, heure bleue ou nuit en un clic. Ou un cycle jour/nuit qui tourne.",
+          c_sky_t: "Neuf météos",
+          c_sky_d: "Du grand soleil à l'ouragan, avec sol mouillé et flaques.",
+          c_lut_t: "45 LUTs, et les tiennes",
+          c_lut_d: "Une image, cinq rendus avec les fichiers .cube inclus. Tes propres fichiers se chargent depuis le dossier custom.",
+          c_nr_t: "DLSS 5 Neural Rendering",
+          c_nr_d: "Trois passes sur un gros plan. Tu peux aussi l'utiliser seulement pour la capture.",
+          c_exr_t: "EXR 16-bit",
+          c_exr_d: "À gauche, la photo telle quelle. À droite, le même EXR développé après coup.",
+          c_aov_t: "Couleur, profondeur et masque",
+          c_aov_d: "Un seul appui enregistre les trois. Ils se superposent dans Photoshop.",
+          g_phone: "Jason et son téléphone sous le soleil, vu d'en bas. Étalonné et retouché ensuite.",
+          g_boat: "Derrière un bateau après le coucher du soleil, caméra inclinée avec les vagues.",
+          g_sea: "Le même bateau vu du dessus, avec toute la baie dans le cadre.",
+          g_diver: "Jason en tenue de plongée, éclairé seulement par la fin du jour.",
+          cam_title: "Caméra et lumière, fonction par fonction.",
+          cam_note: "De vraies captures du jeu. Ces douze-là ont été étalonnées et retouchées ensuite dans Photoshop.",
+          lut_r6: "Trajectoires de caméra avec tes points, ta vitesse et un effet caméra à la main",
+          lut_r7: "Positions de caméra à garder et à rappeler",
+          lut_r8: "Manette réglée comme une radiocommande DJI",
+          lut_r9: "Chaque touche se change dans le tiroir",
+          lut_r10: "FreeCam et Mode Photo dans les cinématiques",
+          lut_r11: "Guides de cadrage, jamais sur la photo",
+          lut_r12: "Plan proche pour la macro, et bandes noires retirées",
+          lut_r13: "Filtres du Mode Photo du jeu, aussi en FreeCam",
           nav_mcp: "Photographe IA",
           hero_mcp: "Voir le photographe IA",
           mcp_title: "Décris la photo. Ton agent IA la prend.",
@@ -629,7 +1203,7 @@ capture_raw()</code></pre>
           mcp_c1: "Pris avec ShutterSIX MCP : 85 mm, golden hour, autofocus sur la profondeur, DLSS 5 en 2 passes.",
           mcp_q2: "« Nuit pluvieuse, 35 mm. Ajoute une lumière studio sur mon personnage, puis déclenche avec le filtre DLSS 5 en 3 passes. »",
           mcp_c2: "Pris avec ShutterSIX MCP : 35 mm, nuit pluvieuse, lumières studio, DLSS 5 en 3 passes.",
-          mcp_tools: "17 outils derrière une phrase.",
+          mcp_tools: "21 outils derrière une phrase.",
           mcp_t1: "Cadrer le joueur par angle, distance et règle des tiers",
           mcp_t2: "Faire le point sur la vraie profondeur du jeu",
           mcp_t3: "Regarder un aperçu propre, puis ajuster la photo",
@@ -637,6 +1211,8 @@ capture_raw()</code></pre>
           mcp_t5: "Placer des lumières studio Point et Spot",
           mcp_t6: "Trouver une LUT par son nom et régler sa force",
           mcp_t7: "Enregistrer le lot RAW et donner le chemin des fichiers",
+          mcp_t8: "Poser le personnage, ajouter des gens et monter une scène",
+          mcp_t9: "Poser un mur, un mur LED ou une boîte noire autour du sujet",
           mcp_small: "Un seul appel à shoot_photo fait toute la séquence. Les petits modèles comme Mistral ou DeepSeek Flash peuvent donc l'utiliser aussi.",
           mcp_setup: "Trois étapes pour le connecter.",
           mcp_s1: "Lance l'installeur ShutterSix avec ShutterSIX MCP coché. Avec Python 3.10 ou plus récent, installe les dépendances :",
@@ -646,13 +1222,13 @@ capture_raw()</code></pre>
           mcp_priv: "Le pont est un tube Windows local et n'ouvre aucun port réseau. Ton client IA peut quand même envoyer tes demandes et tes aperçus à son fournisseur de modèle, qui peut te les facturer.",
           nav_capture: "RAW et depth",
           nav_dlss5: "UI live et DLSS 5",
-          nav_gallery: "Captures",
+          nav_gallery: "Caméra et lumière",
           nav_install: "Installer",
           btn_pause: "Pause fond",
           btn_play: "Reprendre fond",
           hero_title: "Transforme GTA VI en boîtier plein format.",
-          hero_lede: "Décris une photo en une phrase : ton agent IA cadre, fait le point et déclenche. Ou prends la FreeCam toi-même, avec EXR 16-bit, 45 LUTs et filtres DLSS 5.",
-          hero_cta: "Télécharger v0.8.0",
+          hero_lede: "Monte un studio autour de ton personnage, éclaire-le et pilote la caméra toi-même. Ou décris la photo en une phrase : ton agent IA la prend. Avec EXR 16-bit, 45 LUTs et filtres DLSS 5.",
+          hero_cta: "Télécharger v0.9.0",
           hero_sim: "Capturé en jeu dans GTA VI. Choisis une focale ou une ouverture pour la simuler sur cette photo.",
           hero_cap: "Capturé en jeu dans GTA VI avec les optiques et le bokeh ShutterSix.",
           cap_title: "Un clic, six fichiers prêts.",
@@ -711,11 +1287,11 @@ capture_raw()</code></pre>
           inst_p1: "Détecte VODKA mods\\ et VISE plugins\\ automatiquement.",
           inst_p2: "Smart Handoff sans double hook DX12 avec la Frame Gen.",
           inst_p3: "Guide HTML hors-ligne, ShutterSIX MCP local 100 % gratuit (bêta) et désinstalleur inclus.",
-          inst_btn: "Télécharger v0.8.0",
+          inst_btn: "Télécharger v0.9.0",
           inst_guide: "Ouvrir le guide HTML",
           inst_tip: "Don libre (soutenir)",
           foot_tip: "Faire un don",
-          foot_credits: "ShutterSix v0.8.0 (GPL v3), fork de PEVsufferer/ViceCam. Crédits : letilav0/VISE, CaullenOmdahl/vi-spectator-cam, ReShade 6.9.1, Dear ImGui, MinHook, tinyexr, stb_image_write, nlohmann/json, GITC-Uplift, OptiScaler-DLSSNR, OpenNR-ReShade, VODKA."
+          foot_credits: "ShutterSix v0.9.0 (GPL v3), fork de PEVsufferer/ViceCam. Crédits : letilav0/VISE, CaullenOmdahl/vi-spectator-cam, ReShade 6.9.1, Dear ImGui, MinHook, tinyexr, stb_image_write, nlohmann/json, GITC-Uplift, OptiScaler-DLSSNR, OpenNR-ReShade, VODKA."
         }
       };
 
@@ -748,6 +1324,11 @@ capture_raw()</code></pre>
         { id: "shot-freecam", src: "./media/shot-freecam.jpg", capKey: "gal_c1", alt: "High-angle GTA VI FreeCam shot through sunlit foliage branches looking down at Jason on a dock" },
         { id: "shot-jason", src: "./media/shot-jason.jpg", capKey: "gal_c2", alt: "Golden hour widescreen portrait of Jason between twin palm trunks in GTA VI" }
       ];
+
+      document.querySelectorAll("[data-lightbox] img").forEach((im) => {
+        const id = im.closest("[data-lightbox]").dataset.lightbox;
+        if (!galleryItems.some((g) => g.id === id)) galleryItems.push({ id, src: im.getAttribute("src"), alt: im.alt });
+      });
 
       const lang = document.documentElement.lang;
       let focalMm = 50;
@@ -788,7 +1369,7 @@ capture_raw()</code></pre>
         lbImg.src = item.src;
         lbImg.alt = item.alt;
         lbCounter.textContent = (lbIndex + 1) + " / " + galleryItems.length;
-        lbCaption.textContent = i18n[lang][item.capKey] || "";
+        lbCaption.textContent = i18n[lang][item.capKey] || item.alt;
         const inFs = document.fullscreenElement === lightbox;
         lbScreen.setAttribute("aria-pressed", inFs ? "true" : "false");
         lbScreen.textContent = inFs ? i18n[lang].lb_exit : i18n[lang].lb_screen;

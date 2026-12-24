@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ShutterSix — Guide d'utilisation v0.8.0</title>
+<title>ShutterSix — Guide d'utilisation v0.9.0</title>
 <meta name="description" content="Guide ShutterSix pour GTA VI PC : installation, touches, FreeCam, Mode Photo, captures EXR et profondeur, LUTs, DLSS 5 et pilotage par IA avec MCP.">
 <link rel="canonical" href="https://t12lve.github.io/ShutterSix/GUIDE.html">
 <style>
@@ -569,7 +569,7 @@
       </svg>
       <div>
         <div class="brand-title">SHUTTERSIX</div>
-        <div class="brand-sub">Guide d'utilisation v0.8.0</div>
+        <div class="brand-sub">Guide d'utilisation v0.9.0</div>
       </div>
     </div>
 
@@ -607,7 +607,7 @@
     <!-- 1. Premier lancement -->
     <section id="demarrage">
       <h2><span class="sec-num">01</span> Premier lancement (VODKA / VISE + ReShade 6.9.1)</h2>
-      <p>L'installeur <code>ShutterSix-Setup-v0.8.0.exe</code> détecte automatiquement votre installation <strong>VODKA</strong> (<code>mods\</code>) ou <strong>VISE</strong> (<code>plugins\</code>). Si vous sélectionnez directement le dossier <code>mods</code> ou <code>plugins</code>, il remonte automatiquement d'un niveau pour éviter tout doublon <code>mods\mods\</code>.</p>
+      <p>L'installeur <code>ShutterSix-Setup-v0.9.0.exe</code> détecte automatiquement votre installation <strong>VODKA</strong> (<code>mods\</code>) ou <strong>VISE</strong> (<code>plugins\</code>). Si vous sélectionnez directement le dossier <code>mods</code> ou <code>plugins</code>, il remonte automatiquement d'un niveau pour éviter tout doublon <code>mods\mods\</code>.</p>
 
       <div class="grid-2">
         <div class="card">
@@ -616,7 +616,7 @@
         </div>
         <div class="card">
           <div class="card-title"><span class="chip">PIPE: STANDALONE</span> &nbsp;Repli autonome</div>
-          <p>Actif si ReShade est absent ou désactivé. <code>ShutterSix.asi</code> affiche exactement le même tiroir Rangefinder via son rendu DX12 intégré, avec toutes les fonctions de caméra, focales, chemins Catmull-Rom, éclairages studio et hotsampling.</p>
+          <p>Actif si ReShade est absent ou désactivé. <code>ShutterSix.asi</code> affiche exactement le même tiroir Rangefinder via son rendu DX12 intégré, avec toutes les fonctions de caméra, focales, chemins Catmull-Rom, éclairages studio et hotsampling. L'onglet <code>Stage</code> est absent : il demande ReShade.</p>
         </div>
       </div>
 
@@ -725,8 +725,18 @@
               <td>—</td>
             </tr>
             <tr>
+              <td><strong>Cacher / montrer Stage</strong></td>
+              <td><span class="kbd">Numpad 2</span></td>
+              <td>—</td>
+            </tr>
+            <tr>
               <td><strong>Frame-Skip (image suivante)</strong></td>
               <td><span class="kbd">.</span> ou <span class="kbd">PageDown</span></td>
+              <td>—</td>
+            </tr>
+            <tr>
+              <td><strong>Lire / arrêter le plan vidéo</strong></td>
+              <td>Aucune touche par défaut : onglet <code>Keys</code>, <code>Play / stop shot</code></td>
               <td>—</td>
             </tr>
             <tr>
@@ -779,7 +789,7 @@
         <div class="step-card">
           <div class="step-kicker">ÉTAPE 3</div>
           <div class="step-title">Régler</div>
-          <p>Ajustez <code>Optics</code> (DoF 6 lames, fisheye, near clip), <code>Color</code> (LUT 3D, grain, vignettage) et <code>Rig</code> (heure, météo, chemins, lumières studio).</p>
+          <p>Ajustez <code>Optics</code> (DoF 6 lames, fisheye, near clip), <code>Color</code> (LUT 3D, grain, vignettage), <code>Rig</code> (heure, météo, plans vidéo, chemins, lumières studio) et <code>Scene</code> (poses, expressions, troupe, scènes).</p>
         </div>
         <div class="step-card">
           <div class="step-kicker">ÉTAPE 4</div>
@@ -792,9 +802,9 @@
       </div>
     </section>
 
-    <!-- 5. Guide des 5 onglets & Toasts -->
+    <!-- 5. Guide des 7 onglets & Toasts -->
     <section id="onglets">
-      <h2><span class="sec-num">05</span> Guide des 5 onglets Rangefinder &amp; Toasts</h2>
+      <h2><span class="sec-num">05</span> Guide des 7 onglets Rangefinder &amp; Toasts</h2>
       <div class="grid-2">
         <div class="card">
           <div class="card-title">Optics</div>
@@ -810,7 +820,15 @@
         </div>
         <div class="card">
           <div class="card-title">Rig</div>
-          <p>Heure et météo (moments de la journée, cycle jour/nuit, neuf météos, humidité, flaques ; tout est laissé au jeu par défaut), chemins caméra Catmull-Rom (création, ajout/édition/suppression de nœuds, scrub, lecture en boucle, mode relatif au joueur, tremblement main levée, import/export JSON), éclairages studio illimités (Point/Spot, Kelvin/RGB, attache World/Camera/Subject, atténuation ambiante) et contrôles acteur (visibilité, invincibilité, freeze PNJ).</p>
+          <p>Heure et météo (moments de la journée, cycle jour/nuit, neuf météos, humidité, flaques ; tout est laissé au jeu par défaut), plans vidéo du départ à l'arrivée, chemins caméra Catmull-Rom (création, ajout/édition/suppression de nœuds, scrub, lecture en boucle, mode relatif au joueur, tremblement main levée, import/export JSON), éclairages studio illimités (Point/Spot, Kelvin/RGB, attache World/Camera/Subject, atténuation ambiante) et contrôles acteur (visibilité, invincibilité, freeze PNJ).</p>
+        </div>
+        <div class="card wide">
+          <div class="card-title">Scene</div>
+          <p>Six mises en situation prêtes, 28 poses et 13 expressions du visage pour le personnage joué et pour la troupe, jusqu'à 8 personnes ajoutées (37 modèles), et 32 scènes sauvegardées.</p>
+        </div>
+        <div class="card wide">
+          <div class="card-title">Stage</div>
+          <p>Partie optionnelle <strong>ShutterSix Stage</strong> : murs, mur LED, fond de studio, volumes creux et vraie boîte qui arrête la lumière du monde, autour du personnage, d'un membre de la troupe ou d'un véhicule. L'onglet est absent sans le module ReShade ou si l'option est décochée à l'installation.</p>
         </div>
         <div class="card wide">
           <div class="card-title">Keys</div>
@@ -829,6 +847,44 @@
         <li><strong><code>Reset</code> à côté de l'heure :</strong> arrête le cycle et remet l'horloge à l'heure d'avant votre premier changement. Le jeu reprend ensuite la main.</li>
         <li><strong><code>Reset</code> à côté de la météo :</strong> remet la météo d'avant votre premier changement et enlève les réglages <code>Wetness</code> et <code>Puddles</code>.</li>
         <li><strong><code>Give Time and Weather Back to the Game</code> :</strong> fait les deux <code>Reset</code> d'un coup. Une mission qui imposait sa propre météo la perd à ce moment-là.</li>
+      </ul>
+
+      <h3>Plans vidéo (onglet <code>Rig</code>)</h3>
+      <ul>
+        <li><strong><code>Set Start</code> :</strong> cadrez le départ, puis cliquez. Pour <code>Free A &gt; B</code>, cadrez aussi l'arrivée et cliquez sur <code>Set End</code>.</li>
+        <li><strong>Autres types :</strong> <code>Push In</code>, <code>Pull Out</code>, <code>Truck</code>, <code>Crane</code>, <code>Orbit</code> et <code>Dolly Zoom</code>. Le départ et une amplitude suffisent : ShutterSix calcule l'arrivée.</li>
+        <li><strong>Durée :</strong> de 1 à 60 secondes. <code>Soft Start and Stop</code> adoucit le départ et l'arrêt du plan entier.</li>
+        <li><strong><code>Keep as Path</code> :</strong> copie le plan dans les chemins caméra, pour le modifier ou le sauvegarder.</li>
+        <li>Pour filmer tiroir fermé, donnez une touche à <code>Play / stop shot</code> dans l'onglet <code>Keys</code>. ShutterSix déplace la caméra ; il n'enregistre pas la vidéo.</li>
+      </ul>
+
+      <h3>Poses, expressions, troupe et scènes (onglet <code>Scene</code>)</h3>
+      <ul>
+        <li><strong><code>Staged Situations</code> :</strong> <code>Duo Selfie</code>, <code>Photo Shoot</code>, <code>Beach Day</code>, <code>Street Crew</code>, <code>Club Night</code> et <code>Police Stop</code>. <code>Set Up Around Character</code> place les personnes, la caméra, les lumières, l'heure et la météo. La troupe et les lumières actuelles sont remplacées. Choisissez un endroit plat et dégagé : une personne peut se retrouver sur une table ou derrière un mur.</li>
+        <li><strong><code>Pose &amp; Expression</code> :</strong> choisissez le personnage ou un membre de la troupe, puis une pose et une expression. <code>None</code> arrête l'une ou l'autre. <code>Left</code>, <code>Right</code>, <code>Closer</code> et <code>Away</code> déplacent de 25 cm, vus de la caméra. <code>Face Camera</code> tourne le corps vers la caméra.</li>
+        <li><strong><code>Studio Cast</code> :</strong> <code>Add at Camera</code> place la personne à 2,5 m devant la caméra, <code>Add Beside</code> à côté du personnage. 8 personnes au maximum. Le jeu choisit le visage et les vêtements : ils changent à chaque création.</li>
+        <li><strong>Durée de vie :</strong> les poses et la troupe restent tant que FreeCam ou le Mode Photo est ouvert, plus 10 secondes. C'est prévu pour les préparer en FreeCam, puis ouvrir le Mode Photo. <strong>Ce passage n'est pas encore vérifié dans le Mode Photo natif du jeu.</strong> Elles s'arrêtent tout de suite quand une cinématique commence. ShutterSix ne supprime jamais un passant du jeu.</li>
+        <li><strong>Pendant le Timestop :</strong> le jeu ne pose et ne crée personne quand le temps est figé. ShutterSix laisse donc le monde avancer pendant la création, et environ 2 secondes après chaque pose ou expression, puis fige à nouveau. Placez la troupe avant de figer l'action que vous voulez photographier.</li>
+        <li><strong><code>Saved Scenes</code> :</strong> <code>Save Scene</code> garde la caméra, l'heure, la météo, le filtre, la LUT, les effets d'objectif, les lumières, la pose, l'expression et la troupe. <code>Load Here</code> remonte la scène autour du personnage. <code>Load at Origin</code> la remet à son lieu d'origine ; la troupe vient seulement à moins de 60 m de ce lieu. Les réglages DLSS 5 restent hors des scènes.</li>
+        <li><strong>Toast <code>NO GROUND HERE</code> :</strong> le sol manque ou se trouve à plus de 2 m de hauteur d'écart (bord de quai, toit). ShutterSix ne place personne dans le vide.</li>
+      </ul>
+
+      <h3>ShutterSix Stage : murs, mur LED et volumes (onglet <code>Stage</code>)</h3>
+      <div class="note"><strong>Essayé en jeu avec VISE, en FreeCam.</strong> <code>Real Box</code> et un mur dessiné sont aussi essayés dans le Mode Photo natif. Pas encore essayé : les sept autres formes dessinées dans le Mode Photo natif, et VODKA sans VISE.</div>
+      <ul>
+        <li><strong>Fonds :</strong> <code>Plain Wall</code> (mur uni), <code>LED Wall</code> (mur lumineux) et <code>Studio Cove</code> (sol qui remonte en courbe vers le mur).</li>
+        <li><strong>Volumes creux :</strong> <code>Black Box</code>, <code>Colour Box</code>, <code>Tunnel</code>, <code>Cylinder</code> et <code>Dome</code>. Le sujet se tient dedans. Les parois entre la caméra et le sujet ne se voient pas : vous pouvez rester dehors.</li>
+        <li><strong>Vraie boîte (<code>Real Box</code>) :</strong> six vrais murs de béton du jeu, de 2 à 15 m de côté. Ils arrêtent le soleil, le ciel et les lampadaires : seules vos lumières éclairent, avec de vraies ombres et de vrais rebonds sur les murs. Posez-les dans l'onglet <code>Rig</code>, à l'intérieur de la boîte. Gardez aussi la caméra dedans : de dehors, on voit les murs. Ils apparaissent en une à quatre secondes, le personnage peut les traverser, et ils disparaissent 10 s après la sortie de FreeCam. Ouvrez le Mode Photo natif avant ce délai : les murs restent, et les lumières du jeu éclairent l'intérieur.</li>
+        <li><strong>Icônes du jeu :</strong> l'argent, la voiture et les autres icônes disparaissent tant que le décor est affiché en FreeCam, et reviennent ensuite. <span class="kbd">Suppr</span> (masquer le HUD) les cache aussi. Le module ReShade est nécessaire. Dans le Mode Photo natif, ShutterSix ne touche pas à l'interface du jeu, pour garder son menu.</li>
+        <li><strong>Studios sauvegardés (<code>Saved Studios</code>) :</strong> donnez un nom puis <code>Save</code>. <code>Load Studio Here</code> remet les murs et les lumières autour du personnage, où qu'il soit, sans toucher à la caméra ni au ciel. C'est la même liste que les scènes de l'onglet <code>Scene</code>, qui sert aussi à supprimer.</li>
+        <li><strong>Placer :</strong> un nouvel élément prend la taille du personnage, d'un membre de la troupe ou du véhicule. <code>Fit Around</code> refait ce calcul, <code>Line Up with Camera</code> place l'élément face à la caméra. Largeur, profondeur et hauteur vont de 0,2 à 60 m. 8 éléments au maximum.</li>
+        <li><strong>Couleur :</strong> <code>Hue</code>, <code>Saturation</code> et <code>Brightness</code>. À 0 % de <code>Brightness</code>, lumière éteinte, la surface est noire.</li>
+        <li><strong>Lumière :</strong> <code>Light On / Off</code> l'allume ou l'éteint, <code>Intensity</code> et <code>Range</code> la règlent. Allumée, la surface brille et éclaire le personnage. Éteinte ou à l'intensité 0, elle n'éclaire rien.</li>
+        <li><strong><code>Dark World</code> :</strong> tient le jeu à minuit tant que le décor est affiché. Sauf <code>Real Box</code>, un élément n'arrête pas le soleil : c'est ce réglage qui coupe la lumière du jour. <code>Real Box</code> l'allume tout seul, pour éviter une tache de soleil que le jeu laisse parfois au sol. Votre heure revient ensuite, et une scène sauvegardée garde la vraie heure.</li>
+        <li><strong>Photo dans le noir :</strong> <code>Real Box</code>, puis vos lumières dans l'onglet <code>Rig</code>, puis <code>Save</code> pour garder le studio.</li>
+        <li><strong>Dans le Mode Photo natif :</strong> le décor couvre aussi le menu du jeu. <span class="kbd">Numpad 2</span> le cache, réglez les lumières du jeu, puis <span class="kbd">Numpad 2</span> le remontre.</li>
+        <li><strong>Durée de vie :</strong> le décor se voit et éclaire seulement quand FreeCam ou le Mode Photo est ouvert. La liste reste jusqu'à la fermeture du jeu. <code>Save Scene</code> la garde avec la scène. <code>On / Off</code> cache un seul élément, <code>Show Stage</code> cache tout, <code>Restore Default</code> remet la taille, la couleur et la lumière de départ.</li>
+        <li><strong>Limites (sauf <code>Real Box</code>) :</strong> ni reflets ni ombres du personnage sur les parois ; les lumières du jeu n'éclaircissent pas les parois ; les vitres et la fumée ne passent pas devant un élément ; un sol qui dépasse la base de plus de 3 cm se voit à travers ; la photo enregistrée par le jeu lui-même ne contient pas le décor, celle de ShutterSix oui.</li>
       </ul>
 
       <h3>Signification des toasts discrets (en haut à droite)</h3>
@@ -859,7 +915,7 @@
 ├── shot_0001_depth.tif    # Carte de profondeur Z 16-bit noir-vers-blanc (source R32F linéaire 0..1)
 ├── shot_0001_mask.png     # Masque cutout 2 frames nettoyé (3x3 + lissage)
 └── shot_0001.json         # Sidecar complet (focale, vFOV, pos/rot, LUT, NR, météo, fichiers, manquants)</pre>
-      <p>La profondeur provient de la texture <code>R32F</code> linéaire <code>0..1</code> (<code>S6_DepthTex</code>, écrite par le dernier pass de <code>ShutterSix_Optics.fx</code> depuis <code>DepthBufferTex</code> de ReShade), puis elle est quantifiée en TIFF 16-bit. Tous les formats RAW-équivalents sont couverts : OpenEXR FP16 (<code>.exr</code>), TIFF 16-bit (<code>.tif</code>), PNG 8-bit sans perte (<code>.png</code>), profondeur 16-bit (<code>_depth.tif</code>), masque cutout 2 frames (<code>_mask.png</code>), sidecar JSON et paires Dual NR <code>_NR_OFF</code> / <code>_NR_ON</code>.</p>
+      <p>La profondeur provient de la texture <code>R32F</code> linéaire <code>0..1</code> (<code>S6_DepthTex</code>, écrite par un pass de <code>ShutterSix_Optics.fx</code> depuis <code>DepthBufferTex</code> de ReShade), puis elle est quantifiée en TIFF 16-bit. Tous les formats RAW-équivalents sont couverts : OpenEXR FP16 (<code>.exr</code>), TIFF 16-bit (<code>.tif</code>), PNG 8-bit sans perte (<code>.png</code>), profondeur 16-bit (<code>_depth.tif</code>), masque cutout 2 frames (<code>_mask.png</code>), sidecar JSON et paires Dual NR <code>_NR_OFF</code> / <code>_NR_ON</code>.</p>
       <p>Si l'option <strong>Dual NR</strong> est activée, ShutterSix produit automatiquement la paire <code>_NR_OFF</code> et <code>_NR_ON</code> pour comparaison ou retouche. Une sortie demandée mais indisponible (profondeur absente, cible non masquée, Neural Rendering non actif) est signalée par un toast <code>NOT SAVED</code> et listée dans <code>missing</code> du JSON.</p>
 
       <h3>Bibliothèque de LUTs <code>.cube</code></h3>
@@ -889,6 +945,10 @@
             <tr>
               <td><code>%LOCALAPPDATA%\ShutterSix\ShutterSixPaths.json</code></td>
               <td>Chemins caméra Catmull-Rom sauvegardés depuis l'onglet <code>Rig</code>.</td>
+            </tr>
+            <tr>
+              <td><code>%LOCALAPPDATA%\ShutterSix\ShutterSixScenes.json</code></td>
+              <td>Scènes sauvegardées depuis l'onglet <code>Scene</code>.</td>
             </tr>
             <tr>
               <td><code>%LOCALAPPDATA%\ShutterSix\ShutterSixRigs.json</code></td>
@@ -979,7 +1039,7 @@
     </section>
 
     <footer class="footer">
-      <span>ShutterSix v0.8.0 — Fork de PEVsufferer/ViceCam (GNU GPL v3)</span>
+      <span>ShutterSix v0.9.0 — Fork de PEVsufferer/ViceCam (GNU GPL v3)</span>
       <span>100% local · Zéro réseau · <a href="https://streamlabs.com/t12lve/tip" target="_blank" rel="noopener noreferrer" style="color:var(--ink-2);">Soutenir (don libre)</a></span>
     </footer>
   </main>
