@@ -5,9 +5,17 @@
 **Turn GTA VI into a full-frame camera rig.**  
 RAW-grade EXR captures, 35mm optics, 45 3D `.cube` LUTs, multi-pass DLSS 5 filters, studio lights, and Dolly Cam paths — built for offline single-player PC virtual photography.
 
-**English** · [Français](README.fr.md) · [Interactive HTML Guide (FR)](docs/GUIDE.html) · [ShutterSIX MCP Guide — Beta (EN)](docs/MCP_GUIDE_EN.md) · [Guide ShutterSIX MCP — Bêta (FR)](docs/MCP_GUIDE_FR.md) · [Live Demo (YouTube)](https://youtu.be/ETZ5jntNiRg) · [Changelog](CHANGELOG.md)
+**English** · [Français](README.fr.md) · [Interactive HTML Guide (FR)](docs/GUIDE.html) · [ShutterSIX MCP Guide — Beta (EN)](docs/MCP_GUIDE_EN.md) · [Guide ShutterSIX MCP — Bêta (FR)](docs/MCP_GUIDE_FR.md) · [Official Film (YouTube)](https://www.youtube.com/watch?v=px36TSlTWew) · [MCP Demo](https://youtu.be/ETZ5jntNiRg) · [Changelog](CHANGELOG.md)
 
 `v0.9.0` · `GPL-3.0` · `VODKA & VISE` · `ReShade 6.9.1 Bundled` · `ShutterSIX MCP (Beta)` · `Zero Telemetry`
+
+<p align="center">
+  <a href="https://www.youtube.com/watch?v=px36TSlTWew">
+    <img src="https://img.youtube.com/vi/px36TSlTWew/maxresdefault.jpg" alt="This Isn't a Photo. | GTA VI Photo Mode Mod — ShutterSix" width="800">
+  </a>
+  <br>
+  <em>▶ <a href="https://www.youtube.com/watch?v=px36TSlTWew">Watch the film on YouTube: This Isn't a Photo. | GTA VI Photo Mode Mod</a></em>
+</p>
 
 </div>
 
