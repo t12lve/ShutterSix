@@ -7,7 +7,7 @@ Captures RAW EXR 16-bit, optiques 35 mm, 45 LUTs `.cube` 3D, filtres DLSS 5 mult
 
 [English](README.md) · **Français** · [Guide HTML interactif](docs/GUIDE.html) · [Guide ShutterSIX MCP — Bêta (FR)](docs/MCP_GUIDE_FR.md) · [ShutterSIX MCP Guide — Beta (EN)](docs/MCP_GUIDE_EN.md) · [Film officiel (YouTube)](https://www.youtube.com/watch?v=px36TSlTWew) · [Démo MCP](https://youtu.be/ETZ5jntNiRg) · [Changelog](CHANGELOG.md)
 
-`v0.9.0` · `GPL-3.0` · `VODKA & VISE` · `ReShade 6.9.1 inclus` · `ShutterSIX MCP (Bêta)` · `Zéro télémétrie`
+`v0.9.0` · `GPL-3.0` · `Tequila · Beddie · VODKA · VISE` · `ReShade 6.9.1 inclus` · `ShutterSIX MCP (Bêta)` · `Zéro télémétrie`
 
 <p align="center">
   <a href="https://www.youtube.com/watch?v=px36TSlTWew">
@@ -25,7 +25,10 @@ Captures RAW EXR 16-bit, optiques 35 mm, 45 LUTs `.cube` 3D, filtres DLSS 5 mult
 
 GTA VI est déjà une claque visuelle, mais la caméra d'origine bride vite dès qu'on veut shooter sérieusement : FOV limité, pas de vrai export HDR/RAW, pas de carte de profondeur ni de masque cutout pour Photoshop/Lightroom, pas d'éclairages studio, et aucun moyen simple de choisir ses filtres et passes DLSS 5 en direct.
 
-**ShutterSix** rassemble tout ça dans une interface minimaliste façon télémètre Leica qui reste discrète jusqu'au moment où tu l'appelles. Tu lances l'installeur Windows (il détecte VODKA ou VISE et embarque ReShade 6.9.1 déjà pré-réglé), tu appuies sur `End` — même **directement dans le Mode Photo natif** — tu cadres au clavier ou à la manette, et tu shootes avec `F12` ou `A`.
+**ShutterSix** rassemble tout ça dans une interface minimaliste façon télémètre Leica qui reste discrète jusqu'au moment où tu l'appelles. Tu lances l'installeur Windows (il détecte automatiquement ton dossier runtime `mods\` ou `VISE` `plugins\` et embarque ReShade 6.9.1 déjà pré-réglé), tu appuies sur `End` — même **directement dans le Mode Photo natif** — tu cadres au clavier ou à la manette, et tu shootes avec `F12` ou `A`.
+
+> **Rest in Peace VODKA.**<br>
+> **Mod testé et fonctionnel avec :** **Tequila** (`v0.6.0`), **Beddie** (`v2.0.0`), **VODKA** (jusqu'à `v0.9.2`) et **VISE** (`v0.9.10`) sur GTA VI PC (`1.0.2.1`) avec ReShade `6.9.1`.
 
 > **100 % hors-ligne. Zéro télémétrie. Zéro réseau.**  
 > ShutterSix n'ouvre aucun socket, ne vérifie aucune mise à jour et n'envoie rien nulle part. Usage solo hors-ligne uniquement — ne jamais lancer en ligne ou avec un anti-cheat.
@@ -126,7 +129,7 @@ Un serveur **MCP (Model Context Protocol)** est un petit module local lancé aut
 - **Puis active le pont dans GTA VI :** tiroir (`Insert`) → `Capture` → coche **`Local MCP Bridge (ShutterSIX MCP - Beta)`** (statut live `MCP: READY` / `MCP: CONNECTED` en bas à gauche). Pour la config manuelle fichier par fichier, voir **[Guide ShutterSIX MCP (FR)](docs/MCP_GUIDE_FR.md)** / **[ShutterSIX MCP Guide (EN)](docs/MCP_GUIDE_EN.md)**.
 
 ### Smart Rendering Handoff (compatible DLSS / FSR Frame Gen)
-Fonctionne aussi bien sous **VODKA** (`mods\`) que sous **VISE** (`plugins\`) :
+Fonctionne sous **Tequila** (`v0.6.0`), **Beddie** (`v2.0.0`), **VODKA** (jusqu'à `v0.9.2`, `mods\`) et **VISE** (`v0.9.10`, `plugins\`) :
 - **Avec ReShade (`PIPE: RESHADE`) :** `ShutterSix.asi` n'installe aucun hook DX12 `Present` et délègue tout à `ShutterSix_Pipe.addon64` via mémoire partagée lock-free (`512` octets). Zéro double hook, zéro crash Frame Gen, et l'interface/toasts s'affichent sans jamais ouvrir `Home`.
 - **Sans ReShade (`PIPE: STANDALONE`) :** bascule automatiquement sur le rendu DX12 intégré de `ShutterSix.asi`.
 
@@ -163,7 +166,7 @@ La disposition clavier est détectée automatiquement au premier lancement et **
 
 ### Option 1 — Installeur Windows classique (Recommandé)
 Lance **`ShutterSix-Setup-v0.9.0.exe`** (Inno Setup 6, sans droits admin, désinstalleur Windows propre) :
-1. Détecte automatiquement ton dossier **VODKA** (`mods\`) ou **VISE** (`plugins\`) — et remonte d'un niveau si tu pointes directement `mods\`.
+1. Détecte automatiquement ton dossier **Tequila / Beddie / VODKA** (`mods\`) ou **VISE** (`plugins\`) — et remonte d'un niveau si tu pointes directement `mods\`.
 2. Inclut **ReShade 6.9.1 Add-on Support** + preset `ShutterSix_Default.ini` + shader `ShutterSix_Optics.fx` (avec alerte si un autre `dxgi.dll` est déjà présent).
 3. Te laisse cocher ou non **ShutterSixPLUS (40 LUTs gratuites)**, **ShutterSix Stage** (murs, mur LED et volumes) et le module optionnel **ShutterSIX MCP (Bêta)** (`ShutterSix_MCP\`) et installe les guides hors-ligne dans `ShutterSix_Docs\`.
 
@@ -190,7 +193,7 @@ ShutterSix est publié sous licence **GNU GPL v3** ([LICENSE](LICENSE)) et remer
 | **[syoyo/tinyexr](https://github.com/syoyo/tinyexr)** + **miniz** | Export OpenEXR 16-bit `FP16` (`v1.0.13`) | BSD-3-Clause / MIT |
 | **[nothings/stb](https://github.com/nothings/stb)** | Encodage PNG sans perte et masques (`stb_image_write.h`) | MIT / Public Domain |
 | **[nlohmann/json](https://github.com/nlohmann/json)** | Sidecars EXIF JSON, chemins caméra & rigs lumière (`v3.12.0`) | MIT |
-| **[skuza-oss/vodka](https://github.com/skuza-oss/vodka)** | Couche d'exécution PC & hôte DLSS 5 Neural Rendering | Communauté |
+| **skuza-oss/vodka** *(R.I.P.)* | Couche d'exécution PC d'origine & hôte DLSS 5 Neural Rendering (arrêtée en `v0.9.2`) | Communauté |
 | **Presets communautaires DLSS 5** | Inspirations clean-room pour les filtres et le multi-passes créditées à **`ghostinthecamera/GITC-Uplift`**, **`wilsjo2/OptiScaler-DLSSNR-PreSR-Multipass`**, **`Dagherbou/OptiScaler_DLSSNR`**, **`janblade/OptiScaler-F5-DLSSNR-Multipass`** et **`zmodelerlover/OpenNR-ReShade`** | Crédit communautaire |
 
 ---
