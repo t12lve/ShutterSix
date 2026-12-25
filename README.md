@@ -7,7 +7,7 @@ RAW-grade EXR captures, 35mm optics, 45 3D `.cube` LUTs, multi-pass DLSS 5 filte
 
 **English** · [Français](README.fr.md) · [Interactive HTML Guide (FR)](docs/GUIDE.html) · [ShutterSIX MCP Guide — Beta (EN)](docs/MCP_GUIDE_EN.md) · [Guide ShutterSIX MCP — Bêta (FR)](docs/MCP_GUIDE_FR.md) · [Official Film (YouTube)](https://www.youtube.com/watch?v=px36TSlTWew) · [MCP Demo](https://youtu.be/ETZ5jntNiRg) · [Changelog](CHANGELOG.md)
 
-`v0.9.0` · `GPL-3.0` · `Tequila · Beddie · Darner · VODKA · VISE` · `ReShade 6.9.1 Bundled` · `ShutterSIX MCP (Beta)` · `Zero Telemetry`
+`v0.10.0` · `GPL-3.0` · `Tequila · Beddie · Darner · VODKA · VISE` · `ReShade 6.9.1 Bundled` · `ShutterSIX MCP (Beta)` · `Zero Telemetry`
 
 <p align="center">
   <a href="https://www.youtube.com/watch?v=px36TSlTWew">
@@ -42,7 +42,7 @@ GTA VI looks unreal out of the box, but the built-in camera puts guardrails on a
 - **Unlocked 6-DoF No-Clip Flight:** Smooth damped flight through interiors, glass, vehicles, and terrain, with `STREAMING::SET_FOCUS_POS_AND_VEL` keeping high-res assets loaded wherever the lens goes.
 - **True 35mm Full-Frame Focal Math (`1.0°–145.0°` vFOV):** 9 quick prime stops (`12 / 16 / 24 / 35 / 50 / 85 / 135 / 300 / 600 mm`), logarithmic scroll-wheel zoom, and smooth **Gamepad `D-pad Up/Down` zoom**.
 - **Optical Fisheye:** Stereographic, Equidistant, and Equisolid lens projections with strength, auto-crop or circular vignette, lateral chromatic dispersion, and automatic ultra-wide vFOV boost (`130°–145°`) inside `ShutterSix_Optics.fx`.
-- **Dual Depth of Field:** Kill the game's native DoF with one click or run ShutterSix's **6-blade hexagonal optical DoF** driven by ReShade's `R32F` depth buffer (`f/1.2–f/22` aperture + **Click-to-Focus** anywhere on screen).
+- **Dual Depth of Field (Focal-Coupled & Calibrated in Meters):** Kill the game's native DoF with one click or run ShutterSix's **6-blade hexagonal optical DoF** driven by ReShade's `R32F` depth buffer (`f/1.2–f/22`, blur scaled naturally with 35mm focal length `12–600 mm` normalized to `1.0x` at `50 mm`, calibrated focus distance slider in meters `0.2–500 m` synced to `near_clip`, plus **Click-to-Focus** anywhere on screen).
 - **Near Clip, LOD Persistence & Letterbox Removal:** Slide the near clip down to `0.01 m` for macro shots, keep close-up foliage/LOD crisp, and strip cutscene black bars.
 - **Joystick & Look Tuning in the Drawer:** Tune move speed, look rate, separate stick / trigger / D-pad sensitivities (soft by default), cubic curve (expo), damping, and mouse sensitivity live — saved automatically to `ShutterSix.ini`.
 - **DJI Remote Layout:** One click on `DJI RC` in the `Camera` tab (`Movement` → `Gamepad & Mouse`) (or `control_mode=dji`) flies the camera like a DJI drone in Mode 2: left stick climbs and turns, right stick flies level, `RT` / `LT` tilt the gimbal.
@@ -82,12 +82,12 @@ Hooks `_nvngx.dll` cleanly above `nvngx_dlssnr.dll` (so NVIDIA caller validation
 ### Otis_Inf-Style Rig: Paths, Hotsampling, Studio Lights & World
 - **Catmull-Rom Camera Paths (Dolly Cam):** Multi-node centripetal splines (`alpha = 0.5`), shortest-arc rotation blending, per-node FoV/Roll/ToD/LUT/DoF/Fisheye interpolation, loop, player-relative tracking, 3-octave handheld shake, and JSON save/load (`ShutterSixPaths.json`).
 - **Video Shots:** Frame a start and an end, or pick `Push In`, `Pull Out`, `Truck`, `Crane`, `Orbit` or `Dolly Zoom` and an amount. 1 to 60 seconds, soft start and stop, preview, and `Keep as Path`.
-- **Poses, Expressions & Studio Cast:** 28 poses and 13 facial expressions for the character you play and for up to 8 added people (37 models). They stay while FreeCam or Photo Mode is open, and 10 seconds more. In the native Photo Mode the game is paused: ShutterSix lets the world run up to 12 seconds depending on the pose (about 2 seconds for an expression), then holds it again. `Apply to Everyone` gives the pose and the expression of the selected person to all.
-- **Six Staged Situations & Saved Scenes:** `Duo Selfie`, `Photo Shoot`, `Beach Day`, `Street Crew`, `Club Night` and `Police Stop` set up cast, camera, lights, time and weather in one click. Save up to 32 scenes of your own and load them around the character or at their original place (`ShutterSixScenes.json`).
+- **Poses, Expressions, Look at Camera & Studio Cast:** 28 poses and 13 facial expressions for the character you play and for up to 8 added people (37 models). They stay while FreeCam or Photo Mode is open, and 10 seconds more. In Native Photo Mode (including with FreeCam + `Timestop` active), ShutterSix lets the world run up to 12 seconds depending on the pose (about 2 seconds for an expression), then holds it again. **`Look at Camera` / `Clear Look`** (`People` tab & MCP) turns the selected person's head and eyes toward the active camera — verified standing, with poses, and inside Native Photo Mode. `Apply to Everyone` gives the pose and the expression of the selected person to all.
+- **Six Staged Situations & Saved Scenes:** `Duo Selfie`, `Photo Shoot`, `Beach Day`, `Street Crew`, `Club Night` and `Police Stop` set up cast, camera, lights, time and weather in one click. Save up to 32 scenes of your own (including `Headlights`) and load them around the character or at their original place (`ShutterSixScenes.json`).
 - **ShutterSix Stage (`Studio` tab):** Put a plain wall, a studio cove, a black box, a colour box, a tunnel, a cylinder or a dome around the character, a cast member or a vehicle. Every shape is made of real objects of the game, so nothing is drawn over people. `LED Wall` and `Light Wall` are panels of the game. `LED Rectangle`, `LED Square` and `LED Ring` hang one panel behind the head, `Light Tubes` are fluorescent tubes in any colour. `Shadow Blinds`, `Shadow Window` and `Shadow Leaves` throw a pattern of shadows on the face and the wall, like a studio cucoloris. `Black Box` is an absolute black room, `Real Box` a concrete one: they block the sun and the sky, so only your own lights count. From outside a closed room you see the inside. `Dark World` sits right next to `Show Stage`, turns on automatically when adding a closed volume, and turns off when deleting the last one. `Backlight` puts two strong lamps behind the subject. The elements can also be used in cutscenes (tried there: the black room, `LED Wall`, `Backlight` and `Shadow Blinds`). Each element has a size, a colour and a light; its row in the list switches it on or off and deletes it. `Plain Wall`, `Light Wall`, `Studio Cove`, `Colour Box`, `Tunnel`, `Cylinder` and `Dome` share one colour (the first one in the list wins). In FreeCam the game's icons (money, car) leave the picture while the stage is on screen (needs ReShade). Save a studio once, load it anywhere. Not tried yet: the cutscenes of a mission.
 - **Dynamic Hotsampling:** Live borderless resize presets (`4:5 IG`, `2:3 Poster`, `1:1 Square`, `21:9 Scope`, `4K`, `6K`, `8K`, or custom `W×H`) plus 1-click **Restore Native**.
 - **Uncapped Studio Light Rigs:** Point and Spot lights with Kelvin (`1800K–12000K`) or RGB color, `World` / `Camera Relative` / `Subject Relative` attachment, `Cast Shadows`, and JSON save/load (`ShutterSixRigs.json`).
-- **Timestop, Slow-Mo, Headlights & World:** `0.0001x` timestop in FreeCam (optional Hard Pause outside FreeCam), `0.01x–4.0x` game speed, `+1..+10` frame advance (`Camera` tab), Alt-Tab Focus-Loss Guard, 5 persistent Camera Save Slots, Time of Day (Sunrise, Noon, Golden Hour, Sunset, Blue Hour, Night), Day/Night Cycle, 9 Weathers, Wetness/Puddles, `Headlights` (`World` tab: `Game` / `On` / `Off`, targeting the vehicle in the center of the frame, else the player's vehicle or the last one driven), HUD toggle, and Actor visibility/invulnerability/NPC freeze.
+- **Timestop, Slow-Mo, Headlights & World:** Script-safe `0.0001x` timestop by default (in FreeCam and outside FreeCam so `Esc + R` Native Photo Mode always stays reachable; `Hard Pause` remains selectable), `0.01x–4.0x` game speed, `+1..+10` frame advance (`Camera` tab), Alt-Tab Focus-Loss Guard, 5 persistent Camera Save Slots with dedicated one-click `Save` buttons below `1–5` (`Ctrl+Click` also kept), Time of Day (Sunrise, Noon, Golden Hour, Sunset, Blue Hour, Night), Day/Night Cycle, 9 Weathers, Wetness/Puddles, `Headlights` (`World` tab: `Game` / `On` / `Off`, targeting the vehicle in the center of the frame, else the player's vehicle or the last one driven — persisted in `Saved Scenes`), HUD toggle, and Actor visibility/invulnerability/NPC freeze.
 
 | `Real Box`, one light, and a custom LUT for the black walls | `Real Box` inside the game's native Photo Mode |
 | :---: | :---: |
@@ -160,20 +160,20 @@ The drawer has eight tabs: `Camera` (FreeCam, Timestop, Time & Frame Control, fo
 | Frame-Skip (`+N` frames) | `.` / `PageDown` | `.` / `PageDown` | — |
 | Hide Game HUD / Minimap | `Delete` | `Delete` | — |
 | Telemetry Strip / Cycle Corner | `PageUp` / `Ctrl+PageUp` | `PageUp` / `Ctrl+PageUp` | — |
-| Camera Slots 1–5 (Save / Recall) | `Ctrl` + `F1–F4`, `Numpad 5` / bare key | `Ctrl` + `F1–F4`, `Numpad 5` / bare key | `Camera` tab |
+| Camera Slots 1–5 (Save / Recall) | `Ctrl` + `F1–F4`, `Numpad 5` / bare key | `Ctrl` + `F1–F4`, `Numpad 5` / bare key | `Camera` tab (1-click `Save` / `1–5`) |
 
 ---
 
 ## Installation
 
 ### Option 1 — Classic Windows Installer (Recommended)
-Run **`ShutterSix-Setup-v0.9.0.exe`** (Inno Setup 6, no admin required, clean Windows uninstaller):
+Run **`ShutterSix-Setup-v0.10.0.exe`** (Inno Setup 6, no admin required, clean Windows uninstaller):
 1. Auto-detects your **Tequila / Beddie / Darner / VODKA** (`mods\`) or **VISE** (`plugins\`) folder (if you pick `mods\` directly, it auto-normalizes one level up so nothing nests).
 2. Bundles official **ReShade 6.9.1 Add-on Support** + pre-configured `ShutterSix_Default.ini` + `ShutterSix_Optics.fx` (warns if a custom `dxgi.dll` is already present).
 3. Lets you toggle **ShutterSixPLUS (40 free LUTs)** and the optional **ShutterSIX MCP (Beta)** (`ShutterSix_MCP\`) and drops offline guides into `ShutterSix_Docs\`.
 
 ### Option 2 — ZIP / PowerShell Installer
-Extract `ShutterSix-v0.9.0-Full-With-ShutterSixPLUS.zip` (or `Core.zip`) and run:
+Extract `ShutterSix-v0.10.0-Full-With-ShutterSixPLUS.zip` (or `Core.zip`) and run:
 ```powershell
 .\install_shuttersix.ps1
 # Or non-interactive:

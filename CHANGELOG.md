@@ -4,7 +4,7 @@ All notable changes to **ShutterSix** (GPL-3.0-or-later fork of [PEVsufferer/Vic
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.10.0] - 2026-12-25
 
 ### Added
 - **`Light Wall` in the Stage:** one even sheet of light behind the subject, for silhouettes.
@@ -13,9 +13,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - **`Shadow Blinds`, `Shadow Window` and `Shadow Leaves` in the Stage:** a mask for light (a cucoloris): a real object of the game between the subject and a lamp of its own, which throws the pattern on the face and on the wall behind. Width up to 8 m, `Tilt`, height, distance, hue, saturation and intensity of the lamp. With the light off only the object stays, for a studio spot with `Cast Shadows`. The blinds also block a lamp of the native Photo Mode, but no clear pattern was obtained with it yet.
 - **`Light Tubes` in the Stage:** four real fluorescent tubes of the game in a frame, 1.33 m, with their own colour and intensity. Two of these elements can have two colours. Their size is fixed: the game does not scale their light.
 - **The Stage in Cutscenes:** all elements are now allowed there, around the person nearest to the middle of the picture. The absolute black room (now `Black Box`), `LED Wall`, `Backlight` and `Shadow Blinds` were tried in the short scene that plays after loading. The other elements and the cutscenes of a mission were not tried.
-- **`Headlights` (`Game` / `On` / `Off`):** in the `World` tab, targeting the vehicle in the center of the frame, else the character's vehicle or the last one driven (not saved in scenes). Over MCP: `set_actor_and_hotsampling(headlights="on")`.
+- **`Headlights` (`Game` / `On` / `Off`):** in the `World` tab, targeting the vehicle in the center of the frame, else the character's vehicle or the last one driven. Saved and restored in `Saved Scenes` (`ShutterSixScenes.json` under `"sky"` on `Load Here` / `Load at Origin`; legacy scenes default cleanly to `Game`). Over MCP: `set_actor_and_hotsampling(headlights="on")`.
 - **One Row per Item:** Stage elements, studio lights and people each show as a list. Click a row to select it. `On` / `Off` switches an element or a light, `X` deletes, in any order.
 - **`Apply to Everyone` in the `People` Tab:** the character and all added people take the pose and the expression of the selected person.
+- **Character `Look at Camera` (`People` Tab & MCP):** `Look at Camera` and `Clear Look` buttons directly below `Face Camera` (and `direct_cast(..., look_at_camera=True/False)` over MCP) turn the selected person's head and eyes toward the active camera (via `TASK_LOOK_AT_ENTITY` + per-frame `IK::_INVERSE_KINEMATICS_REQUEST_LOOK_AT`, cleared with `TASK_CLEAR_LOOK_AT`). Verified standing, with poses, and inside Native Photo Mode.
+- **One-Click Camera Save Slots (`Camera` Tab):** dedicated `Save` buttons directly below recall chips `1–5` so saving a camera position no longer requires `Ctrl+Click` (`Ctrl+Click` and `Ctrl+F1–F4`/`Numpad 5` remain supported).
 - **`Darner` Runtime Compatibility (Initial Check):** ShutterSix loads and the Rangefinder menu launches under **Darner** (`mods\`), alongside **Tequila**, **Beddie**, **VODKA** and **VISE** (full camera, capture and Stage pass not all checked on Darner yet).
 
 ### Changed
@@ -26,10 +28,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - **No Stage Option in the Installer:** The installer component `Stage`, the script switch `-SkipStage` and the file `ShutterSix_Stage.fxh` are gone. An update removes the file. The Stage tools are always there, also without ReShade.
 - **`LED Wall` Is Now Made of Real Panels of the Game (`src/rage/material.{h,cpp}`, `src/world/real_box.{h,cpp}`):** ReShade no longer draws it, so it does not flicker around hair, mouths and chins with DLSS frame generation. Measured on the frames on screen at x4: 0.0 to 1.0 pixel of 10,000 per frame, 4.5 to 7.6 before. All LED Walls share one colour. By day, raise `Brightness` to 100 % or turn `Dark World` on. A scene saved with an older version gets the new wall: lower its `Brightness` to about 55 % if its colour looks washed out.
 - **Light Intensity Goes Up to 50,000 (was 20):** for studio lights and for the Stage, also over MCP. At night 500 is dim, 5,000 lights a face, 20,000 and more is a hard backlight.
+- **Focal-Length-Coupled Optical DoF (`shaders/ShutterSix_Optics.fx`, `src/optics/focal_math.h`):** the 6-blade hexagonal bokeh circle of confusion scales monotonically with the active 35 mm focal length (`12–600 mm`, normalized to `1.0x` at `50 mm` — crisper wide-angle, creamier telephoto).
+- **Calibrated Focus Distance in Meters (`Camera` Tab, `src/optics/focal_math.h`):** the Optical DoF focus slider displays and edits real distance in meters (`0.2–500 m`), calibrated against GTA VI's Reverse-Z depth buffer and active `near_clip` (~1 mm accuracy across `0.05–0.50 m` near clip). Normalized depth storage remains 100% backward-compatible with existing scenes, paths, INI, and MCP.
+- **`Timestop without FreeCam` Defaults to Script-Safe `0.0001x`:** keeps `Esc + R` Native Photo Mode reachable at any time; `Hard Pause` (`SET_GAME_PAUSED`) remains selectable in the `Camera` tab.
 
 ### Fixed
 - **Stage Shapes Covered Hair, Cars and Light Tubes for One Image:** the shapes drawn by ReShade used the depth picture, which could come one image late. No shape is drawn any more.
-- **Poses and Expressions Did Not Start in the Native Photo Mode:** the game is paused there, so added people did not move. ShutterSix now lets the world run while a pose or expression starts (up to 12 seconds depending on the pose, about 2 seconds for an expression), then holds it again.
+- **Poses and Expressions Did Not Start in the Native Photo Mode:** the game is paused there, so added people did not move. ShutterSix now lets the world run while a pose or expression starts (up to 12 seconds depending on the pose, about 2 seconds for an expression), then holds it again — including when FreeCam and `Timestop` (`0.0001x`) are both active inside Native Photo Mode.
 - **A Change from One Pose to Another Could Stay Half-Done While Time Was Held.**
 - **People and Stage Shapes Disappeared on the Way from FreeCam to the Native Photo Mode:** the time in the pause menu no longer counts in their 10 seconds.
 - **`Cast Shadows` Did Nothing (`src/rage/shadow_light.{h,cpp}`):** a studio light with this box ticked now casts real shadows, of people and of objects. A spot with shadows is one true beam: it is not as strong at the same number, so set its `Intensity` again (about 5,000 at 3 m by night). Lights without shadows are unchanged. Saved scenes with `Cast Shadows` ticked now show these shadows.

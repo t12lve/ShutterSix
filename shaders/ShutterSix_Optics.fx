@@ -84,9 +84,9 @@ uniform float S6_DofFocusDist <
     ui_category = "Optics — Depth of Field";
     ui_label = "Focus Distance (Linear Depth)";
     ui_type = "slider";
-    ui_min = 0.001;
+    ui_min = 0.0001;
     ui_max = 1.0;
-    ui_step = 0.001;
+    ui_step = 0.0001;
 > = 0.08;
 
 uniform float S6_DofAperture <
@@ -97,6 +97,16 @@ uniform float S6_DofAperture <
     ui_max = 22.0;
     ui_step = 0.1;
 > = 2.8;
+
+uniform float S6_FocalMm <
+    ui_category = "Optics — Depth of Field";
+    ui_label = "Focal Length (35mm eq., mm)";
+    ui_type = "slider";
+    ui_min = 12.0;
+    ui_max = 600.0;
+    ui_step = 1.0;
+    ui_tooltip = "35mm-equivalent focal length driven by ShutterSix (50mm = 1.0x reference DoF).";
+> = 50.0;
 
 uniform float2 S6_DofFocusPoint <
     ui_category = "Optics — Depth of Field";
@@ -293,22 +303,31 @@ float3 S6_SampleFisheyeChromatic(float2 uv, int mode, float strength, bool circu
     return float3(r, g, b);
 }
 
+// Smooth monotonic focal-length multiplier for Optical DoF (mirrors src/optics/focal_math.h::FocalDofScale).
+float S6_FocalDofScale(float focalMm)
+{
+    float safeFocal = (focalMm > 0.0) ? clamp(focalMm, 12.0, 600.0) : 50.0;
+    return pow(abs(max(safeFocal / 50.0, 0.0001)), 0.70);
+}
+
 // Compute thin-lens bounded Circle of Confusion radius in pixels.
-// Calibrated on real RAGE 9 / GTA VI linearized depth (0..1):
+// Calibrated on real RAGE 9 / GTA VI Reverse-Z linearized depth (0..1, FAR_PLANE = 1000):
 //   - Subject at focusDist -> 0 px (razor sharp)
 //   - Background (depth -> 1.0) -> bounded asymptotically at 1.0 (never diverges)
-//   - f/1.4 -> ~0.86 * maxBlur, f/2.8 -> ~0.43 * maxBlur, f/8 -> ~0.15 * maxBlur, f/22 -> ~0.055 * maxBlur
-float S6_ComputeCoC(float depth, float focusDist, float aperture, float maxBlur)
+//   - At 50 mm (scale = 1.0): f/1.4 -> ~0.86 * maxBlur, f/2.8 -> ~0.43 * maxBlur, f/8 -> ~0.15 * maxBlur, f/22 -> ~0.055 * maxBlur
+//   - Wide-angle (12..35 mm) deepens DoF; telephoto (85..600 mm) shallows DoF, bounded by maxBlur
+float S6_ComputeCoC(float depth, float focusDist, float aperture, float maxBlur, float focalMm)
 {
     if (maxBlur <= 1e-4)
         return 0.0;
 
-    float safeDepth = max(depth, 0.001);
-    float safeFocus = max(focusDist, 0.001);
+    float safeDepth = max(depth, 0.0001);
+    float safeFocus = max(focusDist, 0.0001);
     float distFactor = saturate(abs(safeDepth - safeFocus) / (safeDepth + safeFocus * 0.20));
     float focusGain = lerp(1.0, 0.35, saturate(safeFocus * 1.5));
     float fScale = 1.2 / max(aperture, 1.2);
-    float coc = distFactor * focusGain * fScale * maxBlur;
+    float focalScale = S6_FocalDofScale(focalMm);
+    float coc = distFactor * focusGain * fScale * focalScale * maxBlur;
     return clamp(coc, 0.0, maxBlur);
 }
 
@@ -319,9 +338,9 @@ float3 S6_ApplyHexDof(float2 uv, float2 vpos, float3 centerColor)
     float focusDist = S6_DofUseClickFocus
         ? ReShade::GetLinearizedDepth(saturate(S6_DofFocusPoint))
         : S6_DofFocusDist;
-    focusDist = max(focusDist, 0.001);
+    focusDist = max(focusDist, 0.0001);
 
-    float centerCoC = S6_ComputeCoC(depth, focusDist, S6_DofAperture, S6_DofMaxBlur);
+    float centerCoC = S6_ComputeCoC(depth, focusDist, S6_DofAperture, S6_DofMaxBlur, S6_FocalMm);
     if (centerCoC < 0.25)
         return centerColor;
 
@@ -365,7 +384,7 @@ float3 S6_ApplyHexDof(float2 uv, float2 vpos, float3 centerColor)
                 float2 sampleUV = saturate(uv + dir * texel * radiusPx);
 
                 float sampleDepth = ReShade::GetLinearizedDepth(sampleUV);
-                float sampleCoC = S6_ComputeCoC(sampleDepth, focusDist, S6_DofAperture, S6_DofMaxBlur);
+                float sampleCoC = S6_ComputeCoC(sampleDepth, focusDist, S6_DofAperture, S6_DofMaxBlur, S6_FocalMm);
 
                 // Prevent sharp foreground leaking onto blurred background and prevent sharp subject
                 // leaking into blurred foreground.

@@ -44,12 +44,14 @@ enum class CmdType : uint8_t {
     SetCameraPose,
     ApplyFreeze,
     Studio,
+    LookAtCamera,
     Stage,
 };
 
 struct Command {
     CmdType type = CmdType::Toggle;
     bool flag = false;
+    int actor = -1;
     float value = 0.0f;
     float vec[4]{};
     Waypoint wp{};
@@ -313,6 +315,15 @@ void VISE_CALL OnScriptTick(const vise_host_api_v1* host, float dtSeconds) {
                     PushIpcToast("STUDIO", refused, 0u);
                 }
                 break;
+            case CmdType::LookAtCamera: {
+                const char* refused = cmd.flag
+                    ? g_scriptSession.Studio().SetLookAtCamera(cmd.actor, g_scriptSession.ActiveCameraPos(host))
+                    : g_scriptSession.Studio().ClearLookAt(cmd.actor);
+                if (refused) {
+                    PushIpcToast("STUDIO", refused, 0u);
+                }
+                break;
+            }
             case CmdType::Stage: {
                 using s6::stage::Op;
                 const s6::stage::Request& r = cmd.stage;
@@ -1230,6 +1241,14 @@ void TurnToCamera(int actor) {
     PushStudio([=](StudioCast& studio) { return studio.TurnTo(actor, heading); });
 }
 
+void LookAtCamera(int actor, bool enable) {
+    Command cmd{};
+    cmd.type = CmdType::LookAtCamera;
+    cmd.actor = actor;
+    cmd.flag = enable;
+    PushCommand(std::move(cmd));
+}
+
 void MoveActor(int actor, float right, float forward, float turnDeg) {
     const float yaw = DegToRad(GetSnapshot().cam.yaw);
     const vise::Vec3 by{ right * std::cos(yaw) - forward * std::sin(yaw),
@@ -1402,6 +1421,7 @@ static s6::world::Scene CaptureScene() {
     s.weather = s6::world::WeatherId(ctrl.weatherIndex);
     s.wetness = ctrl.wetnessOverride;
     s.puddles = ctrl.puddleOverride;
+    s.headlights = s6::world::HeadlightsId(ctrl.headlights);
     s.photoFilter = s6::optics::GetPhotoFilterPreset(ctrl.photoFilterIndex).shortId;
     s.photoFilterStrength = ctrl.photoFilterStrength;
     s.fisheyeMode = static_cast<int>(ipc.fisheyeMode);
@@ -1496,6 +1516,8 @@ static void ApplyScene(const s6::world::Scene& s) {
     SetWeatherIndex(weather.value_or(s6::world::kGameWeather));
     SetWetnessOverride(s.wetness);
     SetPuddleOverride(s.puddles);
+    const auto headlights = s6::world::FindHeadlights(s.headlights);
+    SetHeadlights(headlights.value_or(0));
     const int filter = s6::optics::FindPhotoFilterById(s.photoFilter);
     SetPhotoFilter((std::max)(filter, 0), s.photoFilterStrength);
     SetActiveRig(s.rig);
@@ -1517,14 +1539,14 @@ static void ApplyScene(const s6::world::Scene& s) {
         ipc.vignetteIntensity = s.vignette;
     });
     const bool castKnown = !castInReach || ApplyCast(s);
-    LogEvent("Scene loaded: \"%s\" weather=%s filter=%s lut=\"%s\" lights=%zu cast=%zu inReach=%d", s.name.c_str(),
-             s.weather.c_str(), s.photoFilter.c_str(), s.lut.c_str(), s.rig.lights.size(), s.cast.size(), castInReach ? 1 : 0);
+    LogEvent("Scene loaded: \"%s\" weather=%s headlights=%s filter=%s lut=\"%s\" lights=%zu cast=%zu inReach=%d", s.name.c_str(),
+             s.weather.c_str(), s.headlights.c_str(), s.photoFilter.c_str(), s.lut.c_str(), s.rig.lights.size(), s.cast.size(), castInReach ? 1 : 0);
     if (!castInReach && !s.cast.empty()) {
         PushIpcToast("SCENE", snap.cutscenePlaying ? "LOADED WITHOUT CAST" : "LOADED, CAST TOO FAR", 0u);
         return;
     }
     // From another version. The ReShade module reports a missing LUT.
-    const bool unknown = !weather || filter < 0 || !castKnown;
+    const bool unknown = !weather || !headlights || filter < 0 || !castKnown;
     PushIpcToast("SCENE", unknown ? "LOADED IN PART" : "LOADED", unknown ? 0u : 2u);
 }
 

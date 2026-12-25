@@ -164,22 +164,89 @@ constexpr float ComputeFisheyeTargetVFov(float baseVFovDeg, int fisheyeMode, flo
     return std::clamp(result, kFisheyeFloor, kMaxVFovDeg);
 }
 
+// Calibrated live in GTA VI 1.0.2.1 + ReShade 6.9.1 (Reverse-Z infinite far plane:
+// raw_z = nearClip / dist_m, linearized by ReShade.fxh with FAR_PLANE = 1000.0, N = 1.0):
+//   d = (m - nearClip) / (m + (F - 1) * nearClip)
+//   m = nearClip * (1 + (F - 1) * d) / (1 - d)
+inline constexpr float kDofDepthFarPlane = 1000.0f;
+inline constexpr float kDefaultDofNearClipMeters = 0.05f;
+inline constexpr float kMinDofNearClipMeters = 0.01f;
+inline constexpr float kMaxDofNearClipMeters = 5.0f;
+inline constexpr float kMinDofFocusDepth = 0.0001f;
+inline constexpr float kMaxDofFocusDepth = 0.9995f; // avoids 1 - d == 0 singularity
+inline constexpr float kMinDofFocusMeters = 0.2f;
+inline constexpr float kMaxDofFocusMeters = 500.0f;
+
+// Optical DoF focal-length coupling bounds and reference (35mm full-frame equivalent).
+inline constexpr float kDofRefFocalMm = 50.0f;
+inline constexpr float kDofMinFocalMm = 12.0f;
+inline constexpr float kDofMaxFocalMm = 600.0f;
+inline constexpr float kDofFocalExponent = 0.70f;
+
+constexpr float ClampDofNearClip(float nearClip) noexcept {
+    if (!(nearClip == nearClip)) { // NaN guard
+        return kDefaultDofNearClipMeters;
+    }
+    return std::clamp(nearClip, kMinDofNearClipMeters, kMaxDofNearClipMeters);
+}
+
+constexpr float MinDofFocusMetersForNearClip(float nearClip) noexcept {
+    const float nc = ClampDofNearClip(nearClip);
+    const float floorM = nc + 0.05f;
+    return (floorM > kMinDofFocusMeters) ? floorM : kMinDofFocusMeters;
+}
+
+// Convert ReShade linearized depth [0..1) to focus distance in meters using camera near clip.
+constexpr float NormalizedDepthToMeters(float normalizedDepth,
+                                        float nearClip = kDefaultDofNearClipMeters) noexcept {
+    const float nc = ClampDofNearClip(nearClip);
+    const float minM = MinDofFocusMetersForNearClip(nc);
+    if (!(normalizedDepth == normalizedDepth)) { // NaN guard
+        return minM;
+    }
+    const float d = std::clamp(normalizedDepth, kMinDofFocusDepth, kMaxDofFocusDepth);
+    const float meters = nc * (1.0f + (kDofDepthFarPlane - 1.0f) * d) / (1.0f - d);
+    return std::clamp(meters, minM, kMaxDofFocusMeters);
+}
+
+// Convert focus distance in meters to ReShade linearized depth [kMinDofFocusDepth..kMaxDofFocusDepth].
+constexpr float MetersToNormalizedDepth(float meters,
+                                        float nearClip = kDefaultDofNearClipMeters) noexcept {
+    const float nc = ClampDofNearClip(nearClip);
+    const float minM = MinDofFocusMetersForNearClip(nc);
+    const float m = (meters == meters) ? std::clamp(meters, minM, kMaxDofFocusMeters) : minM;
+    const float d = (m - nc) / (m + (kDofDepthFarPlane - 1.0f) * nc);
+    return std::clamp(d, kMinDofFocusDepth, kMaxDofFocusDepth);
+}
+
+// Smooth monotonic focal-length scale for Optical DoF CoC (mirrors ShutterSix_Optics.fx::S6_FocalDofScale).
+// Normalized to 1.0 at 50 mm; crisp wide-angle (< 1.0), creamier telephoto (> 1.0).
+inline float FocalDofScale(float focalMm) noexcept {
+    if (!(focalMm == focalMm) || !std::isfinite(focalMm) || focalMm <= 0.0f) {
+        return 1.0f;
+    }
+    const float clamped = std::clamp(focalMm, kDofMinFocalMm, kDofMaxFocalMm);
+    return std::pow(clamped / kDofRefFocalMm, kDofFocalExponent);
+}
+
 // CPU mirror of ShutterSix_Optics.fx::S6_ComputeCoC for regression unit testing.
 // Computes thin-lens bounded Circle of Confusion radius in pixels on linear depth [0..1].
 inline float ComputeOpticalDofCoC(float depth,
                                   float focusDist,
                                   float apertureFStop,
-                                  float maxBlurPx) noexcept {
+                                  float maxBlurPx,
+                                  float focalMm = kDofRefFocalMm) noexcept {
     if (!(depth == depth) || !(focusDist == focusDist) || !(apertureFStop == apertureFStop) ||
         !(maxBlurPx == maxBlurPx) || maxBlurPx <= 1e-4f) {
         return 0.0f;
     }
-    const float safeDepth = (std::max)(depth, 0.001f);
-    const float safeFocus = (std::max)(focusDist, 0.001f);
+    const float safeDepth = (std::max)(depth, kMinDofFocusDepth);
+    const float safeFocus = (std::max)(focusDist, kMinDofFocusDepth);
     const float distFactor = std::clamp(std::fabs(safeDepth - safeFocus) / (safeDepth + safeFocus * 0.20f), 0.0f, 1.0f);
     const float focusGain = 1.0f - 0.65f * std::clamp(safeFocus * 1.5f, 0.0f, 1.0f);
     const float fScale = 1.2f / (std::max)(apertureFStop, 1.2f);
-    return std::clamp(distFactor * focusGain * fScale * maxBlurPx, 0.0f, maxBlurPx);
+    const float focalScale = FocalDofScale(focalMm);
+    return std::clamp(distFactor * focusGain * fScale * focalScale * maxBlurPx, 0.0f, maxBlurPx);
 }
 
 } // namespace s6::optics

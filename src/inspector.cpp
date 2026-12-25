@@ -469,6 +469,7 @@ s6::ui::RangefinderCallbacks MakeCallbacks() {
             case StudioOp::Clear: FreeCam::ClearCast(); break;
             case StudioOp::Stage: (void)FreeCam::StageSituation(value); break;
             case StudioOp::Everyone: FreeCam::CopyPoseToEveryone(actor); break;
+            case StudioOp::LookAtCamera: FreeCam::LookAtCamera(actor, value != 0); break;
         }
     };
 

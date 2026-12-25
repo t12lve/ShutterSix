@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ShutterSix — Guide d'utilisation v0.9.0</title>
+<title>ShutterSix — Guide d'utilisation v0.10.0</title>
 <meta name="description" content="Guide ShutterSix pour GTA VI PC : installation, touches, FreeCam, Mode Photo, captures EXR et profondeur, LUTs, DLSS 5 et pilotage par IA avec MCP.">
 <link rel="canonical" href="https://t12lve.github.io/ShutterSix/GUIDE.html">
 <style>
@@ -569,7 +569,7 @@
       </svg>
       <div>
         <div class="brand-title">SHUTTERSIX</div>
-        <div class="brand-sub">Guide d'utilisation v0.9.0</div>
+        <div class="brand-sub">Guide d'utilisation v0.10.0</div>
       </div>
     </div>
 
@@ -608,7 +608,7 @@
     <!-- 1. Premier lancement -->
     <section id="demarrage">
       <h2><span class="sec-num">01</span> Premier lancement (Tequila / Beddie / Darner / VODKA / VISE + ReShade 6.9.1)</h2>
-      <p>L'installeur <code>ShutterSix-Setup-v0.9.0.exe</code> détecte automatiquement votre dossier <strong>Tequila / Beddie / Darner / VODKA</strong> (<code>mods\</code>) ou <strong>VISE</strong> (<code>plugins\</code>). Si vous sélectionnez directement le dossier <code>mods</code> ou <code>plugins</code>, il remonte automatiquement d'un niveau pour éviter tout doublon <code>mods\mods\</code>.</p>
+      <p>L'installeur <code>ShutterSix-Setup-v0.10.0.exe</code> détecte automatiquement votre dossier <strong>Tequila / Beddie / Darner / VODKA</strong> (<code>mods\</code>) ou <strong>VISE</strong> (<code>plugins\</code>). Si vous sélectionnez directement le dossier <code>mods</code> ou <code>plugins</code>, il remonte automatiquement d'un niveau pour éviter tout doublon <code>mods\mods\</code>.</p>
 
       <div class="grid-2">
         <div class="card">
@@ -742,7 +742,7 @@
             </tr>
             <tr>
               <td><strong>Slots caméra 1 à 5</strong></td>
-              <td><span class="kbd">Ctrl</span> + <span class="kbd">F1–F4</span> / <span class="kbd">Numpad 5</span> (sauver) · <span class="kbd">F1–F4</span> / <span class="kbd">Numpad 5</span> (rappeler)</td>
+              <td><span class="kbd">Ctrl</span> + <span class="kbd">F1–F4</span> / <span class="kbd">Numpad 5</span> (sauver) · <span class="kbd">F1–F4</span> / <span class="kbd">Numpad 5</span> (rappeler) · ou boutons <code>Save</code> / <code>1–5</code> en un clic</td>
               <td>Onglet <code>Camera</code></td>
             </tr>
           </tbody>
@@ -771,7 +771,7 @@
         <li><strong>Tick fluide à ~60 Hz pendant la pause :</strong> le planificateur interne réduit l'attente de repli à <code>16 ms</code> et déclare le script insensible à la pause (<code>SET_THIS_SCRIPT_CAN_BE_PAUSED(false)</code>). Les mouvements caméra, l'interface et les toasts restent fluides même lorsque le jeu est figé.</li>
         <li><strong>Protection de la pause native :</strong> ShutterSix mémorise l'état de pause présent à l'entrée (<code>_GET_PAUSE_STATE_FLAGS</code>). En quittant le FreeCam ou en utilisant le Frame-Skip, il ne force jamais la reprise du jeu si le Mode Photo natif était propriétaire de la pause.</li>
         <li><strong>Passage par le menu pause :</strong> la troupe et le décor restent quand vous allez du FreeCam au Mode Photo natif. Le temps passé dans le menu pause ne compte pas.</li>
-        <li><strong>Poses et expressions :</strong> le Mode Photo natif met le jeu en pause. Après un changement, ShutterSix laisse le monde avancer jusqu'à 12 secondes selon la pose (environ 2 secondes pour une expression), puis le fige à nouveau.</li>
+        <li><strong>Poses et expressions :</strong> le Mode Photo natif met le jeu en pause. Après un changement, ShutterSix laisse le monde avancer jusqu'à 12 secondes selon la pose (environ 2 secondes pour une expression), puis le fige à nouveau — y compris quand la FreeCam et le <code>Timestop</code> (<code>0.0001x</code>) sont tous deux actifs dans le Mode Photo natif.</li>
       </ul>
     </section>
 
@@ -811,7 +811,7 @@
       <div class="grid-2">
         <div class="card">
           <div class="card-title">Camera</div>
-          <p><code>FreeCam: ON / OFF</code>, <code>Timestop: ON / OFF</code> et <code>Reset Camera</code> sur la première ligne. Rail rapide 35 mm (<code>12–600 mm</code>), vFOV fin (<code>1.0°–145.0°</code>), roulis horizon, DoF optique 6 lames calibré thin-lens (arrêts rapides <code>f/1.4</code> · <code>f/2.8</code> · <code>f/5.6</code> · <code>f/8</code> · <code>f/16</code> + clic-to-focus), <strong>Composition Guides</strong> non destructifs (caches d'aspect <code>16:9</code>, <code>2.39:1 Scope</code>, <code>4:3</code>, <code>1:1</code>, <code>9:16</code>, règle des tiers et réticule central — masqués lors des captures), <strong>Time &amp; Frame Control</strong> (Slow-Mo <code>Time Scale</code>, <code>Step Frame</code> <code>+1..+10</code>, case <strong>Auto-Slow Time in Cutscenes (0.0001x)</strong> persistée dans <code>ShutterSix.ini</code>, et choix <code>Timestop without FreeCam</code> : pause dure ou <code>0.0001x</code> — en FreeCam, le Timestop utilise toujours <code>0.0001x</code>), Slots caméra 1 à 5, réglages <strong>Movement</strong> (<code>Move / Left Stick</code>) et panneaux dépliables <strong>Gamepad &amp; Mouse</strong> (<code>Stick Look</code>, disposition <code>Classic</code> / <code>DJI RC</code>, sensibilités, courbe expo, amorti, <code>Mouse Look</code> sauvegardés dans <code>ShutterSix.ini</code>), <strong>Lens Fisheye</strong> (Stereographic / Equidistant / Equisolid + CA) et <strong>Near Clip &amp; Streaming</strong> (<code>Near Clip</code>, persistance végétation/LOD, désactivation du DoF natif).</p>
+          <p><code>FreeCam: ON / OFF</code>, <code>Timestop: ON / OFF</code> et <code>Reset Camera</code> sur la première ligne. Rail rapide 35 mm (<code>12–600 mm</code>), vFOV fin (<code>1.0°–145.0°</code>), roulis horizon, DoF optique 6 lames couplé à la focale (<code>12–600 mm</code>, calibré à <code>1.0x</code> à 50 mm : grand-angle plus net, téléobjectif plus crémeux ; arrêts rapides <code>f/1.4</code> · <code>f/2.8</code> · <code>f/5.6</code> · <code>f/8</code> · <code>f/16</code>, distance de mise au point calibrée en mètres <code>0.2–500 m</code> selon le <code>near_clip</code> actif + clic-to-focus), <strong>Composition Guides</strong> non destructifs (caches d'aspect <code>16:9</code>, <code>2.39:1 Scope</code>, <code>4:3</code>, <code>1:1</code>, <code>9:16</code>, règle des tiers et réticule central — masqués lors des captures), <strong>Time &amp; Frame Control</strong> (Slow-Mo <code>Time Scale</code>, <code>Step Frame</code> <code>+1..+10</code>, case <strong>Auto-Slow Time in Cutscenes (0.0001x)</strong> persistée dans <code>ShutterSix.ini</code>, et choix <code>Timestop without FreeCam</code> : <code>0.0001x</code> sûr par défaut pour garder <code>Esc + R</code> Mode Photo natif accessible, ou <code>Hard Pause</code> au choix — en FreeCam, le Timestop utilise toujours <code>0.0001x</code>), Slots caméra 1 à 5 (rappel <code>1–5</code> + boutons <code>Save</code> dédiés en un clic juste dessous, <code>Ctrl+Clic</code> toujours actif), réglages <strong>Movement</strong> (<code>Move / Left Stick</code>) et panneaux dépliables <strong>Gamepad &amp; Mouse</strong> (<code>Stick Look</code>, disposition <code>Classic</code> / <code>DJI RC</code>, sensibilités, courbe expo, amorti, <code>Mouse Look</code> sauvegardés dans <code>ShutterSix.ini</code>), <strong>Lens Fisheye</strong> (Stereographic / Equidistant / Equisolid + CA) et <strong>Near Clip &amp; Streaming</strong> (<code>Near Clip</code>, persistance végétation/LOD, désactivation du DoF natif).</p>
         </div>
         <div class="card">
           <div class="card-title">Studio</div>
@@ -819,7 +819,7 @@
         </div>
         <div class="card">
           <div class="card-title">People</div>
-          <p>La liste du personnage joué et des personnes ajoutées (8 au maximum, 37 modèles), <code>Pose &amp; Expression</code> (28 poses, 13 expressions), déplacement et rotation de chacun (<code>Left</code> / <code>Right</code> / <code>Closer</code> / <code>Away</code> / <code>Turn -15</code> / <code>Turn +15</code> / <code>Face Camera</code>), <code>Apply to Everyone</code>, <code>Actor Basics</code> (visibilité, invincibilité, freeze PNJ) et <code>Teleport Player Here</code>.</p>
+          <p>La liste du personnage joué et des personnes ajoutées (8 au maximum, 37 modèles), <code>Pose &amp; Expression</code> (28 poses, 13 expressions), déplacement et rotation de chacun (<code>Left</code> / <code>Right</code> / <code>Closer</code> / <code>Away</code> / <code>Turn -15</code> / <code>Turn +15</code> / <code>Face Camera</code>), <code>Look at Camera</code> / <code>Clear Look</code> (oriente tête et regard vers la caméra), <code>Apply to Everyone</code>, <code>Actor Basics</code> (visibilité, invincibilité, freeze PNJ) et <code>Teleport Player Here</code>.</p>
         </div>
         <div class="card">
           <div class="card-title">World</div>
@@ -854,7 +854,7 @@
         <li><strong><code>Reset</code> à côté de l'heure :</strong> arrête le cycle et remet l'horloge à l'heure d'avant votre premier changement. Le jeu reprend ensuite la main.</li>
         <li><strong><code>Reset</code> à côté de la météo :</strong> remet la météo d'avant votre premier changement et enlève les réglages <code>Wetness</code> et <code>Puddles</code>.</li>
         <li><strong><code>Give Time and Weather Back to the Game</code> :</strong> fait les deux <code>Reset</code> d'un coup. Une mission qui imposait sa propre météo la perd à ce moment-là.</li>
-        <li><strong>Phares (<code>Headlights</code>, onglet <code>World</code>) :</strong> <code>Game</code> laisse le jeu décider, <code>On</code> les allume, <code>Off</code> les éteint. Ils visent le véhicule au milieu de l'image, sinon celui du personnage ou le dernier conduit (non sauvegardés dans les scènes).</li>
+        <li><strong>Phares (<code>Headlights</code>, onglet <code>World</code>) :</strong> <code>Game</code> laisse le jeu décider, <code>On</code> les allume, <code>Off</code> les éteint. Ils visent le véhicule au milieu de l'image, sinon celui du personnage ou le dernier conduit, et sont sauvegardés dans <code>Saved Scenes</code> (<code>Load Here</code> / <code>Load at Origin</code> ; les anciennes scènes restent sur <code>Game</code>).</li>
       </ul>
 
       <h3>Plans vidéo (onglet <code>Motion</code>)</h3>
@@ -869,11 +869,11 @@
       <h3>Poses, expressions, troupe et scènes (onglets <code>People</code> et <code>World</code>)</h3>
       <ul>
         <li><strong><code>Staged Situations</code> (onglet <code>World</code>) :</strong> <code>Duo Selfie</code>, <code>Photo Shoot</code>, <code>Beach Day</code>, <code>Street Crew</code>, <code>Club Night</code> et <code>Police Stop</code>. <code>Set Up Around Character</code> place les personnes, la caméra, les lumières, l'heure et la météo. La troupe et les lumières actuelles sont remplacées. Choisissez un endroit plat et dégagé : une personne peut se retrouver sur une table ou derrière un mur.</li>
-        <li><strong><code>Pose &amp; Expression</code> :</strong> dans l'onglet <code>People</code>, cliquez sur la ligne du personnage ou d'un membre de la troupe, puis choisissez une pose et une expression. <code>None</code> arrête l'une ou l'autre. <code>Left</code>, <code>Right</code>, <code>Closer</code> et <code>Away</code> déplacent de 25 cm, vus de la caméra. <code>Turn -15</code> et <code>Turn +15</code> tournent le corps, <code>Face Camera</code> le tourne vers la caméra. <code>Apply to Everyone</code> donne à tous la pose et l'expression de la personne sélectionnée.</li>
+        <li><strong><code>Pose &amp; Expression</code> :</strong> dans l'onglet <code>People</code>, cliquez sur la ligne du personnage ou d'un membre de la troupe, puis choisissez une pose et une expression. <code>None</code> arrête l'une ou l'autre. <code>Left</code>, <code>Right</code>, <code>Closer</code> et <code>Away</code> déplacent de 25 cm, vus de la caméra. <code>Turn -15</code> et <code>Turn +15</code> tournent le corps, <code>Face Camera</code> le tourne vers la caméra. <code>Look at Camera</code> / <code>Clear Look</code> (juste dessous) oriente la tête et le regard de la personne sélectionnée vers la caméra active (fonctionne debout, pendant une pose et dans le Mode Photo natif). <code>Apply to Everyone</code> donne à tous la pose et l'expression de la personne sélectionnée.</li>
         <li><strong><code>People</code> :</strong> <code>Add at Camera</code> place la personne à 2,5 m devant la caméra, <code>Add Beside</code> à côté du personnage. 8 personnes au maximum. La liste montre une ligne par personne : <code>X</code> supprime une personne, dans n'importe quel ordre, et <code>Clear Cast</code> les supprime toutes. Le jeu choisit le visage et les vêtements : ils changent à chaque création.</li>
         <li><strong>Durée de vie :</strong> les poses et la troupe restent tant que FreeCam ou le Mode Photo est ouvert, plus 10 secondes. Préparez-les en FreeCam, puis ouvrez le Mode Photo : le temps passé dans le menu pause ne compte pas. Elles s'arrêtent tout de suite quand une cinématique commence. ShutterSix ne supprime jamais un passant du jeu.</li>
         <li><strong>Pendant le Timestop :</strong> le jeu ne pose et ne crée personne quand le temps est figé. ShutterSix laisse donc le monde avancer pendant la création, et jusqu'à 12 secondes selon la pose (environ 2 secondes pour une expression), puis fige à nouveau. Il fait de même dans le Mode Photo natif, où le jeu est en pause. Placez la troupe avant de figer l'action que vous voulez photographier.</li>
-        <li><strong><code>Saved Scenes</code> (onglet <code>World</code>) :</strong> <code>Save Scene</code> garde la caméra, l'heure, la météo, le filtre, la LUT, les effets d'objectif, les lumières, la pose, l'expression et la troupe. <code>Load Here</code> remonte la scène autour du personnage. <code>Load at Origin</code> la remet à son lieu d'origine ; la troupe vient seulement à moins de 60 m de ce lieu. Les réglages DLSS 5 restent hors des scènes.</li>
+        <li><strong><code>Saved Scenes</code> (onglet <code>World</code>) :</strong> <code>Save Scene</code> garde la caméra, l'heure, la météo, les phares (<code>Headlights</code>), le filtre, la LUT, les effets d'objectif, les lumières, la pose, l'expression et la troupe. <code>Load Here</code> remonte la scène autour du personnage. <code>Load at Origin</code> la remet à son lieu d'origine ; la troupe vient seulement à moins de 60 m de ce lieu. Les anciennes scènes sans champ <code>headlights</code> se chargent en mode <code>Game</code>. Les réglages DLSS 5 restent hors des scènes.</li>
         <li><strong>Toast <code>NO GROUND HERE</code> :</strong> le sol manque ou se trouve à plus de 2 m de hauteur d'écart (bord de quai, toit). ShutterSix ne place personne dans le vide.</li>
       </ul>
 
@@ -1057,7 +1057,7 @@
     </section>
 
     <footer class="footer">
-      <span>ShutterSix v0.9.0 — Fork de PEVsufferer/ViceCam (GNU GPL v3)</span>
+      <span>ShutterSix v0.10.0 — Fork de PEVsufferer/ViceCam (GNU GPL v3)</span>
       <span>100% local · Zéro réseau · <a href="https://streamlabs.com/t12lve/tip" target="_blank" rel="noopener noreferrer" style="color:var(--ink-2);">Soutenir (don libre)</a></span>
     </footer>
   </main>

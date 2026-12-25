@@ -1215,7 +1215,7 @@ void RageCamSession::StepTimeAndPause(const vise_host_api_v1* host, const Sessio
             InvokeSetGamePaused(host, false);
             appliedPaused_ = false;
         }
-        if (enteredPauseFlags_ == 0u) {
+        if (enteredPauseFlags_ == 0u || photoReleased_) {
             if (appliedTimeScale_ < 0.01f) {
                 InvokeUnlockTimeScale(host);
             }
@@ -1552,6 +1552,26 @@ bool RageCamSession::StageSubject(const vise_host_api_v1* host, int around, s6::
         out.pos[2] = ground->z;
     }
     return true;
+}
+
+vise::Vec3 RageCamSession::ActiveCameraPos(const vise_host_api_v1* host) const noexcept {
+    if (active_) {
+        return ToVise(cam_.pos);
+    }
+    vise::Vec3 finalPos{}, finalRot{};
+    float finalFov = 0.0f, finalNear = 0.0f;
+    bool hasPos = false, hasRot = false, hasFov = false, hasNear = false;
+    if (TryReadFinalRenderedCam(host, finalPos, finalRot, finalFov, finalNear,
+                                hasPos, hasRot, hasFov, hasNear) && hasPos) {
+        return finalPos;
+    }
+    if (host) {
+        const vise::Vec3 gp = vise::game::Camera(host).coords();
+        if (vise::game::is_finite(gp) && (gp.x != 0.0f || gp.y != 0.0f || gp.z != 0.0f)) {
+            return gp;
+        }
+    }
+    return ToVise(cam_.pos);
 }
 
 void RageCamSession::StepStage(const vise_host_api_v1* host, const SessionControls& controls, float dt) noexcept {

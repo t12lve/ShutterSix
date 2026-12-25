@@ -159,8 +159,10 @@ class TestShutterSixMcp(unittest.TestCase):
             self.assertEqual(self.fake.calls[-1], ("set_actor", {"headlights": state}))
         server.set_actor_and_hotsampling(freeze_npcs=True)
         self.assertEqual(self.fake.calls[-1], ("set_actor", {"freeze_npcs": True}))
+        preset_hdr = Path(__file__).resolve().parents[2] / "src" / "world" / "scene_preset.h"
+        self.assertIn('kHeadlightNames = { "game", "on", "off" }', preset_hdr.read_text(encoding="utf-8"))
         bridge = Path(__file__).resolve().parents[2] / "src" / "mcp" / "mcp_bridge.cpp"
-        self.assertIn('kHeadlightNames[] = { "game", "on", "off" }', bridge.read_text(encoding="utf-8"))
+        self.assertIn("s6::world::FindHeadlights", bridge.read_text(encoding="utf-8"))
 
     def test_studio_tools_send_only_what_was_asked(self) -> None:
         server.play_video_shot(mark="start", shot_type="orbit_left", angle_deg=90.0, play=True)
@@ -181,6 +183,10 @@ class TestShutterSixMcp(unittest.TestCase):
             ("set_actor", {"actor": 2, "pose": "phone", "face": "smile",
                            "move": {"right_m": 0.5, "away_m": 0.0, "turn_deg": 0.0}}),
         )
+        server.direct_cast(actor=-1, look_at_camera=True)
+        self.assertEqual(self.fake.calls[-1], ("set_actor", {"actor": -1, "look_at_camera": True}))
+        server.direct_cast(actor=0, look_at_camera=False)
+        self.assertEqual(self.fake.calls[-1], ("set_actor", {"actor": 0, "look_at_camera": False}))
         server.manage_stage(action="add", preset="black_box", around="vehicle")
         self.assertEqual(self.fake.calls[-1], ("stage", {"action": "add", "around": "vehicle", "preset": "black_box"}))
         server.manage_stage(action="update", index=0, light_on=False, intensity=0.0)

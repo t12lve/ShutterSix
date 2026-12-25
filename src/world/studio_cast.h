@@ -9,6 +9,7 @@
 #include "pose_catalog.h"
 #include "../rage/vise_sdk.h"
 
+#include <cstddef>
 #include <cstdint>
 #include <vector>
 
@@ -16,10 +17,46 @@ namespace vc {
 
 inline constexpr int kMaxCast = 8;
 
+// Binary-verified RAGE9 (1.0.2.1) look-at target descriptor shared by
+// TASK::TASK_LOOK_AT_ENTITY (0x044C7530) and IK::_INVERSE_KINEMATICS_REQUEST_LOOK_AT (0x03E93450).
+// MUST be 16-byte aligned (both implementations use aligned vmovaps/vmovdqa reads).
+struct alignas(16) LookAtDesc {
+    float pos[4]{};              // +0x00: world coord {x,y,z,0} when entity is null, else local offset
+    vise::NativeHandle entity{}; // +0x10: {0,0} = look at world coord at +0x00
+    int32_t boneTag = -1;        // +0x20: -1 = none
+    uint32_t flags = 0u;         // +0x24: bit 14 requires entity; bit 8 keeps IK latched across frames
+    uint32_t flagsHi = 0u;       // +0x28: high 32 bits of IK flags (copied as qword from +0x24)
+    int32_t durationMs = -1;     // +0x2C: < 0 = indefinite (-1)
+    uint16_t ikPriority = 3u;    // +0x30: IK solver priority (> default 2); unread by TASK_LOOK_AT_ENTITY
+    uint16_t pad32 = 0u;         // +0x32
+    // +0x34..+0x73: engine default table (0x44E1E10 vs .rdata 0x615F8E0 / 0x617D6E0)
+    uint32_t defaults[16] = { 1u, 1u, 1u, 0u, 3u, 2u, 2u, 0u, 0u, 0u, 3u, 2u, 3u, 3u, 0u, 0u };
+    uint32_t pad74[3]{};         // +0x74..+0x7F: pad to 0x80 bytes
+};
+
+static_assert(alignof(LookAtDesc) == 16u);
+static_assert(sizeof(LookAtDesc) == 0x80u);
+static_assert(offsetof(LookAtDesc, entity) == 0x10u);
+static_assert(offsetof(LookAtDesc, boneTag) == 0x20u);
+static_assert(offsetof(LookAtDesc, flags) == 0x24u);
+static_assert(offsetof(LookAtDesc, durationMs) == 0x2Cu);
+static_assert(offsetof(LookAtDesc, ikPriority) == 0x30u);
+static_assert(offsetof(LookAtDesc, defaults) == 0x34u);
+
+inline LookAtDesc MakeLookAtDesc(const vise::Vec3& target) noexcept {
+    LookAtDesc d{};
+    d.pos[0] = target.x;
+    d.pos[1] = target.y;
+    d.pos[2] = target.z;
+    d.pos[3] = 0.0f;
+    return d;
+}
+
 class StudioCast {
 public:
     static constexpr float kLingerSec = 10.0f;
     static constexpr int kCharacter = -1; // actor number of the player character, 0.. = the cast
+    static constexpr int32_t kLookAtPriority = 71; // highest accepted priority in 0x2D719F0 ({1,11,21,31,41,51,61,71})
 
     struct Env {
         vise::NativeHandle character{};
@@ -51,6 +88,8 @@ public:
     const char* SetFace(int actor, int face) noexcept;
     const char* CopyToEveryone(int actor) noexcept;
     const char* TurnTo(int actor, float headingRad) noexcept;
+    const char* SetLookAtCamera(int actor, const vise::Vec3& target) noexcept;
+    const char* ClearLookAt(int actor) noexcept;
     const char* Move(int actor, const vise::Vec3& by, float turnRad) noexcept;
     // Model, place, pose and face. The ped stands on the ground there, at most 2 m higher or lower.
     // fromAbove: whatever the height, for a place in front of the camera.
@@ -90,11 +129,16 @@ private:
         bool faceDirty = false;
         bool clipPlaying = false;
         float clipSec = 0.0f; // since the clip started, or since we asked for its file
+        bool lookAtActive = false;
+        bool lookDirty = false;
+        vise::Vec3 lookTarget{};
+        float lookSettleSec = 0.0f;
     };
 
     Slot* Find(int actor) noexcept;
     const char* Refusal(int actor) noexcept;
     float StepSlot(const vise_host_api_v1* host, const Env& env, Slot& slot);
+    float StepLookAt(const vise_host_api_v1* host, const Env& env, Slot& slot) noexcept;
     bool StepFace(const vise_host_api_v1* host, const Env& env, Slot& slot);
     float StepCast(const vise_host_api_v1* host, const Env& env);
     void StepOrphan(const vise_host_api_v1* host);

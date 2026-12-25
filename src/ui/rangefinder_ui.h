@@ -105,7 +105,7 @@ struct RangefinderViewModel {
     bool mcpBridgeActive = false;
     bool mcpClientConnected = false;
     bool timePaused = false;
-    bool useHardPause = true;
+    bool useHardPause = false;
     bool cutscenePlaying = false;
     bool cutsceneAutoPause = true;
     float timeScale = 1.0f;
@@ -267,6 +267,7 @@ enum class StudioOp : int32_t {
     Clear,
     Stage,      // value = s6::world::kSituations
     Everyone,   // the pose and the expression of the actor go to all. New values go last: the number crosses DLLs
+    LookAtCamera, // value != 0 aims head/eyes at current camera position, value == 0 clears look-at
 };
 
 struct RangefinderCallbacks {

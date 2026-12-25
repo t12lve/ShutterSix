@@ -22,6 +22,8 @@ constexpr uint64_t kStartScenarioInPlace = 0xEDD6EAB0ADB4ABC9ull; // 8 cells. Th
 constexpr float kFileTimeoutSec = 5.0f;
 constexpr float kCreateTimeoutSec = 10.0f;
 constexpr float kShowSec = 2.0f;       // a change shows after that. A new ped can come out invisible: shown again as long
+constexpr float kLookSettleSec = 1.0f; // wake window for head/eyes to turn toward the camera
+constexpr float kLookClearSettleSec = 0.4f; // wake window for gaze to relax back to neutral
 constexpr float kPoseStartSec = 12.0f; // the longest wait for a new pose
 constexpr float kFaceOverlapSec = 0.4f; // start the clip again before it fades out
 constexpr float kMaxStepM = 2.0f;       // more is an edge: a pier, a roof, a bridge
@@ -163,6 +165,35 @@ const char* StudioCast::TurnTo(int actor, float headingRad) noexcept {
     return nullptr;
 }
 
+const char* StudioCast::SetLookAtCamera(int actor, const vise::Vec3& target) noexcept {
+    if (const char* why = Refusal(actor)) {
+        return why;
+    }
+    if (!vise::game::is_finite(target)) {
+        return "NO CAMERA";
+    }
+    Slot* slot = Find(actor);
+    slot->lookAtActive = true;
+    slot->lookDirty = true;
+    slot->lookTarget = target;
+    slot->lookSettleSec = kLookSettleSec;
+    closedSec_ = 0.0f;
+    return nullptr;
+}
+
+const char* StudioCast::ClearLookAt(int actor) noexcept {
+    if (const char* why = Refusal(actor)) {
+        return why;
+    }
+    Slot* slot = Find(actor);
+    const bool wasActive = slot->lookAtActive;
+    slot->lookAtActive = false;
+    slot->lookDirty = true;
+    slot->lookSettleSec = wasActive ? kLookClearSettleSec : 0.0f;
+    closedSec_ = 0.0f;
+    return nullptr;
+}
+
 const char* StudioCast::Move(int actor, const vise::Vec3& by, float turnRad) noexcept {
     if (const char* why = Refusal(actor)) {
         return why;
@@ -255,7 +286,11 @@ float StudioCast::Step(const vise_host_api_v1* host, const Env& env) {
     last_ = env;
     StepOrphan(host);
     if (!Same(env.character, character_.view.ped)) { // the player switched character, or it is loading
-        StopPose(NativeInvoker(host), character_.view.ped, character_.posePlaying);
+        const NativeInvoker inv(host);
+        if (character_.view.ped.valid() && character_.lookAtActive) {
+            (void)inv.invoke_void(N::TASK::TASK_CLEAR_LOOK_AT, character_.view.ped);
+        }
+        StopPose(inv, character_.view.ped, character_.posePlaying);
         character_ = {};
         character_.view.ped = env.character;
         if (env.character.valid()) {
@@ -321,6 +356,7 @@ float StudioCast::StepSlot(const vise_host_api_v1* host, const Env& env, Slot& s
                     slot.poseWaitSec = kPoseStartSec;
                     StartPose(inv, ped, slot.view.pose);
                     slot.posePlaying = slot.view.pose;
+                    if (slot.lookAtActive) slot.lookDirty = true;
                 }
             }
         } else if (!slot.poseClearing || env.running) {
@@ -329,13 +365,45 @@ float StudioCast::StepSlot(const vise_host_api_v1* host, const Env& env, Slot& s
             slot.poseWaitSec = kPoseStartSec;
             StartPose(inv, ped, slot.view.pose);
             slot.posePlaying = slot.view.pose;
+            if (slot.lookAtActive) slot.lookDirty = true;
         }
     } else if (slot.poseWaitSec > 0.0f) {
         const bool plays = PlaysPose(inv, ped, slot.posePlaying);
         slot.poseWaitSec = plays ? 0.0f : slot.poseWaitSec - (env.running ? env.dt : 0.0f);
         seconds = kShowSec;
     }
+    seconds = (std::max)(seconds, StepLookAt(host, env, slot));
     return StepFace(host, env, slot) ? (std::max)(seconds, kShowSec) : seconds;
+}
+
+float StudioCast::StepLookAt(const vise_host_api_v1* host, const Env& env, Slot& slot) noexcept {
+    const NativeInvoker inv(host);
+    const vise::NativeHandle ped = slot.view.ped;
+    const bool dirty = slot.lookDirty;
+    if (dirty) {
+        slot.lookDirty = false;
+        if (slot.lookAtActive) {
+            const LookAtDesc desc = MakeLookAtDesc(slot.lookTarget);
+            (void)inv.invoke_void(N::TASK::TASK_LOOK_AT_ENTITY, ped, &desc, uint64_t{ 0 }, kLookAtPriority, false,
+                                  int32_t{ 0 }, uint64_t{ 0 });
+        } else {
+            (void)inv.invoke_void(N::TASK::TASK_CLEAR_LOOK_AT, ped);
+        }
+    }
+    // IK::_INVERSE_KINEMATICS_REQUEST_LOOK_AT is per-frame (solver clears +0x17E every frame when flags & 0x100 == 0),
+    // so re-issuing on running ticks keeps gaze active even while a scenario pose blocks the secondary AI task.
+    if (slot.lookAtActive && env.running) {
+        const LookAtDesc desc = MakeLookAtDesc(slot.lookTarget);
+        (void)inv.invoke_void(N::IK::_INVERSE_KINEMATICS_REQUEST_LOOK_AT, ped, &desc);
+    }
+    if (dirty) {
+        return slot.lookSettleSec;
+    }
+    if (slot.lookSettleSec > 0.0f) {
+        slot.lookSettleSec = (std::max)(slot.lookSettleSec - env.dt, 0.0f);
+        return slot.lookSettleSec;
+    }
+    return 0.0f;
 }
 
 bool StudioCast::StepFace(const vise_host_api_v1* host, const Env& env, Slot& slot) {
@@ -482,6 +550,9 @@ float StudioCast::StepCast(const vise_host_api_v1* host, const Env& env) {
 void StudioCast::Release(const vise_host_api_v1* host) {
     const NativeInvoker inv(host);
     if (character_.view.ped.valid()) {
+        if (character_.lookAtActive) {
+            (void)inv.invoke_void(N::TASK::TASK_CLEAR_LOOK_AT, character_.view.ped);
+        }
         StopPose(inv, character_.view.ped, character_.posePlaying);
         const s6::world::FaceClip& neutral = kFaces[0].male;
         if (character_.clip && inv.call<bool>(N::STREAMING::HAS_ANIM_DICT_LOADED, PhotoJoaat32(neutral.dict))) {

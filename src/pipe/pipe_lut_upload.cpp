@@ -2,10 +2,12 @@
 #include "pipe_lut_upload.h"
 
 #include "../lut/cube_lut.h"
+#include "../optics/focal_math.h"
 #include "../vicesuite.h"
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <cstring>
 
 namespace s6::pipe::lut_upload {
@@ -95,6 +97,7 @@ void CacheOpticsUniforms(reshade::api::effect_runtime* runtime, OpticsUniforms& 
     out.dofEnabled = runtime->find_uniform_variable(kEffectName, "S6_DofEnabled");
     out.dofFocusDist = runtime->find_uniform_variable(kEffectName, "S6_DofFocusDist");
     out.dofAperture = runtime->find_uniform_variable(kEffectName, "S6_DofAperture");
+    out.focalMm = runtime->find_uniform_variable(kEffectName, "S6_FocalMm");
     out.dofFocusPoint = runtime->find_uniform_variable(kEffectName, "S6_DofFocusPoint");
     out.dofUseClickFocus = runtime->find_uniform_variable(kEffectName, "S6_DofUseClickFocus");
     out.dofMaxBlur = runtime->find_uniform_variable(kEffectName, "S6_DofMaxBlur");
@@ -153,6 +156,12 @@ void PushOpticsUniforms(reshade::api::effect_runtime* runtime,
     }
     if (u.dofAperture.handle) {
         runtime->set_uniform_value_float(u.dofAperture, &ipc.dofApertureFStop, 1);
+    }
+    if (u.focalMm.handle) {
+        const float focalMm = (std::isfinite(ipc.focalMm) && ipc.focalMm > 0.0f)
+            ? std::clamp(ipc.focalMm, s6::optics::kDofMinFocalMm, s6::optics::kDofMaxFocalMm)
+            : s6::optics::kDofRefFocalMm;
+        runtime->set_uniform_value_float(u.focalMm, &focalMm, 1);
     }
     if (u.dofFocusPoint.handle) {
         runtime->set_uniform_value_float(u.dofFocusPoint, ipc.dofFocusUv, 2);

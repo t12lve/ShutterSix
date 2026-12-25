@@ -30,6 +30,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -377,6 +378,128 @@ void TestOpticsMath() {
     Expect(cocFarFocus < coc14 * 0.5f, "optics.dof_infinity_focus_reduces_blur");
 
     std::cout << "[PASS] Optics math\n";
+}
+
+void TestFocalCoupledOpticalDof() {
+    using namespace s6::optics;
+
+    // 50 mm reference preserves baseline calibration identically.
+    Expect(Near(FocalDofScale(50.0f), 1.0f, 1e-6f), "optics.dof_focal_scale_50mm_ref");
+
+    // Invalid / non-finite focal lengths fall back safely to 50 mm (scale = 1.0).
+    const float nanVal = std::numeric_limits<float>::quiet_NaN();
+    const float infVal = std::numeric_limits<float>::infinity();
+    Expect(Near(FocalDofScale(0.0f), 1.0f, 1e-6f) &&
+               Near(FocalDofScale(-24.0f), 1.0f, 1e-6f) &&
+               Near(FocalDofScale(nanVal), 1.0f, 1e-6f) &&
+               Near(FocalDofScale(infVal), 1.0f, 1e-6f),
+           "optics.dof_focal_scale_invalid_fallback");
+
+    // Strictly monotonic scale across all 9 ShutterSix stops and clamped outside [12, 600].
+    const float s12  = FocalDofScale(12.0f);
+    const float s35  = FocalDofScale(35.0f);
+    const float s50  = FocalDofScale(50.0f);
+    const float s85  = FocalDofScale(85.0f);
+    const float s135 = FocalDofScale(135.0f);
+    const float s300 = FocalDofScale(300.0f);
+    const float s600 = FocalDofScale(600.0f);
+    Expect(s12 < s35 && s35 < s50 && s50 < s85 && s85 < s135 && s135 < s300 && s300 < s600,
+           "optics.dof_focal_scale_monotonic");
+    Expect(Near(FocalDofScale(4.0f), s12, 1e-6f) && Near(FocalDofScale(1200.0f), s600, 1e-6f),
+           "optics.dof_focal_scale_clamped_bounds");
+
+    // Circle of Confusion scales monotonically with focal length (evaluated at f/5.6 so 12..300 mm stay unsaturated).
+    constexpr float kFocus = 0.0065f; // 6.5 m
+    constexpr float kSky = 1.0f;
+    constexpr float kMaxBlur = 18.0f;
+    const float c12  = ComputeOpticalDofCoC(kSky, kFocus, 5.6f, kMaxBlur, 12.0f);
+    const float c35  = ComputeOpticalDofCoC(kSky, kFocus, 5.6f, kMaxBlur, 35.0f);
+    const float c50  = ComputeOpticalDofCoC(kSky, kFocus, 5.6f, kMaxBlur, 50.0f);
+    const float c85  = ComputeOpticalDofCoC(kSky, kFocus, 5.6f, kMaxBlur, 85.0f);
+    const float c135 = ComputeOpticalDofCoC(kSky, kFocus, 5.6f, kMaxBlur, 135.0f);
+    const float c300 = ComputeOpticalDofCoC(kSky, kFocus, 5.6f, kMaxBlur, 300.0f);
+    Expect(c12 < c35 && c35 < c50 && c50 < c85 && c85 < c135 && c135 < c300,
+           "optics.dof_coc_focal_monotonic");
+    Expect(Near(ComputeOpticalDofCoC(kSky, kFocus, 2.8f, kMaxBlur, 50.0f),
+                ComputeOpticalDofCoC(kSky, kFocus, 2.8f, kMaxBlur), 1e-6f),
+           "optics.dof_coc_50mm_matches_default");
+
+    // Focus plane stays razor sharp (0 px CoC) across all focal lengths, and maxBlur clamps telephoto extremes.
+    bool allZeroAtFocus = true;
+    for (float mm : {12.0f, 35.0f, 50.0f, 85.0f, 135.0f, 300.0f, 600.0f}) {
+        if (!Near(ComputeOpticalDofCoC(kFocus, kFocus, 1.4f, kMaxBlur, mm), 0.0f, 1e-5f)) {
+            allZeroAtFocus = false;
+        }
+    }
+    Expect(allZeroAtFocus, "optics.dof_coc_focus_plane_zero_all_focals");
+
+    const float cExtreme = ComputeOpticalDofCoC(kSky, kFocus, 1.2f, kMaxBlur, 600.0f);
+    Expect(cExtreme >= 0.0f && cExtreme <= kMaxBlur && Near(cExtreme, kMaxBlur, 1e-5f),
+           "optics.dof_coc_clamped_to_max_blur");
+
+    // Close focus at 0.5 m (depth 0.0005) is preserved without clamping up to 1.0 m (0.001).
+    Expect(Near(ComputeOpticalDofCoC(0.0005f, 0.0005f, 1.4f, kMaxBlur, 50.0f), 0.0f, 1e-5f) &&
+               ComputeOpticalDofCoC(0.001f, 0.0005f, 1.4f, kMaxBlur, 50.0f) > 0.0f,
+           "optics.dof_coc_close_focus_05m");
+
+    std::cout << "[PASS] Focal-coupled Optical DoF\n";
+}
+
+void TestDofFocusDistanceMeters() {
+    using namespace s6::optics;
+
+    Expect(Near(kDofDepthFarPlane, 1000.0f, 1e-5f) &&
+               Near(kDefaultDofNearClipMeters, 0.05f, 1e-5f),
+           "optics.dof_far_plane_and_default_near_clip");
+
+    // Live-calibrated GTA VI 1.0.2.1 Reverse-Z measurements at ~1.88 m across three near_clip values.
+    const float m005 = NormalizedDepthToMeters(0.035289f, 0.05f);
+    const float m015 = NormalizedDepthToMeters(0.011394f, 0.15f);
+    const float m050 = NormalizedDepthToMeters(0.002750f, 0.50f);
+    Expect(Near(m005, 1.879f, 0.002f) &&
+               Near(m015, 1.879f, 0.002f) &&
+               Near(m050, 1.879f, 0.002f) &&
+               Near(m005, m015, 0.002f) &&
+               Near(m015, m050, 0.002f),
+           "optics.dof_reverse_z_calibrated_gtavi");
+
+    // Default nearClip (0.05 m) matches explicit 0.05 m call.
+    Expect(Near(NormalizedDepthToMeters(0.035289f), m005, 1e-6f),
+           "optics.dof_default_near_clip_matches");
+
+    // Round-trip meters -> depth -> meters across near_clip = 0.05, 0.15, 0.50 m.
+    for (float nc : {0.05f, 0.15f, 0.50f}) {
+        const float minM = MinDofFocusMetersForNearClip(nc);
+        for (float m : {minM, 1.0f, 1.88f, 3.88f, 10.0f, 50.0f, 200.0f, 500.0f}) {
+            const float d = MetersToNormalizedDepth(m, nc);
+            const float rtM = NormalizedDepthToMeters(d, nc);
+            Expect(Near(rtM, m, 1e-2f), "optics.dof_meters_roundtrip");
+            const float rtD = MetersToNormalizedDepth(rtM, nc);
+            Expect(Near(rtD, d, 1e-5f), "optics.dof_depth_roundtrip");
+        }
+    }
+
+    // Clamping, singularity (d == 1.0), nearClip clamp, and NaN safety.
+    const float nanVal = std::numeric_limits<float>::quiet_NaN();
+    Expect(Near(NormalizedDepthToMeters(-1.0f, 0.05f), 0.2f, 1e-4f) &&
+               Near(NormalizedDepthToMeters(0.0f, 0.05f), 0.2f, 1e-4f) &&
+               Near(NormalizedDepthToMeters(1.0f, 0.05f), 500.0f, 1e-3f) &&
+               Near(NormalizedDepthToMeters(2.5f, 0.05f), 500.0f, 1e-3f) &&
+               Near(NormalizedDepthToMeters(nanVal, 0.05f), 0.2f, 1e-4f) &&
+               Near(NormalizedDepthToMeters(0.035289f, nanVal), m005, 1e-5f),
+           "optics.dof_depth_to_meters_clamping");
+    Expect(MetersToNormalizedDepth(-5.0f, 0.05f) >= kMinDofFocusDepth &&
+               Near(NormalizedDepthToMeters(MetersToNormalizedDepth(-5.0f, 0.05f), 0.05f), 0.2f, 1e-3f) &&
+               Near(NormalizedDepthToMeters(MetersToNormalizedDepth(0.1f, 0.50f), 0.50f), 0.55f, 1e-3f) &&
+               Near(NormalizedDepthToMeters(MetersToNormalizedDepth(5000.0f, 0.05f), 0.05f), 500.0f, 1e-2f) &&
+               Near(NormalizedDepthToMeters(MetersToNormalizedDepth(nanVal, 0.05f), 0.05f), 0.2f, 1e-3f),
+           "optics.dof_meters_to_depth_clamping");
+    Expect(Near(ClampDofNearClip(0.001f), 0.01f, 1e-6f) &&
+               Near(ClampDofNearClip(20.0f), 5.0f, 1e-6f) &&
+               Near(ClampDofNearClip(nanVal), 0.05f, 1e-6f),
+           "optics.dof_near_clip_clamping");
+
+    std::cout << "[PASS] DoF focus distance in meters\n";
 }
 
 // ============================================================================
@@ -1518,6 +1641,8 @@ int RunShutterSixUnitTests() {
     std::filesystem::create_directories(tempDir, ec);
 
     TestOpticsMath();
+    TestFocalCoupledOpticalDof();
+    TestDofFocusDistanceMeters();
     TestSplinePaths(tempDir);
     TestShotPresets(tempDir);
     TestLightRigs(tempDir);

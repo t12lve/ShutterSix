@@ -30,6 +30,7 @@ struct OpticsUniforms {
     reshade::api::effect_uniform_variable dofEnabled{};
     reshade::api::effect_uniform_variable dofFocusDist{};
     reshade::api::effect_uniform_variable dofAperture{};
+    reshade::api::effect_uniform_variable focalMm{};
     reshade::api::effect_uniform_variable dofFocusPoint{};
     reshade::api::effect_uniform_variable dofUseClickFocus{};
     reshade::api::effect_uniform_variable dofMaxBlur{};

@@ -35,7 +35,7 @@ struct SessionControls {
 
     // Timestop / Slow-Mo / Frame-Skip
     bool timePaused = false;
-    bool hardPause = true;         // true = SET_GAME_PAUSED, false = 0.0001x time scale fallback
+    bool hardPause = false;        // false = script-safe 0.0001x (keeps Esc+R Photo Mode reachable); true = SET_GAME_PAUSED
     bool cutsceneAutoPause = true; // auto-enable safe 0.0001x slow-time when opening FreeCam in a cutscene
     float timeScale = 1.0f;        // [0.01..4.0]
     int pendingFrameSkips = 0;     // +1..+10 frames
@@ -205,6 +205,9 @@ public:
 
     // Who a stage element goes around (s6::stage::Request::around). false = not there.
     bool StageSubject(const vise_host_api_v1* host, int around, s6::stage::Subject& out) const noexcept;
+
+    // Live world position of the active camera (FreeCam when active, else rendered / gameplay camera).
+    vise::Vec3 ActiveCameraPos(const vise_host_api_v1* host) const noexcept;
 
 private:
     struct PendingTeleport {

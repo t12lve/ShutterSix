@@ -503,9 +503,22 @@ void RenderCameraTab(RangefinderViewModel& vm, const RangefinderCallbacks& cb, f
     }
     if (vm.opticalDofEnabled) {
         ImGui::SetNextItemWidth(availW);
-        if (ImGui::SliderFloat("##dof_dist", &vm.dofFocusDist, 0.001f, 1.0f, "Focus Dist %.3f", ImGuiSliderFlags_Logarithmic)) {
+        const float minFocusMeters = s6::optics::MinDofFocusMetersForNearClip(vm.nearClip);
+        float focusMeters = s6::optics::NormalizedDepthToMeters(vm.dofFocusDist, vm.nearClip);
+        const char* focusFmt = (focusMeters < 10.0f) ? "Focus Distance %.2f m"
+                                                     : "Focus Distance %.1f m";
+        if (ImGui::SliderFloat("##dof_dist", &focusMeters,
+                               minFocusMeters,
+                               s6::optics::kMaxDofFocusMeters,
+                               focusFmt,
+                               ImGuiSliderFlags_Logarithmic)) {
+            vm.dofFocusDist = s6::optics::MetersToNormalizedDepth(focusMeters, vm.nearClip);
             vm.dofFocusUv[0] = vm.dofFocusUv[1] = 0.5f; // back from click-to-focus to the slider
             MarkDirty(cb);
+        }
+        if (ImGui::IsItemHovered()) {
+            ImGui::SetTooltip("Focus distance in meters (%.2f m - %.0f m, calibrated to near clip %.2f m).\nDragging overrides Click-to-Focus; Ctrl+Click to type an exact value.",
+                              minFocusMeters, s6::optics::kMaxDofFocusMeters, s6::optics::ClampDofNearClip(vm.nearClip));
         }
         // Quick photographic aperture stops (matches ShutterSix_Optics thin-lens curve).
         constexpr float kApertureStops[] = { 1.4f, 2.8f, 5.6f, 8.0f, 16.0f };
@@ -616,12 +629,33 @@ void RenderCameraTab(RangefinderViewModel& vm, const RangefinderCallbacks& cb, f
         }
         if (ImGui::IsItemHovered()) {
             ImGui::SetTooltip(vm.slots[i].valid
-                                  ? "Slot %d: %.0f mm (Click recall / Ctrl+Click overwrite)"
-                                  : "Slot %d: Empty (Ctrl+Click save current)",
+                                  ? "Click to recall slot %d (%.0f mm)\nCtrl+Click to overwrite"
+                                  : "Slot %d: Empty (click Save below or Ctrl+Click)",
                               i + 1, vm.slots[i].focalMm);
         }
         ImGui::PopID();
     }
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(2.0f * scale, std::round(3.0f * scale)));
+    for (int i = 0; i < 5; ++i) {
+        if (i > 0) {
+            ImGui::SameLine();
+        }
+        ImGui::PushID(200 + i);
+        ImGui::PushStyleColor(ImGuiCol_Text, Palette::kInkSecondary);
+        const bool savePressed = ImGui::Button("Save", ImVec2(slotW, 0.0f));
+        ImGui::PopStyleColor();
+        if (savePressed && cb.onSaveSlot) {
+            cb.onSaveSlot(i);
+        }
+        if (ImGui::IsItemHovered()) {
+            ImGui::SetTooltip(vm.slots[i].valid
+                                  ? "Click to save current camera to slot %d (overwrites %.0f mm)"
+                                  : "Click to save current camera to slot %d",
+                              i + 1, vm.slots[i].focalMm);
+        }
+        ImGui::PopID();
+    }
+    ImGui::PopStyleVar();
 
     DrawSectionHeader("Movement", scale);
     ImGui::SetNextItemWidth(availW);
@@ -1189,6 +1223,11 @@ void RenderPeopleTab(RangefinderViewModel& vm,
     if (ImGui::Button("Turn +15", ImVec2(quarterW, 0.0f))) studio(StudioOp::Move, actor, 0, 0.0f, 0.0f, 15.0f);
     ImGui::SameLine();
     if (ImGui::Button("Face Camera", ImVec2(halfW, 0.0f))) studio(StudioOp::FaceCamera, actor);
+    if (ImGui::Button("Look at Camera", ImVec2(halfW, 0.0f))) studio(StudioOp::LookAtCamera, actor, 1);
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Turns the head and eyes toward the current camera position.");
+    ImGui::SameLine();
+    if (ImGui::Button("Clear Look", ImVec2(halfW, 0.0f))) studio(StudioOp::LookAtCamera, actor, 0);
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Stops looking at the camera and returns the gaze to normal.");
     ImGui::BeginDisabled(castCount == 0);
     if (ImGui::Button("Apply to Everyone", ImVec2(availW, 0.0f))) studio(StudioOp::Everyone, actor);
     if (ImGui::IsItemHovered()) ImGui::SetTooltip("Everyone takes the pose and the expression of the selected person.");

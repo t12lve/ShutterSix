@@ -7,14 +7,32 @@
 #include "../paths/spline_path.h"
 #include "stage.h"
 
+#include <algorithm>
+#include <array>
 #include <cstddef>
 #include <filesystem>
+#include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace s6::world {
 
 inline constexpr std::size_t kMaxScenes = 32; // size of a list in the drawer (s6::drawer::kMaxNames)
+
+// Vehicle headlights: index matches SessionControls::headlights (0 = game, 1 = on, 2 = off).
+inline constexpr std::array<const char*, 3> kHeadlightNames = { "game", "on", "off" };
+
+inline const char* HeadlightsId(int state) noexcept {
+    return kHeadlightNames[static_cast<std::size_t>(std::clamp(state, 0, 2))];
+}
+
+inline std::optional<int> FindHeadlights(std::string_view name) noexcept {
+    for (int i = 0; i < static_cast<int>(kHeadlightNames.size()); ++i) {
+        if (name == kHeadlightNames[static_cast<std::size_t>(i)]) return i;
+    }
+    return std::nullopt;
+}
 
 // A ped of the studio. The names are those of the MCP commands (kPedModels, kPoses, kFaces).
 struct SceneActor {
@@ -38,12 +56,13 @@ struct Scene {
 
     s6::paths::PathNode camera{}; // position, angles and FOV only
 
-    // Sky. The names are those of the MCP commands, never list positions.
+    // Sky & World. The names are those of the MCP commands, never list positions.
     float timeOfDayHours = 12.0f;
     float timeCycleSpeed = 0.0f;
     std::string weather = "game";
     float wetness = -1.0f; // < 0 = the game decides
     float puddles = -1.0f;
+    std::string headlights = "game";
 
     // Look
     std::string photoFilter = "off";

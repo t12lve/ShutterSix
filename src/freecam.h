@@ -118,7 +118,7 @@ void SetFoliageLodPersist(bool enabled);
 void SetNativeDofDisabled(bool disabled);
 void SetRemoveLetterbox(bool removed);
 void ToggleTimestop();
-void SetTimestop(bool paused, bool hardPause = true);
+void SetTimestop(bool paused, bool hardPause = false);
 void SetCutsceneAutoPause(bool enabled);
 void SetPhotoFilter(int index, float strength);
 void SetFrameGuides(int presetIndex, bool ruleOfThirds, bool centerMark);
@@ -143,6 +143,7 @@ void PlayPose(int actor, int pose); // s6::world::kPoses, 0 stops it
 void PlayFace(int actor, int face); // s6::world::kFaces, 0 gives the face back to the game
 void CopyPoseToEveryone(int actor); // the pose and the expression of that actor, for the character and the whole cast
 void TurnToCamera(int actor);
+void LookAtCamera(int actor, bool enable);
 void MoveActor(int actor, float right, float forward, float turnDeg); // metres, as the camera sees them
 void AddPed(int model, bool atCamera); // s6::world::kPedModels. In front of the camera, or beside the character
 void RemovePed(int actor);

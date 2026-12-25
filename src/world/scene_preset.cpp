@@ -44,6 +44,7 @@ json SceneToJson(const Scene& s) {
             { "weather", s.weather },
             { "wetness", s.wetness },
             { "puddles", s.puddles },
+            { "headlights", s.headlights },
         } },
         { "look", {
             { "photoFilter", s.photoFilter },
@@ -98,6 +99,7 @@ Scene SceneFromJson(const json& j) {
     s.weather = sky.value("weather", s.weather);
     s.wetness = sky.value("wetness", s.wetness);
     s.puddles = sky.value("puddles", s.puddles);
+    s.headlights = sky.value("headlights", s.headlights);
 
     const json& look = j.contains("look") ? j.at("look") : none;
     s.photoFilter = look.value("photoFilter", s.photoFilter);

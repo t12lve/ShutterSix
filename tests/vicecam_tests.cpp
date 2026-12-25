@@ -25,6 +25,7 @@
 #include "tick_arbiter.h"
 #include "ui/drawer_state.h"
 #include "waypoints.h"
+#include "world/scene_preset.h"
 
 #include <intrin.h>
 
@@ -437,6 +438,10 @@ void TestInlineHookChaining() {
 
 // ------------------------------------------------------------------ RageCamSession mock native tests
 
+#if defined(_MSC_VER)
+#  pragma warning(push)
+#  pragma warning(disable : 4324) // MockWorld embeds alignas(16) LookAtDesc for ABI capture
+#endif
 struct MockWorld {
     bool playerValid = true;
     bool inVehicle = false;
@@ -531,6 +536,17 @@ struct MockWorld {
     int faceCalls = 0;
     uint32_t lastFaceClip = 0u;
     int dictsRemoved = 0;
+    int lookAtTaskCalls = 0;
+    int lookAtIkCalls = 0;
+    int clearLookAtCalls = 0;
+    uint32_t lastLookAtTaskCells = 0u;
+    uint32_t lastLookAtIkCells = 0u;
+    int32_t lastLookAtPriority = 0;
+    bool lastLookAtAligned = false;
+    bool lastLookAtIkAligned = false;
+    vc::LookAtDesc lastLookAtTaskDesc{};
+    vc::LookAtDesc lastLookAtIkDesc{};
+    vise::NativeHandle lastClearLookAtPed{};
     struct Prop {
         vise::NativeHandle handle{};
         vise::Vec3 pos{};
@@ -548,6 +564,9 @@ struct MockWorld {
     std::vector<Prop> props; // objects, ours and those of the game
     int script = 0;          // our tick runs in one script of the game, then in another
 };
+#if defined(_MSC_VER)
+#  pragma warning(pop)
+#endif
 
 vise::Vec3 UnpackVec3Args(const uint64_t* args) {
     return {
@@ -705,6 +724,39 @@ vise_status_t VISE_CALL MockInvokeNative(void* user, uint64_t hash, vise_native_
     if (hash == N::TASK::CLEAR_PED_TASKS_IMMEDIATELY) {
         ++m->clearTasksCalls;
         m->scenario = 0u;
+        return VISE_OK;
+    }
+    if (hash == N::TASK::TASK_LOOK_AT_ENTITY) {
+        if (ctx->arg_count != 8u || ctx->args[2] == 0u || ctx->args[3] != 0u) {
+            return VISE_ERR_INVALID_ARG;
+        }
+        m->lastLookAtTaskCells = ctx->arg_count;
+        m->lastLookAtAligned = (ctx->args[2] & 0xFu) == 0u;
+        m->lastLookAtPriority = static_cast<int32_t>(ctx->args[4]);
+        std::memcpy(&m->lastLookAtTaskDesc,
+                    reinterpret_cast<const void*>(static_cast<uintptr_t>(ctx->args[2])),
+                    sizeof(vc::LookAtDesc));
+        ++m->lookAtTaskCalls;
+        return VISE_OK;
+    }
+    if (hash == N::IK::_INVERSE_KINEMATICS_REQUEST_LOOK_AT) {
+        if (ctx->arg_count != 3u || ctx->args[2] == 0u) {
+            return VISE_ERR_INVALID_ARG;
+        }
+        m->lastLookAtIkCells = ctx->arg_count;
+        m->lastLookAtIkAligned = (ctx->args[2] & 0xFu) == 0u;
+        std::memcpy(&m->lastLookAtIkDesc,
+                    reinterpret_cast<const void*>(static_cast<uintptr_t>(ctx->args[2])),
+                    sizeof(vc::LookAtDesc));
+        ++m->lookAtIkCalls;
+        return VISE_OK;
+    }
+    if (hash == N::TASK::TASK_CLEAR_LOOK_AT) {
+        if (ctx->arg_count != 2u) {
+            return VISE_ERR_INVALID_ARG;
+        }
+        m->lastClearLookAtPed = { ctx->args[0], ctx->args[1] };
+        ++m->clearLookAtCalls;
         return VISE_OK;
     }
     if (hash == N::ENTITY::SET_ENTITY_HEADING) {
@@ -2412,6 +2464,62 @@ void TestHeadlights() {
     CHECK(world.headlightCalls == calls);
 }
 
+void TestSceneHeadlightsPersistence() {
+    using namespace s6::world;
+    CHECK(std::string_view(HeadlightsId(0)) == "game");
+    CHECK(std::string_view(HeadlightsId(1)) == "on");
+    CHECK(std::string_view(HeadlightsId(2)) == "off");
+    CHECK(std::string_view(HeadlightsId(-5)) == "game" && std::string_view(HeadlightsId(99)) == "off");
+    CHECK(FindHeadlights("game") == 0 && FindHeadlights("on") == 1 && FindHeadlights("off") == 2);
+    CHECK(!FindHeadlights("high_beam").has_value());
+
+    const std::filesystem::path dir = TempDir(L"vicecam_scene_headlights_tests");
+    const std::filesystem::path file = dir / "ShutterSixScenes.json";
+
+    Scene sOn{};
+    sOn.name = "Headlights On";
+    sOn.headlights = "on";
+    sOn.hasPlayer = true;
+    Scene sOff{};
+    sOff.name = "Headlights Off";
+    sOff.headlights = "off";
+    Scene sGame{};
+    sGame.name = "Headlights Game";
+    sGame.headlights = "game";
+
+    std::string err;
+    CHECK(SaveScenesJson(file, { sOn, sOff, sGame }, &err));
+    std::vector<Scene> loaded;
+    CHECK(LoadScenesJson(file, loaded, &err) && loaded.size() == 3u);
+    CHECK(loaded[0].headlights == "on" && loaded[1].headlights == "off" && loaded[2].headlights == "game");
+
+    const float dst[3]{ 50.0f, 60.0f, 10.0f };
+    CHECK(MoveSceneTo(loaded[0], dst, 1.0f).headlights == "on");
+
+    // Legacy scene JSON without "headlights" (and one without "sky" at all) must load cleanly with default "game".
+    const std::filesystem::path legacyFile = dir / "legacy_scenes.json";
+    WriteText(legacyFile,
+              R"({
+  "schemaVersion": 1,
+  "scenes": [
+    {
+      "name": "Legacy With Sky",
+      "camera": { "pos": [1.0, 2.0, 3.0], "pitch": 0.0, "yaw": 90.0, "roll": 0.0, "vFovDeg": 45.0 },
+      "sky": { "timeOfDayHours": 22.0, "timeCycleSpeed": 0.0, "weather": "rain", "wetness": 0.5, "puddles": 0.3 }
+    },
+    {
+      "name": "Legacy Minimal",
+      "camera": { "pos": [4.0, 5.0, 6.0], "pitch": 0.0, "yaw": 0.0, "roll": 0.0, "vFovDeg": 50.0 }
+    }
+  ]
+})");
+    loaded.clear();
+    CHECK(LoadScenesJson(legacyFile, loaded, &err) && loaded.size() == 2u);
+    CHECK(loaded[0].name == "Legacy With Sky" && loaded[0].weather == "rain" &&
+          Near(loaded[0].wetness, 0.5f) && loaded[0].headlights == "game");
+    CHECK(loaded[1].name == "Legacy Minimal" && loaded[1].headlights == "game");
+}
+
 void TestCastLivesInPhotoMode() {
     FakePhotoImage img;
     CHECK(img.Install());
@@ -2565,6 +2673,187 @@ void TestCastLivesInPhotoMode() {
     pause.Menus() = 0;
     vc::rage::photo_pause::Uninstall();
     CHECK(pause.Clothes(false) && pause.Lock() == 0x04u && pause.UserPauseOn() == 0u);
+
+    // Native Photo Mode + FreeCam + Timestop (0.0001x): releasing Photo Mode locks for a pose must also restore
+    // timescale 1.0f while settling (even though enteredPauseFlags_ != 0), then re-engage 0.0001x without SET_GAME_PAUSED.
+    {
+        CHECK(pause.Install());
+        pause.Lock() = 0x05u;
+        pause.Menus() = 1;
+        pause.UserPause() = 1u;
+        pause.UserPauseOn() = 0u;
+        pause.UserPauseOff() = 0u;
+        pause.PhotoState() = vc::rage::photo_pause::kPhotoStateOpen;
+        syncPauseFlags();
+        img.SetDirActive(true);
+        img.SetRenderedDir(img.dir);
+        img.EngineFrame();
+
+        vc::RageCamSession heldSession;
+        heldSession.Studio().spawner = FakeSpawner::Reset(world);
+        CHECK(heldSession.Activate(&host, cfg));
+        CHECK(heldSession.Snapshot().photoModeLive && heldSession.Snapshot().nativePaused);
+
+        vc::SessionControls held{};
+        held.timePaused = true;
+        held.hardPause = true;
+        const int gpTrueBefore = world.gamePausedTrueCalls;
+        const int gpFalseBefore = world.gamePausedFalseCalls;
+        const auto tickHeld = [&](int ticks) {
+            for (int i = 0; i < ticks; ++i) {
+                img.EngineFrame();
+                heldSession.Tick(&host, vc::CamInput{}, cfg, held, 0.1f);
+                syncPauseFlags();
+            }
+        };
+        tickHeld(2);
+        CHECK(Near(world.lastTimeScale, 0.0001f));
+        CHECK(world.gamePausedTrueCalls == gpTrueBefore && world.gamePausedFalseCalls == gpFalseBefore);
+
+        CHECK(heldSession.Studio().SetPose(vc::StudioCast::kCharacter, 1) == nullptr);
+        tickHeld(1); // StudioCast requests settle window
+        tickHeld(1); // StepPhotoLocks opens locks and StepTimeAndPause restores 1.0x timescale
+        CHECK(pause.Lock() == 0x04u && pause.UserPause() == 0u && pause.Clothes(true));
+        CHECK(Near(world.lastTimeScale, 1.0f)); // fails with enteredPauseFlags_ == 0u alone
+        CHECK(world.gamePausedTrueCalls == gpTrueBefore && world.gamePausedFalseCalls == gpFalseBefore);
+
+        tickHeld(30); // pose settles -> Photo Mode locks close and 0.0001x Timestop resumes
+        CHECK(pause.Lock() == 0x05u && pause.UserPause() == 1u && pause.Clothes(false));
+        CHECK(Near(world.lastTimeScale, 0.0001f));
+        CHECK(world.gamePausedTrueCalls == gpTrueBefore && world.gamePausedFalseCalls == gpFalseBefore);
+
+        heldSession.Deactivate(&host, cfg);
+    }
+}
+
+void TestLookAtCamera() {
+    // 1. Binary-verified 1.0.2.1 LookAtDesc layout, alignment, and engine default table.
+    static_assert(alignof(vc::LookAtDesc) == 16u && sizeof(vc::LookAtDesc) == 0x80u);
+    static_assert(offsetof(vc::LookAtDesc, entity) == 0x10u && offsetof(vc::LookAtDesc, boneTag) == 0x20u &&
+                  offsetof(vc::LookAtDesc, flags) == 0x24u && offsetof(vc::LookAtDesc, durationMs) == 0x2Cu &&
+                  offsetof(vc::LookAtDesc, ikPriority) == 0x30u && offsetof(vc::LookAtDesc, defaults) == 0x34u);
+    const vc::LookAtDesc sample = vc::MakeLookAtDesc({ 1.5f, -2.5f, 3.25f });
+    constexpr uint32_t kExpectedDefaults[16] = { 1u, 1u, 1u, 0u, 3u, 2u, 2u, 0u, 0u, 0u, 3u, 2u, 3u, 3u, 0u, 0u };
+    CHECK(Near3(sample.pos, 1.5f, -2.5f, 3.25f) && sample.pos[3] == 0.0f &&
+          sample.entity.lo == 0u && sample.entity.hi == 0u && sample.boneTag == -1 && sample.flags == 0u &&
+          sample.durationMs == -1 && sample.ikPriority == 3u &&
+          std::memcmp(sample.defaults, kExpectedDefaults, sizeof(kExpectedDefaults)) == 0);
+
+    // 2. ActiveCameraPos resolves rendered cam when FreeCam is off (e.g. Native Photo Mode), gameplay cam fallback,
+    //    and FreeCam pose when active.
+    FakePhotoImage img;
+    CHECK(img.Install());
+    FakePauseImage pause;
+    CHECK(pause.Install());
+    MockWorld world{};
+    world.hasFinalRenderedCam = true; // finalCamPos = {80, 90, 12}
+    const vise_host_api_v1 host = MakeMockHost(world);
+    const vc::Config cfg{};
+    vc::RageCamSession session;
+    session.Studio().spawner = FakeSpawner::Reset(world);
+
+    const vise::Vec3 renderedPos = session.ActiveCameraPos(&host);
+    CHECK(Near(renderedPos.x, 80.0f) && Near(renderedPos.y, 90.0f) && Near(renderedPos.z, 12.0f));
+    world.hasFinalRenderedCam = false;
+    const vise::Vec3 gameplayPos = session.ActiveCameraPos(&host); // gameplayCamPos = {12, 18, 32}
+    CHECK(Near(gameplayPos.x, 12.0f) && Near(gameplayPos.y, 18.0f) && Near(gameplayPos.z, 32.0f));
+    world.hasFinalRenderedCam = true;
+
+    // 3. Native Photo Mode + FreeCam + Timestop (0.0001x):
+    //    refused in vehicle, binary-verified ABI + settle wake/re-freeze on foot, no wake on camera move,
+    //    and TASK_CLEAR_LOOK_AT + brief clear settle on ClearLookAt.
+    const auto syncPauseFlags = [&] {
+        pause.ApplyLatches();
+        world.pauseStateFlags = (pause.Menus() != 0 ? 0x80u : 0u) | ((pause.Lock() & 1u) != 0u ? 0x01u : 0u) |
+                                (pause.UserPause() != 0u ? 0x02u : 0u);
+    };
+    pause.Lock() = 0x05u;
+    pause.Menus() = 1;
+    pause.UserPause() = 1u;
+    pause.PhotoState() = vc::rage::photo_pause::kPhotoStateOpen;
+    syncPauseFlags();
+    img.SetDirActive(true);
+    img.SetRenderedDir(img.dir);
+    img.EngineFrame();
+
+    CHECK(session.Activate(&host, cfg));
+    CHECK(session.SetPose(&host, cfg, 14.0f, 22.0f, 31.5f, 0.0f, 180.0f, 0.0f, 50.0f, 0.05f, false));
+    const vise::Vec3 activePos = session.ActiveCameraPos(&host);
+    CHECK(Near(activePos.x, 14.0f) && Near(activePos.y, 22.0f) && Near(activePos.z, 31.5f));
+
+    vc::SessionControls held{};
+    held.timePaused = true;
+    held.hardPause = true;
+    const auto tickHeld = [&](int ticks) {
+        for (int i = 0; i < ticks; ++i) {
+            img.EngineFrame();
+            session.Tick(&host, vc::CamInput{}, cfg, held, 0.1f);
+            syncPauseFlags();
+        }
+    };
+    tickHeld(2);
+    CHECK(Near(world.lastTimeScale, 0.0001f));
+
+    world.inVehicle = true;
+    tickHeld(1);
+    const char* whyVeh = session.Studio().SetLookAtCamera(vc::StudioCast::kCharacter, activePos);
+    CHECK(whyVeh && std::string_view(whyVeh) == "IN A VEHICLE: DO THIS BEFORE PHOTO MODE");
+    const char* whyVehClear = session.Studio().ClearLookAt(vc::StudioCast::kCharacter);
+    CHECK(whyVehClear && std::string_view(whyVehClear) == "IN A VEHICLE: DO THIS BEFORE PHOTO MODE");
+    tickHeld(2);
+    CHECK(pause.Lock() == 0x05u && world.lookAtTaskCalls == 0 && world.clearLookAtCalls == 0);
+    world.inVehicle = false;
+    tickHeld(1);
+
+    CHECK(session.Studio().SetLookAtCamera(vc::StudioCast::kCharacter, activePos) == nullptr);
+    tickHeld(1);
+    CHECK(world.lookAtTaskCalls == 1 && world.lastLookAtTaskCells == 8u && world.lastLookAtAligned &&
+          world.lastLookAtPriority == vc::StudioCast::kLookAtPriority &&
+          Near3(world.lastLookAtTaskDesc.pos, 14.0f, 22.0f, 31.5f) &&
+          world.lastLookAtTaskDesc.entity.lo == 0u && world.lastLookAtTaskDesc.entity.hi == 0u &&
+          world.lastLookAtTaskDesc.boneTag == -1 && world.lastLookAtTaskDesc.flags == 0u &&
+          world.lastLookAtTaskDesc.durationMs == -1 && world.lastLookAtTaskDesc.ikPriority == 3u &&
+          std::memcmp(world.lastLookAtTaskDesc.defaults, kExpectedDefaults, sizeof(kExpectedDefaults)) == 0);
+
+    tickHeld(3); // locks open, timescale 1.0x, running tick submits IK look-at
+    CHECK(pause.Lock() == 0x04u && pause.UserPause() == 0u && Near(world.lastTimeScale, 1.0f));
+    CHECK(world.lookAtIkCalls >= 1 && world.lastLookAtIkCells == 3u && world.lastLookAtIkAligned &&
+          Near3(world.lastLookAtIkDesc.pos, 14.0f, 22.0f, 31.5f) && world.lastLookAtIkDesc.ikPriority == 3u);
+    CHECK(world.gamePausedTrueCalls == 0 && world.gamePausedFalseCalls == 0);
+
+    tickHeld(15); // 1.0 s settle window ends -> locks close and 0.0001x resumes
+    CHECK(pause.Lock() == 0x05u && pause.UserPause() == 1u && Near(world.lastTimeScale, 0.0001f));
+    CHECK(world.gamePausedTrueCalls == 0 && world.gamePausedFalseCalls == 0);
+
+    // Moving the camera alone must NOT re-wake the frozen world.
+    CHECK(session.SetPose(&host, cfg, 18.0f, 25.0f, 33.0f, 0.0f, 160.0f, 0.0f, 50.0f, 0.05f, false));
+    const int ikBeforeMove = world.lookAtIkCalls;
+    tickHeld(5);
+    CHECK(pause.Lock() == 0x05u && pause.UserPause() == 1u && Near(world.lastTimeScale, 0.0001f) &&
+          world.lookAtIkCalls == ikBeforeMove);
+
+    // Clear Look: invokes TASK_CLEAR_LOOK_AT, stops IK calls, wakes briefly (~0.4 s), then re-freezes.
+    CHECK(session.Studio().ClearLookAt(vc::StudioCast::kCharacter) == nullptr);
+    tickHeld(1);
+    CHECK(world.clearLookAtCalls == 1 && world.lastClearLookAtPed.lo == world.pedHandle.lo &&
+          world.lastClearLookAtPed.hi == world.pedHandle.hi);
+    tickHeld(1);
+    CHECK(pause.Lock() == 0x04u && pause.UserPause() == 0u && Near(world.lastTimeScale, 1.0f));
+    tickHeld(8);
+    CHECK(pause.Lock() == 0x05u && pause.UserPause() == 1u && Near(world.lastTimeScale, 0.0001f) &&
+          world.lookAtIkCalls == ikBeforeMove && world.gamePausedTrueCalls == 0 && world.gamePausedFalseCalls == 0);
+
+    // 4. Release() (cutscene or session teardown) calls TASK_CLEAR_LOOK_AT.
+    CHECK(session.Studio().SetLookAtCamera(vc::StudioCast::kCharacter, activePos) == nullptr);
+    tickHeld(1);
+    CHECK(world.lookAtTaskCalls == 2);
+    const int clearsBeforeRelease = world.clearLookAtCalls;
+    world.cutscenePlaying = true;
+    session.Tick(&host, vc::CamInput{}, cfg, held, 0.1f);
+    CHECK(world.clearLookAtCalls == clearsBeforeRelease + 1 &&
+          world.lastClearLookAtPed.lo == world.pedHandle.lo && world.lastClearLookAtPed.hi == world.pedHandle.hi);
+    world.cutscenePlaying = false;
+    session.Deactivate(&host, cfg);
 }
 
 void TestStageInCutscene() {
@@ -3941,6 +4230,7 @@ int main() {
     TestStageInCutscene();
     TestPoseInHeldTime();
     TestHeadlights();
+    TestSceneHeadlightsPersistence();
     TestPedTaskMemory();
     TestCreationOutlivesScripts();
     TestClosestPedAndStudioLightAbis();
@@ -3949,6 +4239,7 @@ int main() {
     TestPhotoCamHook();
     TestSessionDrivesNativePhotoCam();
     TestCastLivesInPhotoMode();
+    TestLookAtCamera();
     TestStageInSession();
     TestSessionReleasesWhenGameRefusesScriptedCam();
     TestCutscenePhotoModeAndFilters();

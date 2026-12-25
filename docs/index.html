@@ -42,7 +42,7 @@
         "description": "Free GTA VI PC photo mod. Describe a shot and your AI agent frames, focuses and saves it over local MCP. FreeCam, 16-bit EXR, depth maps, 45 LUTs.",
         "applicationCategory": "MultimediaApplication",
         "operatingSystem": "Windows",
-        "softwareVersion": "0.9.0",
+        "softwareVersion": "0.10.0",
         "isAccessibleForFree": true,
         "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
         "license": "https://www.gnu.org/licenses/gpl-3.0.html",
@@ -132,7 +132,7 @@
           <h1 class="hero-title" data-i18n="hero_title">Turn GTA VI into a full-frame camera.</h1>
           <p class="hero-lede" data-i18n="hero_lede">Build a studio around your character, light it and fly the camera yourself. Or describe the photo in one sentence and your AI agent takes it. With 16-bit EXR, 45 LUTs and DLSS 5 filters.</p>
           <div class="hero-actions">
-            <a class="btn-primary" href="#install" data-i18n="hero_cta">Download v0.9.0</a>
+            <a class="btn-primary" href="#install" data-i18n="hero_cta">Download v0.10.0</a>
             <a class="btn-secondary" href="#mcp" data-i18n="hero_mcp">See the AI photographer</a>
           </div>
 
@@ -327,7 +327,7 @@
           <article class="feature">
             <div class="feature-copy">
               <h3 class="feature-title" data-i18n="f_pose_t">28 poses</h3>
-              <p class="feature-text" data-i18n="f_pose_d">Arms crossed, selfie, drink, dance, yoga, photographer on one knee. For the character you play and for the people you add. The four leaning poses need a wall. Added people also take a pose inside the game's Photo Mode. One button gives the selected pose and expression to everyone.</p>
+              <p class="feature-text" data-i18n="f_pose_d">Arms crossed, selfie, drink, dance, yoga, photographer on one knee. For the character you play and for the people you add. The four leaning poses need a wall. Added people also take a pose inside the game's Photo Mode. Look at Camera turns head and eyes toward the lens — standing, in a pose, or in Photo Mode. One button gives the selected pose and expression to everyone.</p>
               <p class="feature-where"><span class="kbd">Insert</span> <span class="kbd">People</span></p>
             </div>
             <div class="feature-media">
@@ -413,7 +413,7 @@
           <article class="feature">
             <div class="feature-copy">
               <h3 class="feature-title" data-i18n="f_scene_t">Saved scenes and studios</h3>
-              <p class="feature-text" data-i18n="f_scene_d">Save up to 32 scenes: camera, light, weather, look, poses, people and walls. Load one around your character anywhere on the map, or load only its studio.</p>
+              <p class="feature-text" data-i18n="f_scene_d">Save up to 32 scenes: camera, light, weather, headlights, look, poses, people and walls. Load one around your character anywhere on the map, or load only its studio.</p>
               <p class="feature-where"><span class="kbd">Insert</span> <span class="kbd">World</span></p>
             </div>
             <div class="feature-media">
@@ -727,7 +727,7 @@ capture_raw()</code></pre>
             </button>
             <figcaption>
               <h3 class="feature-title" data-i18n="c_blur_t">Lens blur</h3>
-              <p class="feature-text" data-i18n="c_blur_d">A 6-blade iris blurs the background from the real depth of the game. This one is at f/1.4.</p>
+              <p class="feature-text" data-i18n="c_blur_d">A 6-blade iris blurs the background from the real depth of the game, scaling with focal length and calibrated in meters. This one is at f/1.4.</p>
             </figcaption>
           </figure>
           <figure class="shot-figure">
@@ -866,7 +866,7 @@ capture_raw()</code></pre>
             <li><span data-i18n="lut_r4">Hotsampling presets plus native restore</span><span class="lut-count">4:5 to 8K</span></li>
             <li><span data-i18n="lut_r5">Studio Point and Spot rigs (JSON)</span><span class="lut-count">1800-12000K</span></li>
             <li><span data-i18n="lut_r6">Camera paths with your own points, speed and handheld shake</span><span class="lut-count">Motion</span></li>
-            <li><span data-i18n="lut_r7">Camera positions to save and recall</span><span class="lut-count">5 slots</span></li>
+            <li><span data-i18n="lut_r7">One-click camera positions to save and recall</span><span class="lut-count">5 slots</span></li>
             <li><span data-i18n="lut_r8">Gamepad laid out like a DJI remote</span><span class="lut-count">Mode 2</span></li>
             <li><span data-i18n="lut_r9">Every key can be changed in the drawer</span><span class="lut-count">Keys</span></li>
             <li><span data-i18n="lut_r10">FreeCam and Photo Mode inside cutscenes</span><span class="lut-count">End</span></li>
@@ -931,8 +931,8 @@ capture_raw()</code></pre>
         </div>
 
         <div class="install-box">
-          <span class="install-filename">ShutterSix-Setup-v0.9.0.exe</span>
-          <a class="btn-primary" href="https://github.com/t12lve/ShutterSix/releases" data-i18n="inst_btn">Download v0.9.0</a>
+          <span class="install-filename">ShutterSix-Setup-v0.10.0.exe</span>
+          <a class="btn-primary" href="https://github.com/t12lve/ShutterSix/releases" data-i18n="inst_btn">Download v0.10.0</a>
           <a class="btn-secondary" href="./GUIDE.html" data-i18n="inst_guide">Open HTML guide</a>
           <a class="tip-link" href="https://streamlabs.com/t12lve/tip" target="_blank" rel="noopener noreferrer" data-i18n="inst_tip">Tip any amount</a>
         </div>
@@ -942,7 +942,7 @@ capture_raw()</code></pre>
 
   <footer class="site-footer">
     <div class="container footer-inner">
-      <p class="footer-credits" data-i18n="foot_credits">ShutterSix v0.9.0 (GPL v3), forked from PEVsufferer/ViceCam. Credits: letilav0/VISE, CaullenOmdahl/vi-spectator-cam, ReShade 6.9.1, Dear ImGui, MinHook, tinyexr, stb_image_write, nlohmann/json, GITC-Uplift, OptiScaler-DLSSNR, OpenNR-ReShade, VODKA.</p>
+      <p class="footer-credits" data-i18n="foot_credits">ShutterSix v0.10.0 (GPL v3), forked from PEVsufferer/ViceCam. Credits: letilav0/VISE, CaullenOmdahl/vi-spectator-cam, ReShade 6.9.1, Dear ImGui, MinHook, tinyexr, stb_image_write, nlohmann/json, GITC-Uplift, OptiScaler-DLSSNR, OpenNR-ReShade, VODKA.</p>
       <div class="footer-links">
         <a href="https://github.com/t12lve/ShutterSix">GitHub</a>
         <a href="https://github.com/t12lve/ShutterSix/blob/main/README.md">English readme</a>
@@ -982,7 +982,7 @@ capture_raw()</code></pre>
           f_shape_t: "Eight shapes",
           f_shape_d: "Backgrounds to stand in front of, volumes to stand in. Each one has its size, place, colour and light. All of them are real objects of the game, so nothing is drawn over your subject. Plain Wall, Light Wall, Studio Cove, Colour Box, Tunnel, Cylinder and Dome share one colour. From outside a closed room you see the inside. Backlight puts two strong lamps behind your subject. Blinds, a window or leaves throw their shadows on the face, like a studio cucoloris.",
           f_pose_t: "28 poses",
-          f_pose_d: "Arms crossed, selfie, drink, dance, yoga, photographer on one knee. For the character you play and for the people you add. The four leaning poses need a wall. Added people also take a pose inside the game's Photo Mode. One button gives the selected pose and expression to everyone.",
+          f_pose_d: "Arms crossed, selfie, drink, dance, yoga, photographer on one knee. For the character you play and for the people you add. The four leaning poses need a wall. Added people also take a pose inside the game's Photo Mode. Look at Camera turns head and eyes toward the lens — standing, in a pose, or in Photo Mode. One button gives the selected pose and expression to everyone.",
           f_face_t: "13 facial expressions",
           f_face_d: "Smile, wink, kiss, anger, fear, eyes closed. The face changes, the pose stays.",
           f_cast_t: "A cast of up to 8 people",
@@ -990,7 +990,7 @@ capture_raw()</code></pre>
           f_sit_t: "Six ready-made situations",
           f_sit_d: "One click sets the people, their poses, the camera, the lights, the time and the weather. Change what you want, then save it as your own scene.",
           f_scene_t: "Saved scenes and studios",
-          f_scene_d: "Save up to 32 scenes: camera, light, weather, look, poses, people and walls. Load one around your character anywhere on the map, or load only its studio.",
+          f_scene_d: "Save up to 32 scenes: camera, light, weather, headlights, look, poses, people and walls. Load one around your character anywhere on the map, or load only its studio.",
           sh_1: "Moves towards the subject, or away from it.",
           sh_2: "Slides to the side.",
           sh_3: "Rises or comes down, and keeps the aim.",
@@ -1014,7 +1014,7 @@ capture_raw()</code></pre>
           c_lens_t: "Lenses from 12 to 600 mm",
           c_lens_d: "Same position, three lenses: 12, 35 and 85 mm.",
           c_blur_t: "Lens blur",
-          c_blur_d: "A 6-blade iris blurs the background from the real depth of the game. This one is at f/1.4.",
+          c_blur_d: "A 6-blade iris blurs the background from the real depth of the game, scaling with focal length and calibrated in meters. This one is at f/1.4.",
           c_wide_t: "Ultra-wide and fisheye",
           c_wide_d: "139° from top to bottom on this shot. Fisheye projections are there too.",
           c_stop_t: "Timestop",
@@ -1038,7 +1038,7 @@ capture_raw()</code></pre>
           cam_title: "Camera and light, function by function.",
           cam_note: "Real captures from the game. These twelve were graded and retouched afterwards in Photoshop.",
           lut_r6: "Camera paths with your own points, speed and handheld shake",
-          lut_r7: "Camera positions to save and recall",
+          lut_r7: "One-click camera positions to save and recall",
           lut_r8: "Gamepad laid out like a DJI remote",
           lut_r9: "Every key can be changed in the drawer",
           lut_r10: "FreeCam and Photo Mode inside cutscenes",
@@ -1081,7 +1081,7 @@ capture_raw()</code></pre>
           btn_play: "Resume backdrop",
           hero_title: "Turn GTA VI into a full-frame camera.",
           hero_lede: "Build a studio around your character, light it and fly the camera yourself. Or describe the photo in one sentence and your AI agent takes it. With 16-bit EXR, 45 LUTs and DLSS 5 filters.",
-          hero_cta: "Download v0.9.0",
+          hero_cta: "Download v0.10.0",
           hero_sim: "Captured live in GTA VI. Pick a focal length or an aperture to simulate it on this photo.",
           hero_cap: "Captured live in GTA VI with ShutterSix optics and shallow iris bokeh.",
           cap_title: "One shutter press, six files.",
@@ -1140,11 +1140,11 @@ capture_raw()</code></pre>
           inst_p1: "Auto-detects Tequila / Beddie / Darner / VODKA mods\\ and VISE plugins\\.",
           inst_p2: "Smart Handoff avoids double DX12 hooks under Frame Gen.",
           inst_p3: "Ships with offline HTML guide, 100% free local ShutterSIX MCP (beta), and uninstaller.",
-          inst_btn: "Download v0.9.0",
+          inst_btn: "Download v0.10.0",
           inst_guide: "Open HTML guide",
           inst_tip: "Tip any amount",
           foot_tip: "Donate",
-          foot_credits: "ShutterSix v0.9.0 (GPL v3), forked from PEVsufferer/ViceCam. Credits: letilav0/VISE, CaullenOmdahl/vi-spectator-cam, ReShade 6.9.1, Dear ImGui, MinHook, tinyexr, stb_image_write, nlohmann/json, GITC-Uplift, OptiScaler-DLSSNR, OpenNR-ReShade, VODKA."
+          foot_credits: "ShutterSix v0.10.0 (GPL v3), forked from PEVsufferer/ViceCam. Credits: letilav0/VISE, CaullenOmdahl/vi-spectator-cam, ReShade 6.9.1, Dear ImGui, MinHook, tinyexr, stb_image_write, nlohmann/json, GITC-Uplift, OptiScaler-DLSSNR, OpenNR-ReShade, VODKA."
         },
         fr: {
           f_box_t: "Real Box",
@@ -1154,7 +1154,7 @@ capture_raw()</code></pre>
           f_shape_t: "Huit formes",
           f_shape_d: "Des fonds à mettre derrière, des volumes où entrer. Chacun a sa taille, sa place, sa couleur et sa lumière. Ce sont tous de vrais objets du jeu : rien n'est dessiné par-dessus ton sujet. Plain Wall, Light Wall, Studio Cove, Colour Box, Tunnel, Cylinder et Dome partagent la même couleur. De l'extérieur d'une pièce fermée, on voit l'intérieur. Backlight place deux fortes lampes derrière ton sujet. Un store, une fenêtre ou des feuilles projettent leurs ombres sur le visage, comme un cucoloris de studio.",
           f_pose_t: "28 poses",
-          f_pose_d: "Bras croisés, selfie, verre, danse, yoga, photographe à genoux. Pour ton personnage et pour les gens que tu ajoutes. Les quatre poses adossées demandent un mur. Les gens ajoutés prennent aussi leur pose dans le Mode Photo du jeu. Un bouton donne à tous la pose et l'expression choisies.",
+          f_pose_d: "Bras croisés, selfie, verre, danse, yoga, photographe à genoux. Pour ton personnage et pour les gens que tu ajoutes. Les quatre poses adossées demandent un mur. Les gens ajoutés prennent aussi leur pose dans le Mode Photo du jeu. Look at Camera tourne la tête et le regard vers l'objectif — debout, en pose ou dans le Mode Photo. Un bouton donne à tous la pose et l'expression choisies.",
           f_face_t: "13 expressions du visage",
           f_face_d: "Sourire, clin d'œil, bisou, colère, peur, yeux fermés. Le visage change, la pose reste.",
           f_cast_t: "Jusqu'à 8 figurants",
@@ -1162,7 +1162,7 @@ capture_raw()</code></pre>
           f_sit_t: "Six mises en situation",
           f_sit_d: "Un clic place les gens, leurs poses, la caméra, les lumières, l'heure et la météo. Change ce que tu veux, puis garde le tout comme ta propre scène.",
           f_scene_t: "Scènes et studios sauvegardés",
-          f_scene_d: "Garde jusqu'à 32 scènes : caméra, lumière, météo, rendu, poses, gens et murs. Recharge-les autour de ton personnage n'importe où sur la carte, ou ne recharge que le studio.",
+          f_scene_d: "Garde jusqu'à 32 scènes : caméra, lumière, météo, phares, rendu, poses, gens et murs. Recharge-les autour de ton personnage n'importe où sur la carte, ou ne recharge que le studio.",
           sh_1: "Avance vers le sujet, ou s'en éloigne.",
           sh_2: "Glisse sur le côté.",
           sh_3: "Monte ou descend, et garde la visée.",
@@ -1186,7 +1186,7 @@ capture_raw()</code></pre>
           c_lens_t: "Focales de 12 à 600 mm",
           c_lens_d: "Même position, trois focales : 12, 35 et 85 mm.",
           c_blur_t: "Flou d'objectif",
-          c_blur_d: "Un iris à 6 lamelles floute le fond selon la vraie profondeur du jeu. Ici à f/1.4.",
+          c_blur_d: "Un iris à 6 lamelles floute le fond selon la vraie profondeur du jeu, adapté à la focale et calibré en mètres. Ici à f/1.4.",
           c_wide_t: "Ultra grand-angle et fisheye",
           c_wide_d: "139° de haut en bas sur cette photo. Des projections fisheye sont aussi incluses.",
           c_stop_t: "Timestop",
@@ -1210,7 +1210,7 @@ capture_raw()</code></pre>
           cam_title: "Caméra et lumière, fonction par fonction.",
           cam_note: "De vraies captures du jeu. Ces douze-là ont été étalonnées et retouchées ensuite dans Photoshop.",
           lut_r6: "Trajectoires de caméra avec tes points, ta vitesse et un effet caméra à la main",
-          lut_r7: "Positions de caméra à garder et à rappeler",
+          lut_r7: "Positions de caméra à sauver et rappeler en un clic",
           lut_r8: "Manette réglée comme une radiocommande DJI",
           lut_r9: "Chaque touche se change dans le tiroir",
           lut_r10: "FreeCam et Mode Photo dans les cinématiques",
@@ -1253,7 +1253,7 @@ capture_raw()</code></pre>
           btn_play: "Reprendre fond",
           hero_title: "Transforme GTA VI en boîtier plein format.",
           hero_lede: "Monte un studio autour de ton personnage, éclaire-le et pilote la caméra toi-même. Ou décris la photo en une phrase : ton agent IA la prend. Avec EXR 16-bit, 45 LUTs et filtres DLSS 5.",
-          hero_cta: "Télécharger v0.9.0",
+          hero_cta: "Télécharger v0.10.0",
           hero_sim: "Capturé en jeu dans GTA VI. Choisis une focale ou une ouverture pour la simuler sur cette photo.",
           hero_cap: "Capturé en jeu dans GTA VI avec les optiques et le bokeh ShutterSix.",
           cap_title: "Un clic, six fichiers prêts.",
@@ -1312,11 +1312,11 @@ capture_raw()</code></pre>
           inst_p1: "Détecte Tequila / Beddie / Darner / VODKA mods\\ et VISE plugins\\ automatiquement.",
           inst_p2: "Smart Handoff sans double hook DX12 avec la Frame Gen.",
           inst_p3: "Guide HTML hors-ligne, ShutterSIX MCP local 100 % gratuit (bêta) et désinstalleur inclus.",
-          inst_btn: "Télécharger v0.9.0",
+          inst_btn: "Télécharger v0.10.0",
           inst_guide: "Ouvrir le guide HTML",
           inst_tip: "Don libre (soutenir)",
           foot_tip: "Faire un don",
-          foot_credits: "ShutterSix v0.9.0 (GPL v3), fork de PEVsufferer/ViceCam. Crédits : letilav0/VISE, CaullenOmdahl/vi-spectator-cam, ReShade 6.9.1, Dear ImGui, MinHook, tinyexr, stb_image_write, nlohmann/json, GITC-Uplift, OptiScaler-DLSSNR, OpenNR-ReShade, VODKA."
+          foot_credits: "ShutterSix v0.10.0 (GPL v3), fork de PEVsufferer/ViceCam. Crédits : letilav0/VISE, CaullenOmdahl/vi-spectator-cam, ReShade 6.9.1, Dear ImGui, MinHook, tinyexr, stb_image_write, nlohmann/json, GITC-Uplift, OptiScaler-DLSSNR, OpenNR-ReShade, VODKA."
         }
       };
 
