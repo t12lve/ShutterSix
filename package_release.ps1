@@ -30,14 +30,13 @@ if (-not $Version) {
 $coreBinary = Join-Path $root "build\Release\ShutterSix.asi"
 $pipeBinary = Join-Path $root "build\Release\ShutterSix_Pipe.addon64"
 $shaderFile = Join-Path $root "shaders\ShutterSix_Optics.fx"
-$stageShaderFile = Join-Path $root "shaders\ShutterSix_Stage.fxh"
 $starterDir = Join-Path $root "assets\luts\starter"
 $plusDir = Join-Path $root "assets\luts\ShutterSixPLUS"
 $installer = Join-Path $root "install_shuttersix.ps1"
 $licenseFile = Join-Path $root "LICENSE"
 $noticesFile = Join-Path $root "THIRD_PARTY_NOTICES.md"
 
-$required = @($coreBinary, $shaderFile, $stageShaderFile, $installer, $licenseFile, $noticesFile)
+$required = @($coreBinary, $shaderFile, $installer, $licenseFile, $noticesFile)
 foreach ($req in $required) {
     if (-not (Test-Path -LiteralPath $req -PathType Leaf)) {
         throw "Missing required file: $req"
@@ -85,7 +84,6 @@ function Copy-StageTree {
     $stageShaderDir = Join-Path $StageDir "shaders"
     New-Item -ItemType Directory -Path $stageShaderDir -Force | Out-Null
     Copy-Item -LiteralPath $shaderFile -Destination (Join-Path $stageShaderDir "ShutterSix_Optics.fx") -Force
-    Copy-Item -LiteralPath $stageShaderFile -Destination (Join-Path $stageShaderDir "ShutterSix_Stage.fxh") -Force
 
     # Starter LUTs (5 calibrated .cube files)
     $stageStarterDir = Join-Path $StageDir "assets\luts\starter"

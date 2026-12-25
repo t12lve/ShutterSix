@@ -21,10 +21,12 @@ using s6::world::kPoses;
 constexpr uint64_t kStartScenarioInPlace = 0xEDD6EAB0ADB4ABC9ull; // 8 cells. The 9-cell variant crashes the game.
 constexpr float kFileTimeoutSec = 5.0f;
 constexpr float kCreateTimeoutSec = 10.0f;
-constexpr float kShowSec = 2.0f;       // a new ped can come out invisible: show it again for a moment
+constexpr float kShowSec = 2.0f;       // a change shows after that. A new ped can come out invisible: shown again as long
+constexpr float kPoseStartSec = 12.0f; // the longest wait for a new pose
 constexpr float kFaceOverlapSec = 0.4f; // start the clip again before it fades out
 constexpr float kMaxStepM = 2.0f;       // more is an edge: a pier, a roof, a bridge
 constexpr float kPedMiddleM = 1.0f;     // the position of a ped is its middle
+constexpr const char* kStuck = "IN A VEHICLE: DO THIS BEFORE PHOTO MODE";
 
 uint32_t ScenarioHash(int pose) noexcept { return PhotoJoaat32(kPoses[static_cast<std::size_t>(pose)].scenario); }
 
@@ -37,11 +39,14 @@ void StartPose(NativeInvoker inv, vise::NativeHandle ped, int pose) noexcept {
 }
 
 // Only when the ped still plays our pose: the game or the player may have given it something else to do.
-void StopPose(NativeInvoker inv, vise::NativeHandle ped, int pose) noexcept {
+// Returns true when tasks were actually cleared.
+bool StopPose(NativeInvoker inv, vise::NativeHandle ped, int pose) noexcept {
     if (pose != 0 && inv.call<bool>(N::PED::IS_PED_USING_SCENARIO_HASH, ped, ScenarioHash(pose))) {
         // CLEAR_PED_TASKS would first finish the movement, up to 5 s for a dance.
         (void)vise::game::Task(inv).clear_ped_tasks_immediately(ped, true);
+        return true;
     }
+    return false;
 }
 
 std::optional<float> GroundBelow(const vise_host_api_v1* host, const vise::Vec3& pos) noexcept {
@@ -50,6 +55,13 @@ std::optional<float> GroundBelow(const vise_host_api_v1* host, const vise::Vec3&
     const auto low = world.get_ground_z_and_normal({ pos.x, pos.y, pos.z + 1.0f });
     const auto hit = low ? low : world.get_ground_z_and_normal({ pos.x, pos.y, pos.z + 4.0f });
     return hit && std::isfinite(hit->z) ? std::optional<float>(hit->z) : std::nullopt;
+}
+
+bool PlaysPose(NativeInvoker inv, vise::NativeHandle ped, int pose) noexcept {
+    // Both TASK::IS_PED_ACTIVE_IN_SCENARIO and TASK::IS_PED_EXITING_SCENARIO read a 2nd bool arg at cell 2.
+    return inv.call<bool>(N::PED::IS_PED_USING_SCENARIO_HASH, ped, ScenarioHash(pose)) &&
+           inv.call<bool>(N::TASK::IS_PED_ACTIVE_IN_SCENARIO, ped, false) &&
+           !inv.call<bool>(N::TASK::IS_PED_EXITING_SCENARIO, ped, false);
 }
 
 void DeletePed(const vise_host_api_v1* host, vise::NativeHandle ped) noexcept {
@@ -80,6 +92,9 @@ const char* StudioCast::Refusal(int actor) noexcept {
     }
     if (last_.cutscene) {
         return "NOT IN A CUTSCENE";
+    }
+    if (last_.stuck) {
+        return kStuck;
     }
     return actor == kCharacter && !last_.character.valid() ? "NO CHARACTER" : nullptr;
 }
@@ -115,6 +130,26 @@ const char* StudioCast::SetFace(int actor, int face) noexcept {
     return nullptr;
 }
 
+const char* StudioCast::CopyToEveryone(int actor) noexcept {
+    const Slot* from = Find(actor);
+    if (!from) {
+        return "UNKNOWN";
+    }
+    const int pose = from->view.pose;
+    const int face = from->view.face;
+    const int count = static_cast<int>(std::count_if(cast_.begin(), cast_.end(),
+                                                     [](const Slot& s) { return s.phase != Phase::Leaving; }));
+    const char* refused = nullptr; // one refusal, as the character in a vehicle, must not stop the others
+    for (int i = kCharacter; i < count; ++i) {
+        if (i == actor) {
+            continue;
+        }
+        if (const char* why = SetPose(i, pose)) refused = why;
+        if (const char* why = SetFace(i, face)) refused = why;
+    }
+    return refused;
+}
+
 const char* StudioCast::TurnTo(int actor, float headingRad) noexcept {
     if (const char* why = Refusal(actor)) {
         return why;
@@ -145,6 +180,9 @@ const char* StudioCast::Move(int actor, const vise::Vec3& by, float turnRad) noe
 const char* StudioCast::Add(const Actor& wanted, bool fromAbove) {
     if (last_.cutscene) {
         return "NOT IN A CUTSCENE";
+    }
+    if (last_.stuck) {
+        return kStuck;
     }
     if (std::count_if(cast_.begin(), cast_.end(), [](const Slot& s) { return s.phase != Phase::Leaving; }) >= kMaxCast) {
         return "CAST FULL";
@@ -213,7 +251,7 @@ const char* StudioCast::TakeNotice() noexcept {
     return n;
 }
 
-bool StudioCast::Step(const vise_host_api_v1* host, const Env& env) {
+float StudioCast::Step(const vise_host_api_v1* host, const Env& env) {
     last_ = env;
     StepOrphan(host);
     if (!Same(env.character, character_.view.ped)) { // the player switched character, or it is loading
@@ -224,20 +262,19 @@ bool StudioCast::Step(const vise_host_api_v1* host, const Env& env) {
             character_.view.model = NativeInvoker(host).call<uint64_t>(N::ENTITY::GET_ENTITY_MODEL, env.character);
         }
     }
-    closedSec_ = env.open ? 0.0f : closedSec_ + env.dt;
+    closedSec_ = env.open ? 0.0f : closedSec_ + (env.running ? env.dt : 0.0f); // the way to Photo Mode goes through a menu
     if (env.cutscene || closedSec_ > kLingerSec) {
         Release(host);
-        return false;
+        return 0.0f;
     }
-    bool changed = character_.view.ped.valid() && StepSlot(host, env, character_);
-    changed = StepCast(host, env) || changed;
-    return changed;
+    const float own = character_.view.ped.valid() ? StepSlot(host, env, character_) : 0.0f;
+    return (std::max)(own, StepCast(host, env));
 }
 
-bool StudioCast::StepSlot(const vise_host_api_v1* host, const Env& env, Slot& slot) {
+float StudioCast::StepSlot(const vise_host_api_v1* host, const Env& env, Slot& slot) {
     const NativeInvoker inv(host);
     const vise::NativeHandle ped = slot.view.ped;
-    bool changed = false;
+    float seconds = 0.0f;
     if (slot.turnDirty || slot.moveDirty) {
         const vise::game::Entity entity(host, ped);
         const float heading = (slot.turnDirty ? slot.turnTo : entity.heading_rad()) + slot.turnBy;
@@ -259,19 +296,46 @@ bool StudioCast::StepSlot(const vise_host_api_v1* host, const Env& env, Slot& sl
         slot.turnBy = 0.0f;
         slot.moveBy = {};
         slot.poseDirty = slot.poseDirty || slot.posePlaying != 0; // the pose holds the old place until it starts again
-        changed = true;
+        seconds = kShowSec;
     }
     if (slot.poseDirty) {
-        slot.poseDirty = false;
-        if (slot.view.pose != 0) {
+        seconds = kShowSec;
+        if (slot.view.pose == 0) {
+            slot.poseDirty = false;
+            slot.poseClearing = false;
+            slot.poseWaitSec = 0.0f;
+            (void)StopPose(inv, ped, slot.posePlaying);
+            slot.posePlaying = 0;
+        } else if (slot.posePlaying != 0) {
+            // Clearing and starting in the same tick cancels the new pose too, and clearing on a paused frame
+            // would coalesce with StartPose. Clear on a running tick, then start the new pose on the next one.
+            if (env.running) {
+                const bool cleared = StopPose(inv, ped, slot.posePlaying);
+                slot.posePlaying = 0;
+                slot.poseWaitSec = 0.0f;
+                if (cleared) {
+                    slot.poseClearing = true;
+                } else {
+                    slot.poseDirty = false;
+                    slot.poseClearing = false;
+                    slot.poseWaitSec = kPoseStartSec;
+                    StartPose(inv, ped, slot.view.pose);
+                    slot.posePlaying = slot.view.pose;
+                }
+            }
+        } else if (!slot.poseClearing || env.running) {
+            slot.poseClearing = false;
+            slot.poseDirty = false;
+            slot.poseWaitSec = kPoseStartSec;
             StartPose(inv, ped, slot.view.pose);
-        } else {
-            StopPose(inv, ped, slot.posePlaying);
+            slot.posePlaying = slot.view.pose;
         }
-        slot.posePlaying = slot.view.pose;
-        changed = true;
+    } else if (slot.poseWaitSec > 0.0f) {
+        const bool plays = PlaysPose(inv, ped, slot.posePlaying);
+        slot.poseWaitSec = plays ? 0.0f : slot.poseWaitSec - (env.running ? env.dt : 0.0f);
+        seconds = kShowSec;
     }
-    return StepFace(host, env, slot) || changed;
+    return StepFace(host, env, slot) ? (std::max)(seconds, kShowSec) : seconds;
 }
 
 bool StudioCast::StepFace(const vise_host_api_v1* host, const Env& env, Slot& slot) {
@@ -331,9 +395,9 @@ void StudioCast::StepOrphan(const vise_host_api_v1* host) {
     }
 }
 
-bool StudioCast::StepCast(const vise_host_api_v1* host, const Env& env) {
+float StudioCast::StepCast(const vise_host_api_v1* host, const Env& env) {
     const NativeInvoker inv(host);
-    bool changed = false;
+    float seconds = 0.0f;
     bool creating = orphan_ || std::any_of(cast_.begin(), cast_.end(),
                                            [](const Slot& s) { return s.phase == Phase::Creating; });
     for (Slot& slot : cast_) {
@@ -374,7 +438,7 @@ bool StudioCast::StepCast(const vise_host_api_v1* host, const Env& env) {
         } else if (slot.phase == Phase::Queued && slot.phaseSec > 3.0f * kCreateTimeoutSec) {
             fail("NO ANSWER FROM THE GAME");
         } else if (slot.phase == Phase::Creating) {
-            changed = true;
+            seconds = (std::max)(seconds, kShowSec);
             vise::NativeHandle ped{};
             const auto state = spawner.poll(ped);
             if (state == rage::ped_spawn::State::Ready) {
@@ -400,19 +464,19 @@ bool StudioCast::StepCast(const vise_host_api_v1* host, const Env& env) {
             if (slot.phaseSec < kShowSec) {
                 (void)ped.set_visible(true);
             }
-            changed = StepSlot(host, env, slot) || changed;
+            seconds = (std::max)(seconds, StepSlot(host, env, slot));
             slot.view.pos = ped.coords(true);
             slot.view.headingRad = ped.heading_rad();
         }
     }
     for (Slot& slot : cast_) {
         if (slot.phase == Phase::Leaving) {
-            changed = changed || slot.view.ped.valid();
+            seconds = slot.view.ped.valid() ? (std::max)(seconds, kShowSec) : seconds;
             Drop(host, slot);
         }
     }
     std::erase_if(cast_, [](const Slot& s) { return s.phase == Phase::Leaving; });
-    return changed;
+    return seconds;
 }
 
 void StudioCast::Release(const vise_host_api_v1* host) {

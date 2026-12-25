@@ -111,10 +111,6 @@ bool g_scenesReadable = false; // false: the file holds something that we cannot
 
 s6::lights::LightRig g_activeRig{};
 
-std::mutex g_stageFrameMutex;
-s6::stage::Frame g_stageFrame{};
-std::atomic<uint64_t> g_lastStagePullMs{ 0u };
-
 s6::ipc::IpcChannel g_ipc;
 s6::ipc::ShutterSixIpcBlock g_localIpc{};
 std::mutex g_ipcPatchMutex;
@@ -227,7 +223,6 @@ void VISE_CALL OnScriptTick(const vise_host_api_v1* host, float dtSeconds) {
         std::lock_guard<std::mutex> lock(g_mailboxMutex);
         cfg = g_sharedCfg;
         ctrls = g_controls;
-        ctrls.stageDrawn = StageDrawn();
         g_controls.pendingFrameSkips = 0;
         g_pathScrubbed = false;
         in = g_pendingDeltas;
@@ -364,10 +359,6 @@ void VISE_CALL OnScriptTick(const vise_host_api_v1* host, float dtSeconds) {
     }
 
     g_scriptSession.Tick(host, in, cfg, ctrls, dtSeconds);
-    {
-        std::lock_guard<std::mutex> lock(g_stageFrameMutex);
-        g_stageFrame = g_scriptSession.StageFrame();
-    }
     for (const char* notice : { g_scriptSession.Studio().TakeNotice(), g_scriptSession.Walls().TakeNotice() }) {
         if (notice) {
             LogEvent("Studio: %s (%s)", notice, rage::ped_spawn::LastError());
@@ -1193,6 +1184,11 @@ void SetFreezeNpcs(bool freeze) {
     g_controls.freezeNpcs = freeze;
 }
 
+void SetHeadlights(int state) {
+    std::lock_guard<std::mutex> lock(g_mailboxMutex);
+    g_controls.headlights = std::clamp(state, 0, 2);
+}
+
 void RepositionPlayer(float x, float y, float z, float headingDeg) {
     Command cmd{};
     cmd.type = CmdType::RepositionPlayer;
@@ -1216,6 +1212,11 @@ void PlayPose(int actor, int pose) {
 
 void PlayFace(int actor, int face) {
     PushStudio([=](StudioCast& studio) { return studio.SetFace(actor, face); });
+}
+
+void CopyPoseToEveryone(int actor) {
+    // Read on the script thread: the pose that a click just before asked for is there.
+    PushStudio([=](StudioCast& studio) { return studio.CopyToEveryone(actor); });
 }
 
 void TurnToCamera(int actor) {
@@ -1258,7 +1259,8 @@ void AddPed(int model, bool atCamera) {
             // To the right of the character, then to their left, then further out on each side. Counted here: the
             // snapshot does not know yet the ped of a click just before.
             const int n = static_cast<int>(studio.Cast().size());
-            const float side = 0.9f * static_cast<float>(n / 2 + 1) * ((n % 2 == 0) ? 1.0f : -1.0f);
+            const float car = snap.inVehicle ? 1.3f : 0.0f; // else inside it
+            const float side = (car + 0.9f * static_cast<float>(n / 2 + 1)) * ((n % 2 == 0) ? 1.0f : -1.0f);
             wanted.pos.x += std::cos(ped.headingRad) * side;
             wanted.pos.y += std::sin(ped.headingRad) * side;
         }
@@ -1521,8 +1523,8 @@ static void ApplyScene(const s6::world::Scene& s) {
         PushIpcToast("SCENE", snap.cutscenePlaying ? "LOADED WITHOUT CAST" : "LOADED, CAST TOO FAR", 0u);
         return;
     }
-    // From another version, or without the Stage option. The ReShade module reports a missing LUT.
-    const bool unknown = !weather || filter < 0 || !castKnown || (s.stage.count > 0 && !StageDrawn());
+    // From another version. The ReShade module reports a missing LUT.
+    const bool unknown = !weather || filter < 0 || !castKnown;
     PushIpcToast("SCENE", unknown ? "LOADED IN PART" : "LOADED", unknown ? 0u : 2u);
 }
 
@@ -1666,10 +1668,6 @@ int KeepShot() {
     return static_cast<int>(paths.size()) - 1;
 }
 
-bool StageDrawn() {
-    return IsTickTimestampFresh(GetTickCount64(), g_lastStagePullMs.load(std::memory_order_acquire), 1000u);
-}
-
 s6::stage::Stage GetStage() {
     std::lock_guard<std::mutex> lock(g_mailboxMutex);
     return g_controls.stage;
@@ -1695,7 +1693,7 @@ bool ToggleStage() {
     bool visible = false;
     {
         std::lock_guard<std::mutex> lock(g_mailboxMutex);
-        if (g_controls.stage.count == 0 || !(g_snapshot.active || g_snapshot.photoModeLive) || !StageDrawn()) {
+        if (g_controls.stage.count == 0 || !(g_snapshot.active || g_snapshot.photoModeLive)) {
             return false;
         }
         visible = g_controls.stage.visible = !g_controls.stage.visible;
@@ -1827,18 +1825,3 @@ void RestoreForProcessExit() {
 }
 
 } // namespace vc::FreeCam
-
-// Called by the ReShade module at the start of each frame, only when it can draw the stage.
-extern "C" __declspec(dllexport) int ShutterSix_StagePull(s6::stage::Frame* out) {
-    using namespace vc::FreeCam;
-    if (!out || out->size != sizeof(s6::stage::Frame)) {
-        return 0;
-    }
-    g_lastStagePullMs.store(GetTickCount64(), std::memory_order_release);
-    if (!IsScriptTickFresh(350u)) {
-        return 0; // the script thread stopped: a menu or a loading screen
-    }
-    std::lock_guard<std::mutex> lock(g_stageFrameMutex);
-    *out = g_stageFrame;
-    return out->count > 0 ? 1 : 0;
-}

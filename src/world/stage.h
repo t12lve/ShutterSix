@@ -2,9 +2,8 @@
 #pragma once
 
 // ShutterSix Stage: walls and hollow volumes around a subject. Pure data and geometry, no game call.
-// The ASI owns the stage and publishes a Frame. The ReShade module draws it (shaders/ShutterSix_Stage.fxh).
-// From RealBox on, the shapes are not drawn: they are objects of the game (world/real_box.h) and lamps. The game itself
-// hides them behind the hair and the hands, reflects them and lights with them. So they never flicker on a face.
+// Nothing is drawn over the picture: every shape is made of objects of the game (world/real_box.h) and lamps. The game
+// itself hides them behind the hair and the hands, and reflects them. So they never flicker on a face or a car.
 
 #include "../lights/light_rig.h"
 
@@ -22,27 +21,21 @@ inline constexpr int kMaxElements = 8;
 inline constexpr float kMinSizeM = 0.2f;
 inline constexpr float kMaxSizeM = 60.0f;
 inline constexpr float kMaxIntensity = s6::lights::kMaxIntensity;
-inline constexpr float kFullGlow = 8.0f;      // the intensity that shows the colour at full strength on screen
-inline constexpr float kMaxDrawnGlow = 20.0f; // a drawn surface gets no brighter above it, its light does
 inline constexpr float kMinRealBoxM = 2.0f;   // sizes that were tried in the game
 inline constexpr float kMaxRealBoxM = 15.0f;
 inline constexpr float kMaxLedPanelM = 4.0f;  // a model of 5 to 21 cm
 inline constexpr float kMaxMaskM = 8.0f;
 
-// The numbers go to the shader: never change one.
-//
 // Local axes from the heading, as for a camera of the game: Y away from the viewer, X to the right, Z up.
 //   right = (cos h, sin h, 0), away = (-sin h, cos h, 0)
 // So an element with the heading of the camera faces the camera. `pos` is the middle of the base, and the element
 // fills x in [-w/2, w/2], y in [-d/2, d/2], z in [0, h].
 enum class Shape : std::uint8_t {
-    Wall = 0,     // the plane y = 0, seen from both sides
     Cove = 1,     // floor z = 0 and wall y = +d/2, joined by a quarter circle of CoveRadius(). No sides, no top
     Box = 2,      // closed
     Tunnel = 3,   // a box without its faces y = -d/2 and y = +d/2
     Cylinder = 4, // vertical, elliptic base, closed
     Dome = 5,     // half ellipsoid of height h, closed by its floor
-    // The shader never gets the next ones.
     RealBox = 6,     // closed, concrete
     ObsidianBox = 7, // closed, a black that no lamp can light
     LedWall = 8,     // the plane y = 0, a matrix of LEDs, seen from the front only
@@ -62,7 +55,7 @@ enum class Shape : std::uint8_t {
 
 struct Element {
     std::uint8_t preset = 0; // number in Presets(), gives the name and the shape
-    bool enabled = true;     // off = not drawn, no light
+    bool enabled = true;     // off = no object, no light
     bool lightOn = false;    // the surface glows and lights the world. The walls and panels of light glow without it
     float pos[3]{};
     float headingDeg = 0.0f;
@@ -70,7 +63,7 @@ struct Element {
     float hue = 0.0f;                  // [0..360)
     float saturation = 0.0f;           // [0..1], 0 = neutral
     float brightness = 0.5f;           // [0..1] of the surface on screen, 0 = black. PanelPower() for a wall of light
-    float intensity = kFullGlow;       // [0..kMaxIntensity]
+    float intensity = 2000.0f;         // [0..kMaxIntensity]
     float range = 10.0f;               // [1..50] metres
     float tiltDeg = 0.0f;              // [-90..90] of a mask, in its own plane
 
@@ -78,7 +71,7 @@ struct Element {
 };
 
 struct Stage {
-    bool visible = true;    // off = nothing is drawn or lit, the list stays
+    bool visible = true;    // off = no object and no light, the list stays
     bool darkWorld = false; // hold midnight while the stage is on screen
     int count = 0;
     std::array<Element, kMaxElements> elements{};
@@ -99,15 +92,18 @@ std::span<const Preset> Presets() noexcept;
 int PresetFromId(const std::string& id) noexcept; // -1 = unknown
 Shape ShapeOf(const Element& e) noexcept;
 bool IsBackground(Shape shape) noexcept; // the walls and the Cove stand behind the subject, the others go around it
-constexpr bool IsDrawn(Shape shape) noexcept { return shape < Shape::RealBox; } // by the ReShade module
 constexpr bool IsRoom(Shape shape) noexcept { return shape == Shape::RealBox || shape == Shape::ObsidianBox; }
+// Closed on every side: the sun must not light it.
+constexpr bool IsClosed(Shape shape) noexcept {
+    return IsRoom(shape) || shape == Shape::Box || shape == Shape::Cylinder || shape == Shape::Dome;
+}
 constexpr bool IsLitWall(Shape shape) noexcept { return shape == Shape::LedWall || shape == Shape::LightWall; }
 constexpr bool IsLedPanel(Shape shape) noexcept {
     return (shape >= Shape::LedRectangle && shape <= Shape::LedRing) || shape == Shape::LightTubes;
 }
 constexpr bool IsMask(Shape shape) noexcept { return shape >= Shape::ShadowBlinds && shape <= Shape::ShadowLeaves; }
 
-// min(1.5, 0.5 * depth, 0.5 * height). It goes to the shader in GpuElement.
+// min(1.5, 0.5 * depth, 0.5 * height).
 float CoveRadius(const Element& e) noexcept;
 
 // Every value in its range and finite.
@@ -135,9 +131,9 @@ struct Subject {
 // Buttons of the drawer and commands of the MCP server.
 enum class Op : std::int32_t {
     Add,     // value = number in Presets(). Placed as by Around, which also gives it its size.
-             // A room also turns `darkWorld` on: by day the game leaves a small patch of sun in a Real Box, and it
+             // A closed volume also turns `darkWorld` on: by day the game leaves a small patch of sun in a Real Box, and it
              // exposes for the sun, so that the lamps inside look weak
-    Remove,
+    Remove,  // the last closed volume turns `darkWorld` off again
     Clear,   // removes the elements, `visible` and `darkWorld` go back to their defaults
     LineUp,  // straight in front of the camera and facing it, on the ground of the subject, as far away as the subject.
              // A mask: its light comes from where the camera is
@@ -178,9 +174,10 @@ void FitAround(Element& e, const Camera& camera, const Subject& subject) noexcep
 void MoveStage(Stage& stage, const float fromPos[3], float fromHeadingRad, const float toPos[3], float toHeadingRad) noexcept;
 
 // Point lights that make one element shine, for DRAW_LIGHT_WITH_RANGE. Appended to outNodes, 6 at most.
-// None when the element is off, its light is off, or its intensity is 0. They stand 0.15 m off the lit surface
-// (less in a very thin volume), on the side of the subject, spread over it. Their intensities add up to e.intensity, and
-// each has the range of the element. A Backlight is two nodes at its place, an LED panel is one behind its body.
+// None when the element is off, its light is off, or its intensity is 0. In a room they stand 0.15 m inside its faces.
+// For the shapes of light they stand behind the sheets, spread over them: such a lamp goes through objects, and in front of
+// a sheet it leaves a spot. Their intensities add up to e.intensity, and each has the range of the element. A Backlight is
+// two nodes at its place, an LED panel is one behind its body.
 // None for a mask, see MaskLight, and none for the tubes, which light the scene themselves.
 void LightNodes(const Element& e, std::vector<s6::lights::SpotCascadeNode>& outNodes);
 
@@ -200,6 +197,7 @@ struct Panel {
     float power = 0.0f; // 0 = the material stays as the game made it
     bool lamps = false; // the lamps of the object take the colour and the power instead of the material. 0 = off
     bool solid = false; // people stand on it
+    bool hidden = false; // the camera is behind this face: without it one sees the inside
 
     bool operator==(const Panel&) const = default;
 };
@@ -220,6 +218,7 @@ inline constexpr float kLedM = 0.5098f; // wide and high
 inline constexpr std::uint64_t kLightModel = 0xA47F3E7EDF6BAF0Full;
 inline constexpr float kLightWideM = 0.5314f;
 inline constexpr float kLightHighM = 0.2991f;
+inline constexpr float kLightFaceM = 0.0089f; // from its face up to its origin
 // le_led_panel_rect_01, le_led_panel_square_01, le_led_panel_circ_lrg_01: they lie the same way. The body of the rectangle
 // ends kLedPanelBackM behind its middle.
 struct LedPanel {
@@ -256,35 +255,11 @@ float PanelPower(float brightness) noexcept;
 //   Lit wall   tiles that cover the width, from the top down. The last row goes into the ground.
 //   LED panel  one
 //   Mask       one
-std::vector<Panel> GamePanels(const Stage& stage);
+std::vector<Panel> GamePanels(const Stage& stage, const float* eye = nullptr);
 
 // One stage as JSON text, for a saved scene. FromJsonText throws on a value of the wrong type, skips an unknown preset,
 // and gives an empty stage for "{}".
 std::string ToJsonText(const Stage& stage);
 Stage FromJsonText(const std::string& text);
-
-// What crosses to the ReShade module at each script tick, laid out for float4 uniforms.
-struct GpuElement {
-    float place[4]{};  // middle of the base MINUS the position of the camera (world axes), w = heading in radians
-    float size[4]{};   // half width, half depth, height, shape number
-    float colour[4]{}; // linear RGB of the matte surface = hue/saturation x brightness^2.2, w = CoveRadius()
-    float glow[4]{};   // linear RGB = hue/saturation x intensity / kFullGlow, 0 when the light is off
-};
-struct Frame {
-    std::uint32_t size = sizeof(Frame); // both DLLs must come from the same build
-    std::int32_t count = 0;             // elements to draw, 0 = draw nothing
-    float camera[3][4]{};               // unit vectors right, up, away. w = tan(vertical FOV / 2), near clip, 0
-    GpuElement elements[kMaxElements]{};
-};
-static_assert(std::is_trivially_copyable_v<Frame>);
-
-// The axes of a camera of the game, checked on pairs of real captures (74 to 95 % of the points agree):
-//   away = (-sin y cos p, cos y cos p, sin p), right0 = (cos y, sin y, 0), up0 = right0 x away
-//   right = right0 cos r - up0 sin r, up = right0 sin r + up0 cos r
-// Keeps the enabled elements in the order of the list, only those that IsDrawn. count = 0 when the stage is not visible.
-Frame BuildFrame(const Stage& stage, const Camera& camera) noexcept;
-
-// Export of ShutterSix.asi. Returns 0 when there is nothing to draw or when the sizes differ.
-using PullFn = int (*)(Frame* out);
 
 } // namespace s6::stage

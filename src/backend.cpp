@@ -2,6 +2,7 @@
 #include "backend.h"
 #include "pev_identity.hpp"
 #include "rage/photo_cam.h"
+#include "rage/photo_pause.h"
 #include "tick_arbiter.h"
 
 #include "version.h"
@@ -139,4 +140,5 @@ VISE_PLUGIN_SHUTDOWN(const vise_host_api_v1* host) {
     }
     // Nothing ticks the session any more: give the native Photo Mode camera back to the game.
     vc::rage::photo_cam::Release();
+    vc::rage::photo_pause::Uninstall();
 }

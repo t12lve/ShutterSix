@@ -130,29 +130,29 @@ void RenderPipeBadge(const RangefinderViewModel& vm, float scale) {
     }
 }
 
-bool DrawUnderlineTabs(DrawerTab& activeTab, bool stageAvailable, float width, float scale) {
-    constexpr const char* kLabels[] = { "Optics", "Color", "Capture", "Rig", "Scene", "Stage", "Keys" };
+// Two rows of four: eight labels do not fit in one.
+bool DrawUnderlineTabs(DrawerTab& activeTab, float width, float scale) {
+    constexpr const char* kLabels[] = { "Camera", "Studio", "People", "World", "Motion", "Look", "Capture", "Keys" };
     constexpr int kTabCount = IM_ARRAYSIZE(kLabels);
-    const float tabW = width / static_cast<float>(stageAvailable ? kTabCount : kTabCount - 1);
-    const float tabH = std::round(30.0f * scale);
+    constexpr int kPerRow = 4;
+    const float tabW = width / static_cast<float>(kPerRow);
+    const float tabH = std::round(26.0f * scale);
     const ImVec2 origin = ImGui::GetCursorScreenPos();
     ImDrawList* dl = ImGui::GetWindowDrawList();
     ImFont* font = ImGui::GetFont();
     const float fontSize = std::max(11.0f, ImGui::GetFontSize() * 0.92f);
 
     bool changed = false;
-    int column = 0;
     for (int i = 0; i < kTabCount; ++i) {
-        if (i == static_cast<int>(DrawerTab::Stage) && !stageAvailable) {
-            continue;
-        }
         const bool isSelected = (static_cast<int>(activeTab) == i);
-        const ImVec2 tMin(origin.x + std::round(tabW * static_cast<float>(column)), origin.y);
-        const ImVec2 tMax(origin.x + std::round(tabW * static_cast<float>(++column)), origin.y + tabH);
+        const int column = i % kPerRow;
+        const float top = origin.y + tabH * static_cast<float>(i / kPerRow);
+        const ImVec2 tMin(origin.x + std::round(tabW * static_cast<float>(column)), top);
+        const ImVec2 tMax(origin.x + std::round(tabW * static_cast<float>(column + 1)), top + tabH);
 
         ImGui::SetCursorScreenPos(tMin);
         ImGui::PushID(i);
-        if (ImGui::InvisibleButton("##tab", ImVec2(tMax.x - tMin.x, tabH))) {
+        if (ImGui::InvisibleButton("##tab", ImVec2(tMax.x - tMin.x, tabH), ImGuiButtonFlags_EnableNav)) {
             activeTab = static_cast<DrawerTab>(i);
             changed = true;
         }
@@ -174,9 +174,49 @@ bool DrawUnderlineTabs(DrawerTab& activeTab, bool stageAvailable, float width, f
         }
     }
 
-    dl->AddLine(ImVec2(origin.x, origin.y + tabH), ImVec2(origin.x + width, origin.y + tabH), Palette::kU32BorderHair, 1.0f);
-    ImGui::SetCursorScreenPos(ImVec2(origin.x, origin.y + tabH + std::round(6.0f * scale)));
+    const float height = tabH * static_cast<float>((kTabCount + kPerRow - 1) / kPerRow);
+    dl->AddLine(ImVec2(origin.x, origin.y + height), ImVec2(origin.x + width, origin.y + height), Palette::kU32BorderHair, 1.0f);
+    ImGui::SetCursorScreenPos(ImVec2(origin.x, origin.y + height + std::round(6.0f * scale)));
     return changed;
+}
+
+// The index rule of the lists: a row above, the selected one in the middle and at the end, a row below, the only row.
+static_assert(SelectionAfterRemove(2, 0, 2) == 1);
+static_assert(SelectionAfterRemove(1, 1, 2) == 1);
+static_assert(SelectionAfterRemove(2, 2, 2) == 1);
+static_assert(SelectionAfterRemove(0, 2, 2) == 0);
+static_assert(SelectionAfterRemove(0, 0, 0) == -1);
+static_assert(SelectionAfterRemove(-1, 0, 2) == -1); // the character stays selected
+
+// The deleted row, once it has left its list. -1 = still waiting, or nothing to wait for.
+int TakeRemoved(ListRemoval& removal, int count) {
+    const int row = removal.row;
+    if (row >= 0 && count < removal.count) {
+        removal.row = -1;
+        return row;
+    }
+    if (ImGui::GetTime() > removal.until) removal.row = -1; // refused
+    return -1;
+}
+
+// After a delete the selection stays on the same thing. Each frame, whatever the tab on screen.
+void SettleLists(const RangefinderViewModel& vm, RangefinderUiState& state) {
+    const int elements = vm.stage.count;
+    if (const int row = TakeRemoved(state.elementRemoval, elements); row >= 0) {
+        state.stageElement = (std::max)(SelectionAfterRemove(state.elementRemoval.selected, row, elements), 0);
+    }
+    // The selected light belongs to the ASI, which moves it: here the list only waits.
+    (void)TakeRemoved(state.lightRemoval, static_cast<int>(vm.lightNames.size()));
+    const int people = static_cast<int>(vm.cast.size());
+    if (const int row = TakeRemoved(state.personRemoval, people); row >= 0) {
+        state.studioActor = SelectionAfterRemove(state.personRemoval.selected, row, people);
+        // "Around" of the stage holds the number of a person too.
+        if (state.stageAround == row) {
+            state.stageAround = s6::stage::kAroundCharacter;
+        } else if (state.stageAround > row) {
+            --state.stageAround;
+        }
+    }
 }
 
 void MarkDirty(const RangefinderCallbacks& cb) {
@@ -390,12 +430,13 @@ void UpdateAutoToasts(const RangefinderViewModel& vm) {
     }
 }
 
-void RenderOpticsTab(RangefinderViewModel& vm, const RangefinderCallbacks& cb, float scale) {
+void RenderCameraTab(RangefinderViewModel& vm, const RangefinderCallbacks& cb, float scale) {
     const float availW = ImGui::GetContentRegionAvail().x;
     const float halfW = (availW - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
 
-    // Camera state bar
-    if (ToggleChip(vm.freecamActive ? "FreeCam: ON" : "FreeCam: OFF", vm.freecamActive, ImVec2(halfW, 0.0f))) {
+    // The first three gestures: take the camera, hold the moment, start again
+    const float thirdW = (availW - ImGui::GetStyle().ItemSpacing.x * 2.0f) / 3.0f;
+    if (ToggleChip(vm.freecamActive ? "FreeCam: ON" : "FreeCam: OFF", vm.freecamActive, ImVec2(thirdW, 0.0f))) {
         vm.freecamActive = !vm.freecamActive;
         if (cb.onToggleFreecam) {
             cb.onToggleFreecam();
@@ -403,7 +444,13 @@ void RenderOpticsTab(RangefinderViewModel& vm, const RangefinderCallbacks& cb, f
         MarkDirty(cb);
     }
     ImGui::SameLine();
-    if (ImGui::Button("Reset Camera", ImVec2(halfW, 0.0f))) {
+    if (ToggleChip(vm.timePaused ? "Timestop: ON" : "Timestop: OFF", vm.timePaused, ImVec2(thirdW, 0.0f))) {
+        vm.timePaused = !vm.timePaused;
+        if (cb.onToggleTimestop) { cb.onToggleTimestop(); }
+        MarkDirty(cb);
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Reset Camera", ImVec2(thirdW, 0.0f))) {
         if (cb.onResetCamera) {
             cb.onResetCamera();
         }
@@ -448,94 +495,7 @@ void RenderOpticsTab(RangefinderViewModel& vm, const RangefinderCallbacks& cb, f
         MarkDirty(cb);
     }
 
-    DrawSectionHeader("Near Clip & Streaming", scale);
-    ImGui::SetNextItemWidth(availW);
-    if (ImGui::SliderFloat("##nearclip", &vm.nearClip, 0.01f, 5.0f, "Near Clip %.2f m", ImGuiSliderFlags_Logarithmic)) {
-        if (cb.onNearClipChanged) {
-            cb.onNearClipChanged(vm.nearClip);
-        }
-        MarkDirty(cb);
-    }
-    if (ImGui::Checkbox("Foliage / LOD Persistence", &vm.foliageLodPersist)) {
-        MarkDirty(cb);
-    }
-    if (ImGui::Checkbox("Disable Native Game DoF", &vm.nativeDofDisabled)) {
-        MarkDirty(cb);
-    }
     ImGui::EndDisabled();
-
-    DrawSectionHeader("Movement & Joystick Speed", scale);
-    ImGui::SetNextItemWidth(availW);
-    if (ImGui::SliderFloat("##speed", &vm.speed, 0.05f, 40.0f, "Move / Left Stick %.2fx", ImGuiSliderFlags_Logarithmic)) {
-        if (cb.onSpeedChanged) {
-            cb.onSpeedChanged(vm.speed);
-        }
-        MarkDirty(cb);
-    }
-    ImGui::SetNextItemWidth(availW);
-    if (ImGui::SliderFloat("##pad_look", &vm.padLookRate, 15.0f, 400.0f, "Stick Look %.0f deg/s at 1.00x")) {
-        MarkDirty(cb);
-    }
-    if (ToggleChip("Classic", !vm.padDji, ImVec2(halfW, 0.0f))) {
-        vm.padDji = false;
-        MarkDirty(cb);
-    }
-    ImGui::SameLine();
-    if (ToggleChip("DJI RC", vm.padDji, ImVec2(halfW, 0.0f))) {
-        vm.padDji = true;
-        MarkDirty(cb);
-    }
-    if (ImGui::IsItemHovered()) {
-        ImGui::SetTooltip("DJI remote, Mode 2.\nLeft stick: up / down and turn.\nRight stick: level flight, forward / back and sideways.\nRT / LT: gimbal tilt up / down.");
-    }
-    const auto sensSlider = [&](const char* id, float& value, const char* format) {
-        ImGui::SetNextItemWidth(availW);
-        if (ImGui::SliderFloat(id, &value, 0.05f, 2.0f, format, ImGuiSliderFlags_Logarithmic)) {
-            MarkDirty(cb);
-        }
-    };
-    sensSlider("##stick_sens", vm.padStickSens, "Stick Sensitivity %.2fx");
-    sensSlider("##trigger_sens", vm.padTriggerSens, "Trigger Sensitivity %.2fx");
-    sensSlider("##dpad_sens", vm.padDpadSens, "D-pad Sensitivity %.2fx");
-    ImGui::SetNextItemWidth(availW);
-    if (ImGui::SliderFloat("##pad_expo", &vm.responseExpo, 0.0f, 1.0f, "Stick / Trigger Curve (Expo) %.2f")) {
-        MarkDirty(cb);
-    }
-    ImGui::SetNextItemWidth(availW);
-    if (ImGui::SliderFloat("##damp", &vm.damping, 0.0f, 30.0f, "Move Damping %.1f")) {
-        if (cb.onDampingChanged) {
-            cb.onDampingChanged(vm.damping);
-        }
-        MarkDirty(cb);
-    }
-    ImGui::SetNextItemWidth(availW);
-    if (ImGui::SliderFloat("##mouse_sens", &vm.mouseSens, 0.01f, 0.50f, "Mouse Look %.3f")) {
-        MarkDirty(cb);
-    }
-
-    DrawSectionHeader("Lens Projection & Fisheye", scale);
-    ImGui::SetNextItemWidth(availW);
-    if (ImGui::Combo("##fisheye_mode", &vm.fisheyeMode, kFisheyeModes, IM_ARRAYSIZE(kFisheyeModes))) {
-        if (vm.fisheyeMode > 0 && vm.fisheyeStrength <= 0.0f) {
-            vm.fisheyeStrength = 0.65f;
-        }
-        MarkDirty(cb);
-    }
-    if (vm.fisheyeMode > 0) {
-        ImGui::SetNextItemWidth(availW);
-        if (ImGui::SliderFloat("##fisheye_str", &vm.fisheyeStrength, 0.0f, 1.5f, "Strength %.2f")) {
-            MarkDirty(cb);
-        }
-        if (ToggleChip(vm.fisheyeCircular ? "Circular Frame" : "Auto-Crop Frame", vm.fisheyeCircular, ImVec2(halfW, 0.0f))) {
-            vm.fisheyeCircular = !vm.fisheyeCircular;
-            MarkDirty(cb);
-        }
-        ImGui::SameLine();
-        ImGui::SetNextItemWidth(halfW);
-        if (ImGui::SliderFloat("##fisheye_ca", &vm.fisheyeChromatic, 0.0f, 0.05f, "CA %.3f")) {
-            MarkDirty(cb);
-        }
-    }
 
     DrawSectionHeader("Depth of Field", scale);
     if (ImGui::Checkbox("Optical DoF (6-Blade Iris)", &vm.opticalDofEnabled)) {
@@ -601,6 +561,39 @@ void RenderOpticsTab(RangefinderViewModel& vm, const RangefinderCallbacks& cb, f
         MarkDirty(cb);
     }
 
+    DrawSectionHeader("Time & Frame Control", scale);
+    ImGui::SetNextItemWidth(availW);
+    if (ImGui::SliderFloat("##timescale", &vm.timeScale, 0.01f, 4.0f, "Time Scale %.2fx", ImGuiSliderFlags_Logarithmic)) {
+        MarkDirty(cb);
+    }
+    ImGui::SetNextItemWidth(halfW);
+    ImGui::SliderInt("##frameskip_n", &vm.frameSkipCount, 1, 10, "+%d frames");
+    ImGui::SameLine();
+    if (ImGui::Button("Step Frame", ImVec2(halfW, 0.0f))) {
+        if (cb.onFrameSkip) {
+            cb.onFrameSkip(vm.frameSkipCount);
+        }
+    }
+    if (ImGui::Checkbox("Auto-Slow Time in Cutscenes (0.0001x)", &vm.cutsceneAutoPause)) {
+        MarkDirty(cb);
+    }
+    if (ImGui::IsItemHovered()) {
+        ImGui::SetTooltip("When opening FreeCam during a cutscene, automatically engage script-safe 0.0001x slow-time and restore 1.0x on close.");
+    }
+    if (vm.cutscenePlaying) {
+        ImGui::PushStyleColor(ImGuiCol_Text, Palette::kStateWarn);
+        ImGui::TextWrapped("Cutscene active: using script-safe 0.0001x slow-time (never stalls script ticks).");
+        ImGui::PopStyleColor();
+    }
+    if (ToggleChip(vm.useHardPause ? "Timestop without FreeCam: Hard Pause" : "Timestop without FreeCam: 0.0001x", vm.useHardPause,
+                   ImVec2(availW, 0.0f))) {
+        vm.useHardPause = !vm.useHardPause;
+        MarkDirty(cb);
+    }
+    if (ImGui::IsItemHovered()) {
+        ImGui::SetTooltip("FreeCam always slows time to 0.0001x, so that the picture follows the camera.");
+    }
+
     DrawSectionHeader("Camera Save Slots", scale);
     const float slotW = (availW - ImGui::GetStyle().ItemSpacing.x * 4.0f) / 5.0f;
     for (int i = 0; i < 5; ++i) {
@@ -629,12 +622,104 @@ void RenderOpticsTab(RangefinderViewModel& vm, const RangefinderCallbacks& cb, f
         }
         ImGui::PopID();
     }
+
+    DrawSectionHeader("Movement", scale);
+    ImGui::SetNextItemWidth(availW);
+    if (ImGui::SliderFloat("##speed", &vm.speed, 0.05f, 40.0f, "Move / Left Stick %.2fx", ImGuiSliderFlags_Logarithmic)) {
+        if (cb.onSpeedChanged) {
+            cb.onSpeedChanged(vm.speed);
+        }
+        MarkDirty(cb);
+    }
+    if (ImGui::CollapsingHeader("Gamepad & Mouse")) {
+        ImGui::SetNextItemWidth(availW);
+        if (ImGui::SliderFloat("##pad_look", &vm.padLookRate, 15.0f, 400.0f, "Stick Look %.0f deg/s at 1.00x")) {
+            MarkDirty(cb);
+        }
+        if (ToggleChip("Classic", !vm.padDji, ImVec2(halfW, 0.0f))) {
+            vm.padDji = false;
+            MarkDirty(cb);
+        }
+        ImGui::SameLine();
+        if (ToggleChip("DJI RC", vm.padDji, ImVec2(halfW, 0.0f))) {
+            vm.padDji = true;
+            MarkDirty(cb);
+        }
+        if (ImGui::IsItemHovered()) {
+            ImGui::SetTooltip("DJI remote, Mode 2.\nLeft stick: up / down and turn.\nRight stick: level flight, forward / back and sideways.\nRT / LT: gimbal tilt up / down.");
+        }
+        const auto sensSlider = [&](const char* id, float& value, const char* format) {
+            ImGui::SetNextItemWidth(availW);
+            if (ImGui::SliderFloat(id, &value, 0.05f, 2.0f, format, ImGuiSliderFlags_Logarithmic)) {
+                MarkDirty(cb);
+            }
+        };
+        sensSlider("##stick_sens", vm.padStickSens, "Stick Sensitivity %.2fx");
+        sensSlider("##trigger_sens", vm.padTriggerSens, "Trigger Sensitivity %.2fx");
+        sensSlider("##dpad_sens", vm.padDpadSens, "D-pad Sensitivity %.2fx");
+        ImGui::SetNextItemWidth(availW);
+        if (ImGui::SliderFloat("##pad_expo", &vm.responseExpo, 0.0f, 1.0f, "Stick / Trigger Curve (Expo) %.2f")) {
+            MarkDirty(cb);
+        }
+        ImGui::SetNextItemWidth(availW);
+        if (ImGui::SliderFloat("##damp", &vm.damping, 0.0f, 30.0f, "Move Damping %.1f")) {
+            if (cb.onDampingChanged) {
+                cb.onDampingChanged(vm.damping);
+            }
+            MarkDirty(cb);
+        }
+        ImGui::SetNextItemWidth(availW);
+        if (ImGui::SliderFloat("##mouse_sens", &vm.mouseSens, 0.01f, 0.50f, "Mouse Look %.3f")) {
+            MarkDirty(cb);
+        }
+    }
+    if (ImGui::CollapsingHeader("Lens Fisheye")) {
+        ImGui::SetNextItemWidth(availW);
+        if (ImGui::Combo("##fisheye_mode", &vm.fisheyeMode, kFisheyeModes, IM_ARRAYSIZE(kFisheyeModes))) {
+            if (vm.fisheyeMode > 0 && vm.fisheyeStrength <= 0.0f) {
+                vm.fisheyeStrength = 0.65f;
+            }
+            MarkDirty(cb);
+        }
+        if (vm.fisheyeMode > 0) {
+            ImGui::SetNextItemWidth(availW);
+            if (ImGui::SliderFloat("##fisheye_str", &vm.fisheyeStrength, 0.0f, 1.5f, "Strength %.2f")) {
+                MarkDirty(cb);
+            }
+            if (ToggleChip(vm.fisheyeCircular ? "Circular Frame" : "Auto-Crop Frame", vm.fisheyeCircular, ImVec2(halfW, 0.0f))) {
+                vm.fisheyeCircular = !vm.fisheyeCircular;
+                MarkDirty(cb);
+            }
+            ImGui::SameLine();
+            ImGui::SetNextItemWidth(halfW);
+            if (ImGui::SliderFloat("##fisheye_ca", &vm.fisheyeChromatic, 0.0f, 0.05f, "CA %.3f")) {
+                MarkDirty(cb);
+            }
+        }
+    }
+    if (ImGui::CollapsingHeader("Near Clip & Streaming")) {
+        ImGui::BeginDisabled(!vm.freecamActive);
+        ImGui::SetNextItemWidth(availW);
+        if (ImGui::SliderFloat("##nearclip", &vm.nearClip, 0.01f, 5.0f, "Near Clip %.2f m", ImGuiSliderFlags_Logarithmic)) {
+            if (cb.onNearClipChanged) {
+                cb.onNearClipChanged(vm.nearClip);
+            }
+            MarkDirty(cb);
+        }
+        if (ImGui::Checkbox("Foliage / LOD Persistence", &vm.foliageLodPersist)) {
+            MarkDirty(cb);
+        }
+        if (ImGui::Checkbox("Disable Native Game DoF", &vm.nativeDofDisabled)) {
+            MarkDirty(cb);
+        }
+        ImGui::EndDisabled();
+    }
 }
 
-void RenderColorTab(RangefinderViewModel& vm,
-                    const RangefinderCallbacks& cb,
-                    RangefinderUiState& state,
-                    float scale) {
+void RenderLookTab(RangefinderViewModel& vm,
+                   const RangefinderCallbacks& cb,
+                   RangefinderUiState& state,
+                   float scale) {
     const float availW = ImGui::GetContentRegionAvail().x;
     auto notifyNrSaved = [&]() {
         if (cb.onNrFilterChanged) {
@@ -668,6 +753,104 @@ void RenderColorTab(RangefinderViewModel& vm,
             MarkDirty(cb);
         }
     };
+
+    char lutHeader[48]{};
+    std::snprintf(lutHeader, sizeof(lutHeader), "3D LUT (.cube) [%zu]", vm.lutNames.size());
+    DrawSectionHeader(lutHeader, scale);
+    const char* currentLutLabel = "(None)";
+    if (vm.selectedLutIndex >= 0 && static_cast<std::size_t>(vm.selectedLutIndex) < vm.lutNames.size()) {
+        currentLutLabel = vm.lutNames[static_cast<std::size_t>(vm.selectedLutIndex)].c_str();
+    } else if (!vm.activeLutName.empty()) {
+        currentLutLabel = vm.activeLutName.c_str();
+    }
+
+    ImGui::SetNextItemWidth(availW - 72.0f * scale);
+    if (ImGui::BeginCombo("##lut_combo", currentLutLabel, ImGuiComboFlags_HeightLarge)) {
+        if (ImGui::Selectable("(None)", vm.selectedLutIndex < 0)) {
+            vm.selectedLutIndex = -1;
+            vm.activeLutName.clear();
+            MarkDirty(cb);
+        }
+        for (std::size_t i = 0; i < vm.lutNames.size(); ++i) {
+            const bool selected = (vm.selectedLutIndex == static_cast<int>(i));
+            std::string entry = vm.lutNames[i];
+            if (i < vm.lutCategories.size() && !vm.lutCategories[i].empty()) {
+                entry += "  [" + vm.lutCategories[i] + "]";
+            }
+            ImGui::PushID(static_cast<int>(i));
+            if (ImGui::Selectable(entry.c_str(), selected)) {
+                vm.selectedLutIndex = static_cast<int>(i);
+                vm.activeLutName = vm.lutNames[i];
+                MarkDirty(cb);
+            }
+            if (selected) {
+                ImGui::SetItemDefaultFocus();
+            }
+            ImGui::PopID();
+        }
+        ImGui::EndCombo();
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Reload", ImVec2(availW - (availW - 72.0f * scale) - ImGui::GetStyle().ItemSpacing.x, 0.0f))) {
+        if (cb.onReloadLuts) {
+            cb.onReloadLuts();
+        }
+        MarkDirty(cb);
+    }
+
+    ImGui::SetNextItemWidth(availW);
+    if (ImGui::SliderFloat("##lut_int", &vm.lutIntensity, 0.0f, 1.0f, "LUT Intensity %.2f")) {
+        MarkDirty(cb);
+    }
+
+    DrawSectionHeader("GTA VI Photo Mode Filters", scale);
+    const int curFilter = s6::optics::ClampPhotoFilterIndex(vm.photoFilterIndex);
+    const float clearBtnW = std::round(64.0f * scale);
+    ImGui::SetNextItemWidth(curFilter > 0 ? (availW - clearBtnW - ImGui::GetStyle().ItemSpacing.x) : availW);
+    if (ImGui::BeginCombo("##photo_filter", s6::optics::GetPhotoFilterPreset(curFilter).uiLabel, ImGuiComboFlags_HeightLarge)) {
+        for (int i = 0; i < s6::optics::kPhotoFilterCount; ++i) {
+            const bool selected = (curFilter == i);
+            ImGui::PushID(i);
+            if (ImGui::Selectable(s6::optics::kPhotoFilters[static_cast<std::size_t>(i)].uiLabel, selected)) {
+                vm.photoFilterIndex = i;
+                MarkDirty(cb);
+            }
+            if (selected) {
+                ImGui::SetItemDefaultFocus();
+            }
+            ImGui::PopID();
+        }
+        ImGui::EndCombo();
+    }
+    if (curFilter > 0) {
+        ImGui::SameLine();
+        if (ImGui::Button("Clear##pf", ImVec2(clearBtnW, 0.0f))) {
+            vm.photoFilterIndex = 0;
+            MarkDirty(cb);
+        }
+        ImGui::SetNextItemWidth(availW);
+        float pct = std::clamp(vm.photoFilterStrength, 0.0f, 1.0f) * 100.0f;
+        if (ImGui::SliderFloat("##pf_str", &pct, 0.0f, 100.0f, "Filter Strength %.0f%%")) {
+            vm.photoFilterStrength = std::clamp(pct / 100.0f, 0.0f, 1.0f);
+            MarkDirty(cb);
+        }
+    }
+    ImGui::PushStyleColor(ImGuiCol_Text, Palette::kInkMuted);
+    ImGui::TextWrapped("Native game timecycle filters. Work in cutscenes and stack with 3D LUTs & DLSS 5 NR.");
+    ImGui::PopStyleColor();
+
+    DrawSectionHeader("Optical Finish", scale);
+    ImGui::SetNextItemWidth(availW);
+    if (ImGui::SliderFloat("##grain", &vm.grainIntensity, 0.0f, 0.25f, "Film Grain %.3f")) {
+        MarkDirty(cb);
+    }
+    ImGui::SetNextItemWidth(availW);
+    if (ImGui::SliderFloat("##vignette", &vm.vignetteIntensity, 0.0f, 1.0f, "Vignette %.2f")) {
+        MarkDirty(cb);
+    }
+    if (ImGui::Checkbox("Bypass All Shaders", &vm.bypassAllShaders)) {
+        MarkDirty(cb);
+    }
 
     DrawSectionHeader("DLSS 5 Neural Rendering", scale);
     RenderNrBadge(vm, scale);
@@ -815,104 +998,6 @@ void RenderColorTab(RangefinderViewModel& vm,
         }
     }
     ImGui::EndDisabled();
-
-    char lutHeader[48]{};
-    std::snprintf(lutHeader, sizeof(lutHeader), "3D LUT (.cube) [%zu]", vm.lutNames.size());
-    DrawSectionHeader(lutHeader, scale);
-    const char* currentLutLabel = "(None)";
-    if (vm.selectedLutIndex >= 0 && static_cast<std::size_t>(vm.selectedLutIndex) < vm.lutNames.size()) {
-        currentLutLabel = vm.lutNames[static_cast<std::size_t>(vm.selectedLutIndex)].c_str();
-    } else if (!vm.activeLutName.empty()) {
-        currentLutLabel = vm.activeLutName.c_str();
-    }
-
-    ImGui::SetNextItemWidth(availW - 72.0f * scale);
-    if (ImGui::BeginCombo("##lut_combo", currentLutLabel, ImGuiComboFlags_HeightLarge)) {
-        if (ImGui::Selectable("(None)", vm.selectedLutIndex < 0)) {
-            vm.selectedLutIndex = -1;
-            vm.activeLutName.clear();
-            MarkDirty(cb);
-        }
-        for (std::size_t i = 0; i < vm.lutNames.size(); ++i) {
-            const bool selected = (vm.selectedLutIndex == static_cast<int>(i));
-            std::string entry = vm.lutNames[i];
-            if (i < vm.lutCategories.size() && !vm.lutCategories[i].empty()) {
-                entry += "  [" + vm.lutCategories[i] + "]";
-            }
-            ImGui::PushID(static_cast<int>(i));
-            if (ImGui::Selectable(entry.c_str(), selected)) {
-                vm.selectedLutIndex = static_cast<int>(i);
-                vm.activeLutName = vm.lutNames[i];
-                MarkDirty(cb);
-            }
-            if (selected) {
-                ImGui::SetItemDefaultFocus();
-            }
-            ImGui::PopID();
-        }
-        ImGui::EndCombo();
-    }
-    ImGui::SameLine();
-    if (ImGui::Button("Reload", ImVec2(availW - (availW - 72.0f * scale) - ImGui::GetStyle().ItemSpacing.x, 0.0f))) {
-        if (cb.onReloadLuts) {
-            cb.onReloadLuts();
-        }
-        MarkDirty(cb);
-    }
-
-    ImGui::SetNextItemWidth(availW);
-    if (ImGui::SliderFloat("##lut_int", &vm.lutIntensity, 0.0f, 1.0f, "LUT Intensity %.2f")) {
-        MarkDirty(cb);
-    }
-
-    DrawSectionHeader("GTA VI Photo Mode Filters", scale);
-    const int curFilter = s6::optics::ClampPhotoFilterIndex(vm.photoFilterIndex);
-    const float clearBtnW = std::round(64.0f * scale);
-    ImGui::SetNextItemWidth(curFilter > 0 ? (availW - clearBtnW - ImGui::GetStyle().ItemSpacing.x) : availW);
-    if (ImGui::BeginCombo("##photo_filter", s6::optics::GetPhotoFilterPreset(curFilter).uiLabel, ImGuiComboFlags_HeightLarge)) {
-        for (int i = 0; i < s6::optics::kPhotoFilterCount; ++i) {
-            const bool selected = (curFilter == i);
-            ImGui::PushID(i);
-            if (ImGui::Selectable(s6::optics::kPhotoFilters[static_cast<std::size_t>(i)].uiLabel, selected)) {
-                vm.photoFilterIndex = i;
-                MarkDirty(cb);
-            }
-            if (selected) {
-                ImGui::SetItemDefaultFocus();
-            }
-            ImGui::PopID();
-        }
-        ImGui::EndCombo();
-    }
-    if (curFilter > 0) {
-        ImGui::SameLine();
-        if (ImGui::Button("Clear##pf", ImVec2(clearBtnW, 0.0f))) {
-            vm.photoFilterIndex = 0;
-            MarkDirty(cb);
-        }
-        ImGui::SetNextItemWidth(availW);
-        float pct = std::clamp(vm.photoFilterStrength, 0.0f, 1.0f) * 100.0f;
-        if (ImGui::SliderFloat("##pf_str", &pct, 0.0f, 100.0f, "Filter Strength %.0f%%")) {
-            vm.photoFilterStrength = std::clamp(pct / 100.0f, 0.0f, 1.0f);
-            MarkDirty(cb);
-        }
-    }
-    ImGui::PushStyleColor(ImGuiCol_Text, Palette::kInkMuted);
-    ImGui::TextWrapped("Native game timecycle filters. Work in cutscenes and stack with 3D LUTs & DLSS 5 NR.");
-    ImGui::PopStyleColor();
-
-    DrawSectionHeader("Optical Finish", scale);
-    ImGui::SetNextItemWidth(availW);
-    if (ImGui::SliderFloat("##grain", &vm.grainIntensity, 0.0f, 0.25f, "Film Grain %.3f")) {
-        MarkDirty(cb);
-    }
-    ImGui::SetNextItemWidth(availW);
-    if (ImGui::SliderFloat("##vignette", &vm.vignetteIntensity, 0.0f, 1.0f, "Vignette %.2f")) {
-        MarkDirty(cb);
-    }
-    if (ImGui::Checkbox("Bypass All Shaders", &vm.bypassAllShaders)) {
-        MarkDirty(cb);
-    }
 }
 
 void RenderCaptureTab(RangefinderViewModel& vm,
@@ -1001,42 +1086,6 @@ void RenderCaptureTab(RangefinderViewModel& vm,
         MarkDirty(cb);
     }
 
-    DrawSectionHeader("Time & Frame Control", scale);
-    if (ToggleChip(vm.timePaused ? "Timestop: PAUSED" : "Timestop: LIVE", vm.timePaused, ImVec2(halfW, 0.0f))) {
-        vm.timePaused = !vm.timePaused;
-        if (cb.onToggleTimestop) { cb.onToggleTimestop(); }
-        MarkDirty(cb);
-    }
-    ImGui::SameLine();
-    if (ToggleChip(vm.useHardPause ? "Hard Pause" : "0.0001x Fallback", vm.useHardPause, ImVec2(halfW, 0.0f))) {
-        vm.useHardPause = !vm.useHardPause;
-        MarkDirty(cb);
-    }
-    if (ImGui::Checkbox("Auto-Slow Time in Cutscenes (0.0001x)", &vm.cutsceneAutoPause)) {
-        MarkDirty(cb);
-    }
-    if (ImGui::IsItemHovered()) {
-        ImGui::SetTooltip("When opening FreeCam during a cutscene, automatically engage script-safe 0.0001x slow-time and restore 1.0x on close.");
-    }
-    if (vm.cutscenePlaying) {
-        ImGui::PushStyleColor(ImGuiCol_Text, Palette::kStateWarn);
-        ImGui::TextWrapped("Cutscene active: using script-safe 0.0001x slow-time (never stalls script ticks).");
-        ImGui::PopStyleColor();
-    }
-
-    ImGui::SetNextItemWidth(availW);
-    if (ImGui::SliderFloat("##timescale", &vm.timeScale, 0.01f, 4.0f, "Time Scale %.2fx", ImGuiSliderFlags_Logarithmic)) {
-        MarkDirty(cb);
-    }
-    ImGui::SetNextItemWidth(halfW);
-    ImGui::SliderInt("##frameskip_n", &vm.frameSkipCount, 1, 10, "+%d frames");
-    ImGui::SameLine();
-    if (ImGui::Button("Step Frame", ImVec2(halfW, 0.0f))) {
-        if (cb.onFrameSkip) {
-            cb.onFrameSkip(vm.frameSkipCount);
-        }
-    }
-
     DrawSectionHeader("Viewport Guards", scale);
     if (ImGui::Checkbox("Alt-Tab Focus-Loss Guard", &vm.focusLossGuard)) { MarkDirty(cb); }
     if (ImGui::Checkbox("Hide Minimap", &vm.gameHudHidden)) {
@@ -1050,15 +1099,133 @@ void RenderCaptureTab(RangefinderViewModel& vm,
     }
 }
 
-void RenderRigTab(RangefinderViewModel& vm,
-                  const RangefinderCallbacks& cb,
-                  RangefinderUiState& state,
-                  float scale) {
+// A list of a catalogue in src/world/. True when the user picked an entry, also the one that is on already.
+template <class Table>
+bool PickFrom(const char* id, const Table& table, int& index) {
+    bool picked = false;
+    index = std::clamp(index, 0, static_cast<int>(table.size()) - 1);
+    ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
+    if (ImGui::BeginCombo(id, table[static_cast<std::size_t>(index)].label, ImGuiComboFlags_HeightLarge)) {
+        for (int i = 0; i < static_cast<int>(table.size()); ++i) {
+            if (ImGui::Selectable(table[static_cast<std::size_t>(i)].label, i == index)) {
+                index = i;
+                picked = true;
+            }
+        }
+        ImGui::EndCombo();
+    }
+    return picked;
+}
+
+void RenderPeopleTab(RangefinderViewModel& vm,
+                     const RangefinderCallbacks& cb,
+                     RangefinderUiState& state,
+                     float scale) {
+    const float availW = ImGui::GetContentRegionAvail().x;
+    const float gap = ImGui::GetStyle().ItemSpacing.x;
+    const float halfW = (availW - gap) * 0.5f;
+    const float quarterW = (availW - 3.0f * gap) * 0.25f;
+    const auto studio = [&](StudioOp op, int actor, int value = 0, float right = 0.0f, float away = 0.0f, float turnDeg = 0.0f) {
+        // While a deleted row is still on screen the numbers of the people are about to move.
+        if (cb.onStudio && !state.personRemoval.Pending()) cb.onStudio(op, actor, value, right, away, turnDeg);
+    };
+
+    DrawSectionHeader("People", scale);
+    const int castCount = static_cast<int>(vm.cast.size());
+    if (state.studioPickNew && castCount > state.studioCastSeen) {
+        state.studioActor = castCount - 1;
+        state.studioPickNew = false;
+    }
+    state.studioCastSeen = castCount;
+    state.studioActor = std::clamp(state.studioActor, -1, castCount - 1);
+
+    PickFrom("##studio_model", s6::world::kPedModels, state.studioModel);
+    ImGui::BeginDisabled(castCount >= s6::drawer::kMaxCastRows);
+    if (ImGui::Button("Add at Camera", ImVec2(halfW, 0.0f))) {
+        studio(StudioOp::Add, 1, state.studioModel);
+        state.studioPickNew = !state.personRemoval.Pending(); // the request is dropped while a delete waits
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Add Beside", ImVec2(halfW, 0.0f))) {
+        studio(StudioOp::Add, 0, state.studioModel);
+        state.studioPickNew = !state.personRemoval.Pending();
+    }
+    ImGui::EndDisabled();
+
+    // Row 0 is the character of the player, then the added people.
+    std::vector<ListRow> rows{ { "Character", -1, false } };
+    for (const CastMemberUi& member : vm.cast) rows.push_back({ member.name });
+    const ListClick click = DrawList("##people", rows, state.studioActor + 1, "", scale);
+    if (!state.personRemoval.Pending()) {
+        if (click.select >= 0) state.studioActor = click.select - 1;
+        if (click.remove > 0) {
+            studio(StudioOp::Remove, click.remove - 1);
+            state.personRemoval = { click.remove - 1, castCount, state.studioActor, ImGui::GetTime() + 1.0 };
+        }
+    }
+    if (castCount == 0) {
+        ImGui::PushStyleColor(ImGuiCol_Text, Palette::kInkMuted);
+        ImGui::TextWrapped("Only your character: pick a model above and press Add.");
+        ImGui::PopStyleColor();
+    }
+
+    DrawSectionHeader("Pose & Expression", scale);
+    const int actor = std::clamp(state.studioActor, -1, castCount - 1);
+    int pose = actor < 0 ? vm.characterPose : vm.cast[static_cast<std::size_t>(actor)].pose;
+    int face = actor < 0 ? vm.characterFace : vm.cast[static_cast<std::size_t>(actor)].face;
+    ImGui::TextUnformatted("Pose");
+    if (PickFrom("##studio_pose", s6::world::kPoses, pose)) studio(StudioOp::Pose, actor, pose);
+    ImGui::TextUnformatted("Expression");
+    if (PickFrom("##studio_face", s6::world::kFaces, face)) studio(StudioOp::Face, actor, face);
+    if (ImGui::Button("Left", ImVec2(quarterW, 0.0f))) studio(StudioOp::Move, actor, 0, -0.25f);
+    ImGui::SameLine();
+    if (ImGui::Button("Right", ImVec2(quarterW, 0.0f))) studio(StudioOp::Move, actor, 0, 0.25f);
+    ImGui::SameLine();
+    if (ImGui::Button("Closer", ImVec2(quarterW, 0.0f))) studio(StudioOp::Move, actor, 0, 0.0f, -0.25f);
+    ImGui::SameLine();
+    if (ImGui::Button("Away", ImVec2(quarterW, 0.0f))) studio(StudioOp::Move, actor, 0, 0.0f, 0.25f);
+    if (ImGui::Button("Turn -15", ImVec2(quarterW, 0.0f))) studio(StudioOp::Move, actor, 0, 0.0f, 0.0f, -15.0f);
+    ImGui::SameLine();
+    if (ImGui::Button("Turn +15", ImVec2(quarterW, 0.0f))) studio(StudioOp::Move, actor, 0, 0.0f, 0.0f, 15.0f);
+    ImGui::SameLine();
+    if (ImGui::Button("Face Camera", ImVec2(halfW, 0.0f))) studio(StudioOp::FaceCamera, actor);
+    ImGui::BeginDisabled(castCount == 0);
+    if (ImGui::Button("Apply to Everyone", ImVec2(availW, 0.0f))) studio(StudioOp::Everyone, actor);
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Everyone takes the pose and the expression of the selected person.");
+    if (ConfirmButton("cast_clear", "Clear Cast", "Clear for Good?", ImVec2(availW, 0.0f))) studio(StudioOp::Clear, -1);
+    ImGui::EndDisabled();
+    ImGui::PushStyleColor(ImGuiCol_Text, Palette::kInkMuted);
+    ImGui::TextWrapped("Poses and people stay while FreeCam or Photo Mode is open, and 10 seconds more. 8 people at most.");
+    ImGui::PopStyleColor();
+
+    DrawSectionHeader("Actor Basics", scale);
+    ImGui::Checkbox("Player Visible", &vm.playerVisible);
+    ImGui::SameLine(availW * 0.52f);
+    ImGui::Checkbox("Invulnerable", &vm.playerInvincible);
+    ImGui::Checkbox("Freeze Nearby NPCs", &vm.freezeNpcs);
+
+    if (ImGui::Button("Teleport Player Here", ImVec2(availW, 0.0f)) && cb.onTeleportPlayer) { cb.onTeleportPlayer(); }
+}
+
+void Headlights(RangefinderViewModel& vm, float scale) {
+    constexpr const char* kLabels[] = { "Game##headlights", "On##headlights", "Off##headlights" };
+    const float thirdW = (ImGui::GetContentRegionAvail().x - 2.0f * ImGui::GetStyle().ItemSpacing.x) / 3.0f;
+    DrawSectionHeader("Headlights", scale);
+    for (int i = 0; i < 3; ++i) {
+        if (i > 0) ImGui::SameLine();
+        if (ToggleChip(kLabels[i], vm.headlights == i, ImVec2(thirdW, 0.0f))) vm.headlights = i;
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("The vehicle in the middle of the picture. Else yours, or the last one you drove.");
+    }
+}
+
+void RenderWorldTab(RangefinderViewModel& vm,
+                    const RangefinderCallbacks& cb,
+                    RangefinderUiState& state,
+                    float scale) {
     const float availW = ImGui::GetContentRegionAvail().x;
     const float halfW = (availW - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
     const float thirdW = (availW - ImGui::GetStyle().ItemSpacing.x * 2.0f) / 3.0f;
 
-    // 1. Time & Weather
     DrawSectionHeader("Time & Weather", scale);
     const int shownMinutes = static_cast<int>(s6::world::WrapHours(vm.timeOfDayHours) * 60.0f);
     char timeLabel[32]{};
@@ -1124,7 +1291,80 @@ void RenderRigTab(RangefinderViewModel& vm,
         cb.onReleaseWorld();
     }
 
-    // 2. Video shot: one move from a start camera
+    Headlights(vm, scale);
+
+    DrawSectionHeader("Staged Situations", scale);
+    PickFrom("##situation", s6::world::kSituations, state.studioSituation);
+    if (ImGui::Button("Set Up Around Character", ImVec2(availW, 0.0f))) {
+        if (cb.onStudio) cb.onStudio(StudioOp::Stage, -1, state.studioSituation, 0.0f, 0.0f, 0.0f);
+        state.studioActor = -1;
+        state.studioPickNew = false;
+    }
+    if (ImGui::IsItemHovered()) {
+        ImGui::SetTooltip("Places a cast, a camera, lights, a time and a weather around your character.\n"
+                          "It replaces the current cast and lights. Change what you want, then save it as a scene.");
+    }
+
+    DrawSectionHeader("Saved Scenes", scale);
+    ImGui::SetNextItemWidth(availW);
+    ImGui::InputTextWithHint("##new_scene", "Scene name", state.newSceneName, sizeof(state.newSceneName));
+    if (ImGui::Button("Save Scene", ImVec2(availW, 0.0f)) && cb.onSceneSave) {
+        cb.onSceneSave(state.newSceneName);
+        state.selectedScene = static_cast<int>(vm.sceneNames.size()); // the new one
+        state.sceneToDelete = -1;
+    }
+    if (ImGui::IsItemHovered()) {
+        ImGui::SetTooltip("Stores camera, time, weather, filter, LUT, lens effects, lights, pose, expression, cast and stage.");
+    }
+
+    const int count = static_cast<int>(vm.sceneNames.size());
+    if (count == 0) {
+        ImGui::PushStyleColor(ImGuiCol_Text, Palette::kInkMuted);
+        ImGui::TextWrapped("No scene yet.");
+        ImGui::PopStyleColor();
+        return;
+    }
+    const int selected = std::clamp(state.selectedScene, 0, count - 1);
+    ImGui::SetNextItemWidth(availW);
+    if (ImGui::BeginCombo("##scene_sel", vm.sceneNames[static_cast<std::size_t>(selected)].c_str(), ImGuiComboFlags_HeightLarge)) {
+        for (int i = 0; i < count; ++i) {
+            ImGui::PushID(i);
+            if (ImGui::Selectable(vm.sceneNames[static_cast<std::size_t>(i)].c_str(), i == selected)) {
+                state.selectedScene = i;
+                state.sceneToDelete = -1;
+            }
+            ImGui::PopID();
+        }
+        ImGui::EndCombo();
+    }
+    if (ImGui::Button("Load Here", ImVec2(halfW, 0.0f)) && cb.onSceneLoad) { cb.onSceneLoad(selected, true); }
+    if (ImGui::IsItemHovered()) {
+        ImGui::SetTooltip("Places the camera, the lights and the cast around your character, where it stands now.");
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Load at Origin", ImVec2(halfW, 0.0f)) && cb.onSceneLoad) { cb.onSceneLoad(selected, false); }
+    if (ImGui::IsItemHovered()) {
+        ImGui::SetTooltip("Places the camera and the lights where you saved the scene.\nYour character does not move. "
+                          "The cast comes only within 60 m of that place.");
+    }
+    const bool confirm = state.sceneToDelete == selected;
+    if (ImGui::Button(confirm ? "Delete for Good?###scene_del" : "Delete###scene_del", ImVec2(availW, 0.0f)) && cb.onSceneDelete) {
+        if (confirm) {
+            cb.onSceneDelete(selected);
+        }
+        state.sceneToDelete = confirm ? -1 : selected;
+    }
+}
+
+void RenderMotionTab(RangefinderViewModel& vm,
+                     const RangefinderCallbacks& cb,
+                     RangefinderUiState& state,
+                     float scale) {
+    const float availW = ImGui::GetContentRegionAvail().x;
+    const float halfW = (availW - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
+    const float thirdW = (availW - ImGui::GetStyle().ItemSpacing.x * 2.0f) / 3.0f;
+
+    // Video shot: one move from a start camera
     DrawSectionHeader("Video Shot", scale);
     const auto shotType = static_cast<s6::paths::ShotType>(std::clamp(vm.shotType, 0, s6::paths::kShotTypeCount - 1));
     if (ToggleChip("Set Start", vm.shotHasStart, ImVec2(halfW, 0.0f)) && cb.onShotSetStart) { cb.onShotSetStart(); }
@@ -1178,7 +1418,7 @@ void RenderRigTab(RangefinderViewModel& vm,
         ImGui::PopStyleColor();
     }
 
-    // 3. Camera Paths (Dolly Cam)
+    // Camera Paths (Dolly Cam)
     DrawSectionHeader("Camera Paths (Catmull-Rom)", scale);
     const char* curPath = (vm.activePathIndex >= 0 && static_cast<std::size_t>(vm.activePathIndex) < vm.pathNames.size())
                               ? vm.pathNames[static_cast<std::size_t>(vm.activePathIndex)].c_str()
@@ -1192,7 +1432,7 @@ void RenderRigTab(RangefinderViewModel& vm,
         }
         ImGui::EndCombo();
     }
-    ImGui::SetNextItemWidth(availW - 110.0f * scale);
+    ImGui::SetNextItemWidth(availW - 98.0f * scale - 2.0f * ImGui::GetStyle().ItemSpacing.x);
     ImGui::InputTextWithHint("##new_path", "Path name", state.newPathName, sizeof(state.newPathName));
     ImGui::SameLine();
     if (ImGui::Button("Create", ImVec2(50.0f * scale, 0.0f))) {
@@ -1247,234 +1487,6 @@ void RenderRigTab(RangefinderViewModel& vm,
     if (ImGui::Button("Save Paths", ImVec2(halfW, 0.0f)) && cb.onPathSaveJson) { cb.onPathSaveJson(); }
     ImGui::SameLine();
     if (ImGui::Button("Load Paths", ImVec2(halfW, 0.0f)) && cb.onPathLoadJson) { cb.onPathLoadJson(); }
-    if (ImGui::Button("Teleport Player Here", ImVec2(availW, 0.0f)) && cb.onTeleportPlayer) { cb.onTeleportPlayer(); }
-
-    // 4. Custom Studio Lights
-    DrawSectionHeader("Studio Lights", scale);
-    if (ImGui::Button("+ Point", ImVec2(thirdW, 0.0f)) && cb.onLightAdd) { cb.onLightAdd(0); }
-    ImGui::SameLine();
-    if (ImGui::Button("+ Spot", ImVec2(thirdW, 0.0f)) && cb.onLightAdd) { cb.onLightAdd(1); }
-    ImGui::SameLine();
-    if (ImGui::Button("Delete", ImVec2(thirdW, 0.0f)) && cb.onLightDelete && vm.selectedLightIndex >= 0) {
-        cb.onLightDelete(vm.selectedLightIndex);
-    }
-
-    const char* curLight = (vm.selectedLightIndex >= 0 && static_cast<std::size_t>(vm.selectedLightIndex) < vm.lightNames.size())
-                               ? vm.lightNames[static_cast<std::size_t>(vm.selectedLightIndex)].c_str()
-                               : "(No Light)";
-    ImGui::SetNextItemWidth(availW);
-    if (ImGui::BeginCombo("##light_sel", curLight)) {
-        for (std::size_t i = 0; i < vm.lightNames.size(); ++i) {
-            if (ImGui::Selectable(vm.lightNames[i].c_str(), vm.selectedLightIndex == static_cast<int>(i))) {
-                vm.selectedLightIndex = static_cast<int>(i);
-            }
-        }
-        ImGui::EndCombo();
-    }
-    if (vm.selectedLightIndex >= 0) {
-        ImGui::Checkbox("Light Enabled", &vm.lightEnabled);
-        ImGui::SetNextItemWidth(availW);
-        ImGui::Combo("Attach", &vm.lightAttachMode, kLightAttachModes, IM_ARRAYSIZE(kLightAttachModes));
-        ImGui::Checkbox("Use Kelvin", &vm.lightUseKelvin);
-        if (vm.lightUseKelvin) {
-            ImGui::SetNextItemWidth(availW);
-            ImGui::SliderFloat("##kelvin", &vm.lightKelvin, 1800.0f, 12000.0f, "Temp %.0f K");
-        } else {
-            ImGui::SetNextItemWidth(availW);
-            ImGui::ColorEdit3("Color", vm.lightRgb, ImGuiColorEditFlags_NoInputs);
-        }
-        ImGui::SetNextItemWidth(availW);
-        ImGui::SliderFloat("##l_int", &vm.lightIntensity, 0.0f, s6::lights::kMaxIntensity, "Intensity %.1f",
-                           ImGuiSliderFlags_Logarithmic);
-        if (ImGui::IsItemHovered()) {
-            ImGui::SetTooltip("At night: 500 is dim, 5 000 lights a face, 20 000 and more is a hard backlight.\nCtrl + click to type a value.");
-        }
-        ImGui::SetNextItemWidth(availW);
-        ImGui::SliderFloat("##l_rng", &vm.lightRange, 0.5f, 80.0f, "Range %.1f m");
-        if (vm.lightType == 1) {
-            ImGui::SetNextItemWidth(halfW);
-            ImGui::SliderFloat("##l_in", &vm.lightInnerConeDeg, 1.0f, 80.0f, "Inner %.0f");
-            ImGui::SameLine();
-            ImGui::SetNextItemWidth(halfW);
-            ImGui::SliderFloat("##l_out", &vm.lightOuterConeDeg, 5.0f, 120.0f, "Outer %.0f");
-        }
-        ImGui::Checkbox("Cast Shadows", &vm.lightCastShadows);
-        if (ImGui::IsItemHovered()) {
-            ImGui::SetTooltip("People and objects stop the light.\nA spot gets a true beam, darker close to the subject: set its intensity again.");
-        }
-    }
-    if (ImGui::Button("Save Rig", ImVec2(halfW, 0.0f)) && cb.onLightSaveRig) { cb.onLightSaveRig(); }
-    ImGui::SameLine();
-    if (ImGui::Button("Load Rig", ImVec2(halfW, 0.0f)) && cb.onLightLoadRig) { cb.onLightLoadRig(); }
-
-    // 5. Actor Basics
-    DrawSectionHeader("Actor Basics", scale);
-    ImGui::Checkbox("Player Visible", &vm.playerVisible);
-    ImGui::SameLine(availW * 0.52f);
-    ImGui::Checkbox("Invulnerable", &vm.playerInvincible);
-    ImGui::Checkbox("Freeze Nearby NPCs", &vm.freezeNpcs);
-
-    if (ImGui::Button("Nudge +Y", ImVec2(thirdW, 0.0f)) && cb.onActorNudge) { cb.onActorNudge(0.0f, 0.25f, 0.0f, 0.0f); }
-    ImGui::SameLine();
-    if (ImGui::Button("Nudge -Y", ImVec2(thirdW, 0.0f)) && cb.onActorNudge) { cb.onActorNudge(0.0f, -0.25f, 0.0f, 0.0f); }
-    ImGui::SameLine();
-    if (ImGui::Button("Rot +15", ImVec2(thirdW, 0.0f)) && cb.onActorNudge) { cb.onActorNudge(0.0f, 0.0f, 0.0f, 15.0f); }
-
-}
-
-// A list of a catalogue in src/world/. True when the user picked an entry, also the one that is on already.
-template <class Table>
-bool PickFrom(const char* id, const Table& table, int& index) {
-    bool picked = false;
-    index = std::clamp(index, 0, static_cast<int>(table.size()) - 1);
-    ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
-    if (ImGui::BeginCombo(id, table[static_cast<std::size_t>(index)].label, ImGuiComboFlags_HeightLarge)) {
-        for (int i = 0; i < static_cast<int>(table.size()); ++i) {
-            if (ImGui::Selectable(table[static_cast<std::size_t>(i)].label, i == index)) {
-                index = i;
-                picked = true;
-            }
-        }
-        ImGui::EndCombo();
-    }
-    return picked;
-}
-
-void RenderSceneTab(const RangefinderViewModel& vm,
-                    const RangefinderCallbacks& cb,
-                    RangefinderUiState& state,
-                    float scale) {
-    const float availW = ImGui::GetContentRegionAvail().x;
-    const float gap = ImGui::GetStyle().ItemSpacing.x;
-    const float halfW = (availW - gap) * 0.5f;
-    const float quarterW = (availW - 3.0f * gap) * 0.25f;
-    const auto studio = [&](StudioOp op, int actor, int value = 0, float right = 0.0f, float away = 0.0f, float turnDeg = 0.0f) {
-        if (cb.onStudio) cb.onStudio(op, actor, value, right, away, turnDeg);
-    };
-
-    DrawSectionHeader("Staged Situations", scale);
-    PickFrom("##situation", s6::world::kSituations, state.studioSituation);
-    if (ImGui::Button("Set Up Around Character", ImVec2(availW, 0.0f))) {
-        studio(StudioOp::Stage, -1, state.studioSituation);
-        state.studioActor = -1;
-        state.studioPickNew = false;
-    }
-    if (ImGui::IsItemHovered()) {
-        ImGui::SetTooltip("Places a cast, a camera, lights, a time and a weather around your character.\n"
-                          "It replaces the current cast and lights. Change what you want, then save it as a scene.");
-    }
-
-    DrawSectionHeader("Pose & Expression", scale);
-    const int castCount = static_cast<int>(vm.cast.size());
-    if (state.studioPickNew && castCount > state.studioCastSeen) {
-        state.studioActor = castCount - 1;
-        state.studioPickNew = false;
-    }
-    state.studioCastSeen = castCount;
-    state.studioActor = std::clamp(state.studioActor, -1, castCount - 1);
-    const int actor = state.studioActor;
-    const auto actorName = [&](int i) { return i < 0 ? "Character" : vm.cast[static_cast<std::size_t>(i)].name.c_str(); };
-    ImGui::SetNextItemWidth(availW);
-    if (ImGui::BeginCombo("##studio_actor", actorName(actor))) {
-        for (int i = -1; i < castCount; ++i) {
-            ImGui::PushID(i);
-            if (ImGui::Selectable(actorName(i), i == actor)) state.studioActor = i;
-            ImGui::PopID();
-        }
-        ImGui::EndCombo();
-    }
-    int pose = actor < 0 ? vm.characterPose : vm.cast[static_cast<std::size_t>(actor)].pose;
-    int face = actor < 0 ? vm.characterFace : vm.cast[static_cast<std::size_t>(actor)].face;
-    ImGui::TextUnformatted("Pose");
-    if (PickFrom("##studio_pose", s6::world::kPoses, pose)) studio(StudioOp::Pose, actor, pose);
-    ImGui::TextUnformatted("Expression");
-    if (PickFrom("##studio_face", s6::world::kFaces, face)) studio(StudioOp::Face, actor, face);
-    if (ImGui::Button("Left", ImVec2(quarterW, 0.0f))) studio(StudioOp::Move, actor, 0, -0.25f);
-    ImGui::SameLine();
-    if (ImGui::Button("Right", ImVec2(quarterW, 0.0f))) studio(StudioOp::Move, actor, 0, 0.25f);
-    ImGui::SameLine();
-    if (ImGui::Button("Closer", ImVec2(quarterW, 0.0f))) studio(StudioOp::Move, actor, 0, 0.0f, -0.25f);
-    ImGui::SameLine();
-    if (ImGui::Button("Away", ImVec2(quarterW, 0.0f))) studio(StudioOp::Move, actor, 0, 0.0f, 0.25f);
-    if (ImGui::Button("Turn -15", ImVec2(quarterW, 0.0f))) studio(StudioOp::Move, actor, 0, 0.0f, 0.0f, -15.0f);
-    ImGui::SameLine();
-    if (ImGui::Button("Turn +15", ImVec2(quarterW, 0.0f))) studio(StudioOp::Move, actor, 0, 0.0f, 0.0f, 15.0f);
-    ImGui::SameLine();
-    if (ImGui::Button("Face Camera", ImVec2(halfW, 0.0f))) studio(StudioOp::FaceCamera, actor);
-
-    DrawSectionHeader("Studio Cast", scale);
-    PickFrom("##studio_model", s6::world::kPedModels, state.studioModel);
-    ImGui::BeginDisabled(castCount >= s6::drawer::kMaxCastRows);
-    if (ImGui::Button("Add at Camera", ImVec2(halfW, 0.0f))) {
-        studio(StudioOp::Add, 1, state.studioModel);
-        state.studioPickNew = true;
-    }
-    ImGui::SameLine();
-    if (ImGui::Button("Add Beside", ImVec2(halfW, 0.0f))) {
-        studio(StudioOp::Add, 0, state.studioModel);
-        state.studioPickNew = true;
-    }
-    ImGui::EndDisabled();
-    ImGui::BeginDisabled(castCount == 0);
-    ImGui::BeginDisabled(actor < 0);
-    if (ImGui::Button("Remove", ImVec2(halfW, 0.0f))) studio(StudioOp::Remove, actor);
-    ImGui::EndDisabled();
-    ImGui::SameLine();
-    if (ImGui::Button("Clear Cast", ImVec2(halfW, 0.0f))) studio(StudioOp::Clear, -1);
-    ImGui::EndDisabled();
-    ImGui::PushStyleColor(ImGuiCol_Text, Palette::kInkMuted);
-    ImGui::TextWrapped("Poses and cast stay while FreeCam or Photo Mode is open, and 10 seconds more. 8 people at most.");
-    ImGui::PopStyleColor();
-
-    DrawSectionHeader("Saved Scenes", scale);
-    ImGui::SetNextItemWidth(availW);
-    ImGui::InputTextWithHint("##new_scene", "Scene name", state.newSceneName, sizeof(state.newSceneName));
-    if (ImGui::Button("Save Scene", ImVec2(availW, 0.0f)) && cb.onSceneSave) {
-        cb.onSceneSave(state.newSceneName);
-        state.selectedScene = static_cast<int>(vm.sceneNames.size()); // the new one
-        state.sceneToDelete = -1;
-    }
-    if (ImGui::IsItemHovered()) {
-        ImGui::SetTooltip("Stores camera, time, weather, filter, LUT, lens effects, lights, pose, expression, cast and stage.");
-    }
-
-    const int count = static_cast<int>(vm.sceneNames.size());
-    if (count == 0) {
-        ImGui::PushStyleColor(ImGuiCol_Text, Palette::kInkMuted);
-        ImGui::TextWrapped("No scene yet.");
-        ImGui::PopStyleColor();
-        return;
-    }
-    const int selected = std::clamp(state.selectedScene, 0, count - 1);
-    ImGui::SetNextItemWidth(availW);
-    if (ImGui::BeginCombo("##scene_sel", vm.sceneNames[static_cast<std::size_t>(selected)].c_str(), ImGuiComboFlags_HeightLarge)) {
-        for (int i = 0; i < count; ++i) {
-            ImGui::PushID(i);
-            if (ImGui::Selectable(vm.sceneNames[static_cast<std::size_t>(i)].c_str(), i == selected)) {
-                state.selectedScene = i;
-                state.sceneToDelete = -1;
-            }
-            ImGui::PopID();
-        }
-        ImGui::EndCombo();
-    }
-    if (ImGui::Button("Load Here", ImVec2(halfW, 0.0f)) && cb.onSceneLoad) { cb.onSceneLoad(selected, true); }
-    if (ImGui::IsItemHovered()) {
-        ImGui::SetTooltip("Places the camera, the lights and the cast around your character, where it stands now.");
-    }
-    ImGui::SameLine();
-    if (ImGui::Button("Load at Origin", ImVec2(halfW, 0.0f)) && cb.onSceneLoad) { cb.onSceneLoad(selected, false); }
-    if (ImGui::IsItemHovered()) {
-        ImGui::SetTooltip("Places the camera and the lights where you saved the scene.\nYour character does not move. "
-                          "The cast comes only within 60 m of that place.");
-    }
-    const bool confirm = state.sceneToDelete == selected;
-    if (ImGui::Button(confirm ? "Delete for Good?###scene_del" : "Delete###scene_del", ImVec2(availW, 0.0f)) && cb.onSceneDelete) {
-        if (confirm) {
-            cb.onSceneDelete(selected);
-        }
-        state.sceneToDelete = confirm ? -1 : selected;
-    }
 }
 
 uint32_t PollPressedKey() {
@@ -1904,7 +1916,8 @@ void RenderRangefinderDrawer(RangefinderViewModel& vm,
 #else
         ImGui::TextColored(Palette::kInkMuted, "v" VICECAM_VERSION_STRING);
 #endif
-        ImGui::SameLine(ImGui::GetContentRegionAvail().x - 48.0f * scale + ImGui::GetCursorPosX() - ImGui::GetStyle().WindowPadding.x);
+        ImGui::SameLine(ImGui::GetWindowWidth() - ImGui::GetStyle().WindowPadding.x - ImGui::CalcTextSize("Close").x -
+                        2.0f * ImGui::GetStyle().FramePadding.x);
         if (ImGui::SmallButton("Close")) {
             vm.drawerOpen = false;
             if (cb.onCloseDrawer) {
@@ -1936,10 +1949,8 @@ void RenderRangefinderDrawer(RangefinderViewModel& vm,
         ImGui::Dummy(ImVec2(0.0f, std::round(4.0f * scale)));
 
         // 3. Underline section tabs
-        if (state.activeTab == DrawerTab::Stage && !vm.stageAvailable) {
-            state.activeTab = DrawerTab::Scene; // the effects were reloaded without it
-        }
-        DrawUnderlineTabs(state.activeTab, vm.stageAvailable, ImGui::GetContentRegionAvail().x, scale);
+        SettleLists(vm, state);
+        DrawUnderlineTabs(state.activeTab, ImGui::GetContentRegionAvail().x, scale);
 
         // 4. Scrollable body
         const float bodyH = std::max(60.0f, ImGui::GetContentRegionAvail().y - footerH - std::round(4.0f * scale));
@@ -1948,12 +1959,13 @@ void RenderRangefinderDrawer(RangefinderViewModel& vm,
             state.keyListening = -1;
         }
         switch (state.activeTab) {
-            case DrawerTab::Optics:  RenderOpticsTab(vm, cb, scale); break;
-            case DrawerTab::Color:   RenderColorTab(vm, cb, state, scale); break;
+            case DrawerTab::Camera:  RenderCameraTab(vm, cb, scale); break;
+            case DrawerTab::Studio:  RenderStageTab(vm, cb, state, scale); break;
+            case DrawerTab::People:  RenderPeopleTab(vm, cb, state, scale); break;
+            case DrawerTab::World:   RenderWorldTab(vm, cb, state, scale); break;
+            case DrawerTab::Motion:  RenderMotionTab(vm, cb, state, scale); break;
+            case DrawerTab::Look:    RenderLookTab(vm, cb, state, scale); break;
             case DrawerTab::Capture: RenderCaptureTab(vm, cb, state, scale); break;
-            case DrawerTab::Rig:     RenderRigTab(vm, cb, state, scale); break;
-            case DrawerTab::Scene:   RenderSceneTab(vm, cb, state, scale); break;
-            case DrawerTab::Stage:   RenderStageTab(vm, cb, state, scale); break;
             case DrawerTab::Keys:    RenderKeysTab(vm, state, scale); break;
         }
         // The bound key is still down for a few frames: the ASI would read it as a hotkey press.

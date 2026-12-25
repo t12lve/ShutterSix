@@ -4,7 +4,7 @@ Target version: 0.9.0. One release holds every part.
 
 ## Behaviour
 
-### Shots (`Rig` tab)
+### Shots (`Motion` tab)
 
 - `Set Start` stores the current camera. `Set End` stores the current camera and selects `Free A > B`.
 - Types: `Free A > B`, `Push In`, `Pull Out`, `Truck Left`, `Truck Right`, `Crane Up`, `Crane Down`, `Orbit Left`, `Orbit Right`, `Dolly Zoom In`,
@@ -18,17 +18,17 @@ Target version: 0.9.0. One release holds every part.
 - A key can play and stop the shot. It has no default key.
 - Camera Paths get the missing control for the duration of a new node.
 
-### Scenes (`Scene` tab)
+### Scenes (`World` tab)
 
 - A scene stores: camera, time, day cycle, weather, wetness, puddles, photo filter, fisheye, depth of field, LUT, grain,
-  vignette, light rig, pose and expression of the character, and the cast.
+  vignette, light rig, pose and expression of the character, the cast, and the stage.
 - `Load Here` places camera and world lights around the character, as they were around it when the scene was saved.
 - `Load at Origin` places them at the saved world position.
 - 32 scenes at most. A name that exists already gets a number, so a save never replaces another scene.
 - File: `%LOCALAPPDATA%\ShutterSix\ShutterSixScenes.json`, `schemaVersion` 1. It holds names (weather, filter, LUT), never list
   positions. ShutterSix ignores an unknown name. It never overwrites a file that it cannot read.
 
-### Poses, cast, staged situations
+### Poses & cast (`People` tab), staged situations (`World` tab)
 
 - 28 poses and 13 facial expressions, for the character and for each cast member. `None` stops them at once.
 - 37 ped models, 8 cast members at most. The game picks face and clothes, so they differ each time.
@@ -39,7 +39,8 @@ Target version: 0.9.0. One release holds every part.
 - A turn or a move starts the pose again, because the game ignores a new heading during a pose.
 - A move stops at an edge: more than 2 m of height difference, or no ground. A ped of a scene follows the same limit. Only
   `Add at Camera` goes down to the ground from any height.
-- While time is held, the world runs during a creation and 2 s after a change. The game does nothing for peds in held time.
+- While time is held (and in native Photo Mode, via `src/rage/photo_pause.h`), the world runs during a creation, up to 12 s
+  while a pose starts (depending on the pose), and 2 s after other changes. The game does nothing for peds in held time.
 - A staged situation is a scene around the character, in a constant table (`src/world/situations.h`). It keeps filter, LUT and
   lens. It replaces cast and lights. When the player is Lucia, `Duo Selfie` brings Jason.
 - `Load at Origin` brings the cast only within 60 m of the saved place: further away, the game has not loaded the ground.

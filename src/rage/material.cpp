@@ -79,6 +79,16 @@ struct Context {
     bool done;
 };
 
+float* NumberOf(Glow& glow, uint32_t name) noexcept {
+    switch (name) {
+    case kPower: return &glow.power;
+    case kGloss: return &glow.gloss;
+    case kFacing: return &glow.facing;
+    case kMarks: return &glow.marks;
+    default: return nullptr;
+    }
+}
+
 void Thunk(void* user) {
     auto& ctx = *static_cast<Context*>(user);
     const auto set = reinterpret_cast<SetVarFn>(ctx.base + kSetVarRva);
@@ -89,9 +99,9 @@ void Thunk(void* user) {
         if (e.name == kColour && type == kFloat3) {
             ours = glow.rgb;
             bytes = sizeof(glow.rgb);
-        } else if (e.name == kPower && type == kFloat) {
-            ours = &glow.power;
-            bytes = sizeof(glow.power);
+        } else if (type == kFloat && NumberOf(glow, e.name) != nullptr) {
+            ours = NumberOf(glow, e.name);
+            bytes = sizeof(float);
         } else {
             return;
         }
@@ -100,7 +110,7 @@ void Thunk(void* user) {
         } else {
             std::memcpy(ours, reinterpret_cast<const void*>(value), bytes);
         }
-        ctx.done = true;
+        ctx.done = ctx.done || e.name == kColour || e.name == kPower;
     });
 }
 

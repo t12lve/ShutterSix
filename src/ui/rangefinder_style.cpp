@@ -241,4 +241,93 @@ bool ToggleChip(const char* label, bool active, const ImVec2& size) {
     return pressed;
 }
 
+bool ConfirmButton(const char* id, const char* label, const char* ask, const ImVec2& size) {
+    constexpr float kConfirmSeconds = 5.0f;
+    ImGui::PushID(id);
+    // Time cancels too: the arm outlives a closed drawer.
+    float* armedAt = ImGui::GetStateStorage()->GetFloatRef(ImGui::GetID("armed"), -1.0f);
+    const float now = static_cast<float>(ImGui::GetTime());
+    const bool armed = *armedAt >= 0.0f && now - *armedAt < kConfirmSeconds;
+    bool confirmed = false;
+    char text[64]{};
+    std::snprintf(text, sizeof(text), "%s###confirm", armed ? ask : label);
+    if (ImGui::Button(text, size)) {
+        confirmed = armed;
+        *armedAt = armed ? -1.0f : now;
+    } else if (ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !ImGui::IsItemHovered()) {
+        *armedAt = -1.0f;
+    }
+    ImGui::PopID();
+    return confirmed;
+}
+
+ListClick DrawList(const char* id, const std::vector<ListRow>& rows, int selected, const char* empty, float scale) {
+    constexpr int kVisibleRows = 6;
+    ListClick click;
+    const int count = static_cast<int>(rows.size());
+    if (count == 0) {
+        ImGui::PushStyleColor(ImGuiCol_Text, Palette::kInkMuted);
+        ImGui::TextWrapped("%s", empty);
+        ImGui::PopStyleColor();
+        return click;
+    }
+
+    const float rowH = ImGui::GetFrameHeight();
+    const float gap = std::round(4.0f * scale);
+    const float switchW = std::round(38.0f * scale);
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(gap, std::round(2.0f * scale)));
+    const int inSight = std::min(count, kVisibleRows);
+    const float height = rowH * static_cast<float>(inSight) + ImGui::GetStyle().ItemSpacing.y * static_cast<float>(inSight - 1);
+    if (ImGui::BeginChild(id, ImVec2(0.0f, height), ImGuiChildFlags_NavFlattened)) {
+        // A selection that the code changed, such as a new element, comes into sight.
+        int* shown = ImGui::GetStateStorage()->GetIntRef(ImGui::GetID("shown"), -1);
+        for (int i = 0; i < count; ++i) {
+            const ListRow& row = rows[static_cast<std::size_t>(i)];
+            const int before = static_cast<int>(std::count_if(rows.begin(), rows.begin() + i,
+                                                              [&](const ListRow& r) { return r.name == row.name; }));
+            std::string label = row.name;
+            if (before > 0) {
+                const bool digit = !label.empty() && label.back() >= '0' && label.back() <= '9';
+                label += digit ? " (" + std::to_string(before + 1) + ")" : " " + std::to_string(before + 1);
+            }
+
+            ImGui::PushID(i);
+            const float buttons = (row.on >= 0 ? switchW + gap : 0.0f) + (row.removable ? rowH + gap : 0.0f);
+            const float nameW = ImGui::GetContentRegionAvail().x - buttons;
+            const ImVec2 p0 = ImGui::GetCursorScreenPos();
+            ImGui::PushStyleVar(ImGuiStyleVar_SelectableTextAlign, ImVec2(0.0f, 0.5f));
+            ImGui::PushStyleColor(ImGuiCol_Text, row.on == 0 ? Palette::kInkMuted : Palette::kInkPrimary);
+            // The "###" keeps the id when the name changes, as from "(loading)".
+            if (ImGui::Selectable(("  " + label + "###name").c_str(), i == selected, ImGuiSelectableFlags_None,
+                                  ImVec2(nameW, rowH))) {
+                click.select = i;
+            }
+            ImGui::PopStyleColor();
+            ImGui::PopStyleVar();
+            if (i == selected) {
+                if (*shown != selected && !ImGui::IsItemVisible()) ImGui::SetScrollHereY();
+                ImGui::GetWindowDrawList()->AddRectFilled(p0, ImVec2(p0.x + std::max(2.0f, 2.0f * scale), p0.y + rowH),
+                                                          Palette::kU32AccentRange);
+            }
+            if (row.on >= 0) {
+                ImGui::SameLine();
+                if (ToggleChip(row.on != 0 ? "On###switch" : "Off###switch", row.on != 0, ImVec2(switchW, rowH))) {
+                    click.toggle = i;
+                }
+                if (ImGui::IsItemHovered()) ImGui::SetTooltip("Turn %s %s", label.c_str(), row.on != 0 ? "off" : "on");
+            }
+            if (row.removable) {
+                ImGui::SameLine();
+                if (ImGui::Button("X###delete", ImVec2(rowH, rowH))) click.remove = i;
+                if (ImGui::IsItemHovered()) ImGui::SetTooltip("Delete %s", label.c_str());
+            }
+            ImGui::PopID();
+        }
+        *shown = selected;
+    }
+    ImGui::EndChild();
+    ImGui::PopStyleVar();
+    return click;
+}
+
 } // namespace s6::ui

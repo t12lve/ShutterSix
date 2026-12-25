@@ -75,7 +75,7 @@ void TestPresetsAndValues() {
     const char* ids[] = { "plain_wall", "led_wall", "studio_cove", "black_box", "colour_box", "tunnel", "cylinder", "dome",
                           "real_box", "obsidian_box", "light_wall", "backlight", "led_rectangle", "led_square", "led_ring",
                           "shadow_blinds", "shadow_window", "shadow_leaves", "light_tubes" };
-    const Shape shapes[] = { Shape::Wall, Shape::LedWall, Shape::Cove, Shape::Box, Shape::Box, Shape::Tunnel, Shape::Cylinder,
+    const Shape shapes[] = { Shape::LightWall, Shape::LedWall, Shape::Cove, Shape::ObsidianBox, Shape::Box, Shape::Tunnel, Shape::Cylinder,
                              Shape::Dome, Shape::RealBox, Shape::ObsidianBox, Shape::LightWall, Shape::Backlight,
                              Shape::LedRectangle, Shape::LedSquare, Shape::LedRing, Shape::ShadowBlinds,
                              Shape::ShadowWindow, Shape::ShadowLeaves, Shape::LightTubes };
@@ -91,7 +91,8 @@ void TestPresetsAndValues() {
     Expect(!PresetElement("studio_cove").lightOn && PresetElement("studio_cove").saturation == 0.0f, "stage.presets.cove");
     Expect(!PresetElement("black_box").lightOn && PresetElement("black_box").brightness == 0.0f, "stage.presets.black_box");
     Expect(!PresetElement("plain_wall").lightOn && PresetElement("plain_wall").saturation == 0.0f, "stage.presets.plain");
-    Expect(IsBackground(Shape::Wall) && IsBackground(Shape::Cove) && !IsBackground(Shape::Box) && !IsBackground(Shape::Dome),
+    Expect(IsBackground(Shape::Cove) && IsBackground(Shape::LedWall) && IsBackground(Shape::LightWall) &&
+               !IsBackground(Shape::Box) && !IsBackground(Shape::Dome),
            "stage.presets.background");
 
     Element e = PresetElement("dome");
@@ -155,77 +156,246 @@ void TestPresetsAndValues() {
     Expect(Near3(rgb, 1.0f, 0.214041f, 0.214041f), "stage.hue.linear");
 }
 
-void TestFrame() {
-    Stage stage = StageOf({ "colour_box" });
-    for (float pitch : { -89.0f, -35.0f, 0.0f, 50.0f }) {
-        for (float yaw : { -170.0f, -45.0f, 0.0f, 100.0f }) {
-            for (float roll : { -92.0f, 0.0f, 8.0f, 180.0f }) {
-                const Frame f = BuildFrame(stage, Camera{ {}, pitch, yaw, roll });
-                const float* r = f.camera[0];
-                const float* u = f.camera[1];
-                const float* a = f.camera[2];
-                const auto dot = [](const float* x, const float* y) { return x[0] * y[0] + x[1] * y[1] + x[2] * y[2]; };
-                Expect(Near(dot(r, r), 1.0f) && Near(dot(u, u), 1.0f) && Near(dot(a, a), 1.0f) && Near(dot(r, u), 0.0f) &&
-                           Near(dot(r, a), 0.0f) && Near(dot(u, a), 0.0f),
-                       "stage.frame.orthonormal");
-                Expect(Near3(u, r[1] * a[2] - r[2] * a[1], r[2] * a[0] - r[0] * a[2], r[0] * a[1] - r[1] * a[0]),
-                       "stage.frame.right_handed");
-            }
+// The axes of an object that the game rolls, then pitches, then turns
+struct PanelAxes {
+    float right[3], face[3], up[3]; // its own X, Y and Z
+    explicit PanelAxes(const Panel& p) {
+        const float cr = std::cos(p.rollRad), sr = std::sin(p.rollRad);
+        const float cp = std::cos(p.pitchRad), sp = std::sin(p.pitchRad);
+        const float cy = std::cos(p.yawRad), sy = std::sin(p.yawRad);
+        const float x[3] = { cy, sy, 0.0f }, y[3] = { -sy * cp, cy * cp, sp }, z[3] = { sy * sp, -cy * sp, cp };
+        for (int i = 0; i < 3; ++i) {
+            right[i] = cr * x[i] - sr * z[i];
+            face[i] = y[i];
+            up[i] = sr * x[i] + cr * z[i];
         }
     }
-    // By hand: yaw 90 looks toward -X with +Y on the right. A roll of 90 then turns right to the ground.
-    Frame f = BuildFrame(stage, Camera{ {}, 0.0f, 90.0f, 90.0f, 60.0f, 0.1f });
-    Expect(Near3(f.camera[0], 0.0f, 0.0f, -1.0f) && Near3(f.camera[1], 0.0f, 1.0f, 0.0f) &&
-               Near3(f.camera[2], -1.0f, 0.0f, 0.0f),
-           "stage.frame.yaw_roll_by_hand");
-    Expect(Near(f.camera[0][3], 0.57735f) && Near(f.camera[1][3], 0.1f) && f.camera[2][3] == 0.0f, "stage.frame.fov_near");
-    f = BuildFrame(stage, Camera{ {}, 30.0f, 0.0f, 0.0f });
-    Expect(Near3(f.camera[2], 0.0f, 0.866025f, 0.5f) && Near3(f.camera[1], 0.0f, -0.5f, 0.866025f), "stage.frame.pitch_by_hand");
+};
 
-    Camera far{ { 8000.25f, -8000.5f, 40.0f } };
-    Element& e = stage.elements[0];
-    e.pos[0] = 8002.75f;
-    e.pos[1] = -7997.25f;
-    e.pos[2] = 39.0f;
-    e.headingDeg = 90.0f;
-    e.hue = 120.0f;
-    e.saturation = 1.0f;
-    e.brightness = 0.5f;
-    e.intensity = 4.0f;
-    f = BuildFrame(stage, far);
-    const GpuElement& g = f.elements[0];
-    Expect(f.size == sizeof(Frame) && f.count == 1, "stage.frame.header");
-    Expect(Near3(g.place, 2.5f, 3.25f, -1.0f, 1e-3f) && Near(g.place[3], 1.570796f), "stage.frame.relative_far_from_origin");
-    Expect(Near3(g.size, 2.5f, 2.5f, 3.5f) && g.size[3] == 2.0f, "stage.frame.size_and_shape");
-    Expect(Near3(g.colour, 0.0f, 0.217638f, 0.0f) && Near(g.colour[3], 1.5f), "stage.frame.colour");
-    Expect(Near3(g.glow, 0.0f, 0.5f, 0.0f), "stage.frame.glow");
-    e.intensity = 5000.0f; // a lamp that strong: the picture of the surface stops at what it was before
-    Expect(Near3(BuildFrame(stage, far).elements[0].glow, 0.0f, 2.5f, 0.0f), "stage.frame.glow_cap");
-    e.lightOn = false;
-    Expect(Near3(BuildFrame(stage, far).elements[0].glow, 0.0f, 0.0f, 0.0f), "stage.frame.glow_light_off");
-    e.lightOn = true;
-    e.intensity = 0.0f;
-    Expect(Near3(BuildFrame(stage, far).elements[0].glow, 0.0f, 0.0f, 0.0f), "stage.frame.glow_intensity_0");
-
-    stage = StageOf({ "dome", "black_box", "tunnel" });
-    stage.elements[1].enabled = false;
-    f = BuildFrame(stage, Camera{});
-    Expect(f.count == 2 && f.elements[0].size[3] == 5.0f && f.elements[1].size[3] == 3.0f, "stage.frame.order_without_off");
-    stage.visible = false;
-    Expect(BuildFrame(stage, Camera{}).count == 0, "stage.frame.hidden");
-    stage.visible = true;
-    Camera broken{};
-    broken.yawDeg = std::numeric_limits<float>::quiet_NaN();
-    Expect(BuildFrame(stage, broken).count == 0, "stage.frame.broken_camera");
+float Dot(const float* a, const float* b) {
+    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 }
 
-// A node in the local axes of its element must be inside the volume, or in front of the lit wall.
-bool NodeInPlace(const Element& e, const float p[3]) {
+// The lit side of a panel. A sheet of light shines along its Z, from just under its origin. A wall of a room shows its +Y.
+struct Face {
+    float mid[3]{}, normal[3]{};
+    explicit Face(const Panel& p) {
+        const PanelAxes a(p);
+        const bool sheet = p.model == kLightModel;
+        for (int i = 0; i < 3; ++i) {
+            normal[i] = sheet ? a.up[i] : a.face[i];
+            mid[i] = p.pos[i] - (sheet ? kLightFaceM * p.scale * a.up[i] : 0.0f);
+        }
+    }
+    float Front(const float point[3]) const { // > 0 = on the lit side
+        const float d[3] = { point[0] - mid[0], point[1] - mid[1], point[2] - mid[2] };
+        return Dot(d, normal);
+    }
+};
+
+void ToWorld(const Element& e, const float p[3], float out[3]) {
+    const float c = std::cos(Rad(e.headingDeg));
+    const float s = std::sin(Rad(e.headingDeg));
+    out[0] = e.pos[0] + c * p[0] - s * p[1];
+    out[1] = e.pos[1] + s * p[0] + c * p[1];
+    out[2] = e.pos[2] + p[2];
+}
+
+// One element away from the origin and turned. Without a size it keeps the one of its preset.
+Stage Turned(const char* id, const float* size = nullptr) {
+    Stage stage = StageOf({ id });
+    Element& e = stage.elements[0];
+    if (size) std::copy(size, size + 3, e.size);
+    e.pos[0] = 100.0f;
+    e.pos[1] = -40.0f;
+    e.pos[2] = 12.0f;
+    e.headingDeg = 37.0f;
+    return stage;
+}
+
+constexpr float kFloorM = 0.08f; // the sheet of the floor of a volume, over the ground
+
+// The inside of a volume of light in the axes of its element, above its floor. Every one of them is convex.
+bool Inside(const Element& e, const float p[3]) {
+    const float a = 0.5f * e.size[0];
+    const float b = 0.5f * e.size[1];
+    const float h = e.size[2];
+    if (p[2] < kFloorM || p[2] > h) return false;
+    const float u = p[0] / a;
+    const float v = p[1] / b;
+    if (ShapeOf(e) == Shape::Cylinder) return u * u + v * v <= 1.0f;
+    if (ShapeOf(e) == Shape::Dome) return u * u + v * v + (p[2] / h) * (p[2] / h) <= 1.0f;
+    if (std::fabs(u) > 1.0f || std::fabs(v) > 1.0f) return false;
+    if (ShapeOf(e) != Shape::Cove) return true;
+    const float r = CoveRadius(e);
+    const float dy = p[1] - (b - r);
+    const float dz = p[2] - kFloorM - r;
+    return dy <= 0.0f || dz >= 0.0f || dy * dy + dz * dz <= r * r;
+}
+
+// Where a view may leave: the ends of a tunnel, the front, the sides and the top of a cove. 3 % is spared at their edges.
+bool Open(const Element& e, const float p[3]) {
+    if (ShapeOf(e) == Shape::Tunnel) return std::fabs(p[1]) > 0.485f * e.size[1];
+    return ShapeOf(e) == Shape::Cove &&
+           (std::fabs(p[0]) > 0.485f * e.size[0] || p[1] < -0.485f * e.size[1] || p[2] > 0.97f * e.size[2]);
+}
+
+// From inside a volume, every line of sight must end on the lit side of a sheet, and no sheet may stand inside.
+void TestVolumes() {
+    const float kSmall[3] = { 1.0f, 1.2f, 1.1f };
+    const float kLarge[3] = { 40.0f, 50.0f, 25.0f };
+    const float kUneven[3] = { 3.0f, 9.0f, 2.2f };
+    constexpr int kRays = 600;
+    for (const char* id : { "colour_box", "tunnel", "cylinder", "dome", "studio_cove" }) {
+        for (const float* size : { static_cast<const float*>(nullptr), kSmall, kLarge, kUneven }) {
+            const Stage stage = Turned(id, size);
+            const Element& e = stage.elements[0];
+            const std::vector<Panel> panels = GamePanels(stage);
+            int missed = 0;
+            float behind = 0.0f; // how far the inside reaches behind a face
+            std::string first;
+            for (int from = 0; from < 5 * 5 * 3; ++from) {
+                constexpr float kAcross[5] = { -0.9f, -0.6f, 0.0f, 0.6f, 0.9f };
+                constexpr float kUp[3] = { 0.05f, 0.5f, 0.9f };
+                const float eye[3] = { kAcross[from % 5] * 0.5f * e.size[0], kAcross[from / 5 % 5] * 0.5f * e.size[1],
+                                       kFloorM + kUp[from / 25] * (e.size[2] - kFloorM) };
+                if (!Inside(e, eye)) continue;
+                float eyeAt[3];
+                ToWorld(e, eye, eyeAt);
+                for (int i = 0; i < kRays; ++i) {
+                    // A Fibonacci sphere
+                    const float z = 1.0f - (2.0f * static_cast<float>(i) + 1.0f) / static_cast<float>(kRays);
+                    const float turn = 2.39996323f * static_cast<float>(i);
+                    const float ray[3] = { std::sqrt(1.0f - z * z) * std::cos(turn), std::sqrt(1.0f - z * z) * std::sin(turn), z };
+                    float lo = 0.0f;
+                    float hi = 200.0f; // where the view leaves the volume
+                    for (int step = 0; step < 30; ++step) {
+                        const float t = 0.5f * (lo + hi);
+                        const float p[3] = { eye[0] + t * ray[0], eye[1] + t * ray[1], eye[2] + t * ray[2] };
+                        (Inside(e, p) ? lo : hi) = t;
+                    }
+                    const float out[3] = { eye[0] + lo * ray[0], eye[1] + lo * ray[1], eye[2] + lo * ray[2] };
+                    float outAt[3];
+                    ToWorld(e, out, outAt);
+                    const float aim[3] = { (outAt[0] - eyeAt[0]) / lo, (outAt[1] - eyeAt[1]) / lo, (outAt[2] - eyeAt[2]) / lo };
+                    float nearest = 1e9f;
+                    bool lit = false;
+                    for (const Panel& p : panels) {
+                        const Face face(p);
+                        behind = (std::max)(behind, -face.Front(outAt));
+                        const float toward = Dot(aim, face.normal);
+                        if (std::fabs(toward) < 1e-6f) continue;
+                        const float t = -face.Front(eyeAt) / toward;
+                        if (t <= 0.0f || t >= nearest) continue;
+                        const PanelAxes a(p);
+                        const float hit[3] = { eyeAt[0] + t * aim[0] - face.mid[0], eyeAt[1] + t * aim[1] - face.mid[1],
+                                               eyeAt[2] + t * aim[2] - face.mid[2] };
+                        if (std::fabs(Dot(hit, a.right)) > 0.5f * p.scale * kLightWideM ||
+                            std::fabs(Dot(hit, a.face)) > 0.5f * p.scale * kLightHighM) continue;
+                        nearest = t;
+                        lit = toward < 0.0f;
+                    }
+                    if (!Open(e, out) && !lit) {
+                        if (missed++ == 0) {
+                            first = " first towards " + std::to_string(out[0]) + ", " + std::to_string(out[1]) + ", " + std::to_string(out[2]);
+                        }
+                    }
+                }
+            }
+            const std::string what = std::string(id) + " " + std::to_string(e.size[0]) + "x" + std::to_string(e.size[1]) + "x" +
+                                     std::to_string(e.size[2]);
+            Expect(!panels.empty() && missed == 0, "stage.volume.closed", what + ": " + std::to_string(missed) + " views get out," + first);
+            Expect(behind < 2e-3f, "stage.volume.nothing_inside", what + ": " + std::to_string(behind) + " m");
+        }
+    }
+}
+
+// Without the faces that the camera is behind, one sees the inside of a volume from outside.
+void TestHidden() {
+    for (const char* id : { "colour_box", "tunnel", "cylinder", "dome", "studio_cove", "real_box", "black_box" }) {
+        const Stage stage = Turned(id);
+        const Element& e = stage.elements[0];
+        const float a = 0.5f * e.size[0] + 1.0f;
+        const float b = 0.5f * e.size[1] + 1.0f;
+        const float mid = 0.5f * e.size[2];
+        const float top = e.size[2] + 1.0f;
+        const float eyes[][3] = { { 0.0f, 0.0f, mid }, { -a, 0.0f, mid }, { a, 0.0f, mid }, { 0.0f, -b, mid },
+                                  { 0.0f, b, mid },    { 0.0f, 0.0f, top }, { a, -b, top },  { -a, b, top },
+                                  { 0.0f, 0.0f, -1.0f } };
+        for (int i = 0; i < 9; ++i) {
+            float eye[3];
+            ToWorld(e, eyes[i], eye);
+            int hidden = 0;
+            bool turned = true;
+            const std::vector<Panel> one = GamePanels(stage, eye);
+            for (const Panel& p : one) {
+                const float front = Face(p).Front(eye);
+                if (std::fabs(front) > 0.05f) turned = turned && p.hidden == (front < 0.0f);
+                hidden += p.hidden ? 1 : 0;
+            }
+            const std::string what = std::string(id) + " eye " + std::to_string(i);
+            Expect(turned, "stage.hidden.faces_turned_away", what);
+            if (i == 0) Expect(hidden == 0, "stage.hidden.nothing_from_inside", what);
+            Stage two = StageOf({ "colour_box", id });
+            two.elements[1] = e;
+            const std::vector<Panel> both = GamePanels(two, eye);
+            Expect(both.size() > one.size() && std::equal(one.rbegin(), one.rend(), both.rbegin()), "stage.hidden.second_element", what);
+        }
+        const std::vector<Panel> blind = GamePanels(stage);
+        Expect(!blind.empty() && std::none_of(blind.begin(), blind.end(), [](const Panel& p) { return p.hidden; }),
+               "stage.hidden.no_camera", id);
+    }
+    // Under the 8 cm raised floor of a Black Box: the floor panel must hide even when above z = 0.
+    const Stage black = Turned("black_box");
+    const float underLocal[3] = { 0.0f, 0.0f, 0.04f };
+    float underWorld[3]{};
+    ToWorld(black.elements[0], underLocal, underWorld);
+    const std::vector<Panel> underPanels = GamePanels(black, underWorld);
+    Expect(underPanels.size() == 6 && underPanels[5].hidden && !underPanels[4].hidden, "stage.hidden.under_raised_floor");
+}
+
+// Every sheet carries the colour and the power of its element, with the lamps off too.
+void TestSheets() {
+    for (const char* id : { "colour_box", "tunnel", "cylinder", "dome", "studio_cove" }) {
+        Stage stage = StageOf({ id });
+        Element& e = stage.elements[0];
+        e.lightOn = false;
+        e.hue = 30.0f;
+        e.saturation = 0.8f;
+        e.brightness = 0.5f;
+        float rgb[3];
+        HueToLinearRgb(e.hue, e.saturation, rgb);
+        std::vector<Panel> panels = GamePanels(stage);
+        Expect(!panels.empty() && std::all_of(panels.begin(), panels.end(), [&](const Panel& p) {
+                   return p.model == kLightModel && Near3(p.glow, rgb[0], rgb[1], rgb[2]) && Near(p.power, PanelPower(0.5f), 0.01f);
+               }),
+               "stage.sheets.colour", id);
+        e.brightness = 0.0f;
+        panels = GamePanels(stage);
+        Expect(std::all_of(panels.begin(), panels.end(), [](const Panel& p) { return p.power > 0.0f; }),
+               "stage.sheets.black_is_written", id); // 0 = keep what the game had
+    }
+    // In the order of the list, without what is off
+    Stage stage = StageOf({ "dome", "black_box", "tunnel" });
+    stage.elements[1].enabled = false;
+    std::vector<Panel> both = GamePanels(StageOf({ "dome" }));
+    const std::vector<Panel> tunnel = GamePanels(StageOf({ "tunnel" }));
+    both.insert(both.end(), tunnel.begin(), tunnel.end());
+    Expect(GamePanels(stage) == both, "stage.panels.order_without_off");
+    stage.visible = false;
+    Expect(GamePanels(stage).empty(), "stage.panels.hidden");
+}
+
+// A node must be in its room, behind the body of a lit wall or a panel, or behind a sheet of its volume.
+bool NodeInPlace(const Element& e, const float p[3], const float world[3], const std::vector<Panel>& panels) {
     const float a = 0.5f * e.size[0];
     const float b = 0.5f * e.size[1];
     const float h = e.size[2];
     constexpr float k = 1e-3f;
-    if (p[2] < -k || p[2] > h + k) return false;
+    // Behind the sheets, and not far behind them
+    const bool behind = std::fabs(p[0]) < a + 2.0f && std::fabs(p[1]) < b + 2.0f && p[2] < h + 2.0f &&
+                        std::any_of(panels.begin(), panels.end(), [&](const Panel& s) { return Face(s).Front(world) < 0.0f; });
+    if (p[2] < -k) return false;
     switch (ShapeOf(e)) {
         case Shape::LedWall:
         case Shape::LightWall: return p[1] > 0.012f * e.size[0] / kLightWideM && p[1] < 2.0f && std::fabs(p[0]) <= a && p[2] > 0.0f && p[2] < h; // behind its body
@@ -233,15 +403,14 @@ bool NodeInPlace(const Element& e, const float p[3]) {
         case Shape::LedSquare:
         case Shape::LedRing: // the deepest of these models ends 15.5 mm behind its middle, before its scale
             return p[1] > 0.0155f * e.size[0] / LedPanelOf(ShapeOf(e)).wide && p[1] < 2.0f && Near(p[0], 0.0f) && Near(p[2], h);
-        case Shape::Wall: return Near(p[1], -0.15f) && std::fabs(p[0]) <= a + k;
-        case Shape::Cove: return std::fabs(p[0]) <= a + k && std::fabs(p[1]) <= b + k && p[1] < b && p[2] >= CoveRadius(e) - k;
+        case Shape::Cove: return behind && std::fabs(p[0]) <= a + k && p[1] > b && p[2] >= CoveRadius(e) - k && p[2] <= h + k;
         case Shape::Backlight: return Near(p[1], 0.0f) && Near(std::fabs(p[0]), a) && Near(p[2], h);
-        case Shape::Box:
         case Shape::RealBox:
-        case Shape::ObsidianBox:
-        case Shape::Tunnel: return std::fabs(p[0]) < a && std::fabs(p[1]) < b && p[2] < h;
-        case Shape::Cylinder: return (p[0] / a) * (p[0] / a) + (p[1] / b) * (p[1] / b) < 1.0f && p[2] < h;
-        case Shape::Dome: return (p[0] / a) * (p[0] / a) + (p[1] / b) * (p[1] / b) + (p[2] / h) * (p[2] / h) < 1.0f;
+        case Shape::ObsidianBox: return std::fabs(p[0]) < a && std::fabs(p[1]) < b && p[2] < h;
+        case Shape::Box:
+        case Shape::Cylinder:
+        case Shape::Dome: return behind;
+        case Shape::Tunnel: return behind && std::fabs(p[1]) < b; // not through the open ends
     }
     return false;
 }
@@ -249,7 +418,7 @@ bool NodeInPlace(const Element& e, const float p[3]) {
 void TestLightNodes() {
     const float sizes[][3] = { { 0.2f, 0.2f, 0.2f }, { 4.0f, 5.0f, 3.0f }, { 60.0f, 60.0f, 60.0f }, { 60.0f, 0.2f, 0.2f },
                                { 0.2f, 60.0f, 3.0f }, { 3.0f, 0.2f, 60.0f }, { 60.0f, 60.0f, 0.2f },
-                               { 2.0f, 6.0f, 5.0f } };
+                               { 2.0f, 6.0f, 5.0f }, { 8.0f, 30.0f, 5.0f } };
     for (const Preset& preset : Presets()) {
         if (IsMask(preset.shape) || preset.shape == Shape::LightTubes) continue; // no such lamp: see TestMasks, TestLedPanels
         for (const auto& size : sizes) {
@@ -266,35 +435,26 @@ void TestLightNodes() {
                 e.range = 23.0f;
                 std::vector<SpotCascadeNode> nodes;
                 LightNodes(e, nodes);
+                Stage one;
+                one.count = 1;
+                one.elements[0] = e;
+                const std::vector<Panel> panels = GamePanels(one);
                 float sum = 0.0f;
                 bool inPlace = true;
                 bool ranged = true;
                 for (const SpotCascadeNode& n : nodes) {
                     float p[3];
                     ToLocal(n.pos, e.pos, heading, p);
-                    inPlace = inPlace && NodeInPlace(e, p);
+                    inPlace = inPlace && NodeInPlace(e, p, n.pos, panels);
                     ranged = ranged && n.range == 23.0f;
                     sum += n.intensity;
                 }
                 const std::string what = std::string(preset.id) + " " + std::to_string(size[0]) + "x" + std::to_string(size[1]) +
                                          "x" + std::to_string(size[2]) + " heading " + std::to_string(heading);
                 Expect(!nodes.empty() && nodes.size() <= 6, "stage.lights.count", what);
-                Expect(inPlace, "stage.lights.inside", what);
+                Expect(inPlace, "stage.lights.in_place", what);
                 Expect(Near(sum, 7.0f) && ranged, "stage.lights.sum_and_range", what);
             }
-        }
-    }
-
-    // The ends of a tunnel are open: a node stands off a side, the floor or the ceiling
-    const float tunnels[][3] = { { 4.0f, 10.0f, 3.5f }, { 3.0f, 2.0f, 3.0f }, { 8.0f, 30.0f, 5.0f }, { 60.0f, 60.0f, 60.0f } };
-    for (const auto& size : tunnels) {
-        Element tunnel = PresetElement("tunnel");
-        std::copy(size, size + 3, tunnel.size);
-        std::vector<SpotCascadeNode> out;
-        LightNodes(tunnel, out);
-        for (const SpotCascadeNode& n : out) {
-            Expect(Near(0.5f * size[0] - std::fabs(n.pos[0]), 0.15f) || Near(n.pos[2], 0.15f) || Near(size[2] - n.pos[2], 0.15f),
-                   "stage.lights.tunnel_faces", std::to_string(size[0]) + "x" + std::to_string(size[1]));
         }
     }
 
@@ -302,10 +462,15 @@ void TestLightNodes() {
     std::vector<SpotCascadeNode> nodes(1);
     LightNodes(e, nodes);
     Expect(nodes.size() > 1 && nodes[0].intensity == 0.0f, "stage.lights.appends");
-    for (const SpotCascadeNode& n : std::vector<SpotCascadeNode>(nodes.begin() + 1, nodes.end())) {
-        // 0.15 m off the nearest face of the box
-        const float face = (std::min)({ e.size[0] * 0.5f - std::fabs(n.pos[0]), e.size[1] * 0.5f - std::fabs(n.pos[1]),
-                                        e.size[2] - n.pos[2] });
+    Element room = PresetElement("real_box");
+    room.lightOn = true;
+    std::vector<SpotCascadeNode> inside;
+    LightNodes(room, inside);
+    Expect(!inside.empty(), "stage.lights.room");
+    for (const SpotCascadeNode& n : inside) {
+        // In a room: 0.15 m off the nearest face
+        const float face = (std::min)({ room.size[0] * 0.5f - std::fabs(n.pos[0]), room.size[1] * 0.5f - std::fabs(n.pos[1]),
+                                        room.size[2] - n.pos[2] });
         Expect(Near(face, 0.15f), "stage.lights.gap");
     }
     float rgb[3];
@@ -384,7 +549,7 @@ void TestLightNodes() {
     Element litCove = cove;
     litCove.lightOn = true;
     spreadOf(litCove, 1, lo, hi);
-    Expect(Near(lo, 0.5f * cove.size[1] - 0.15f) && Near(hi, lo), "stage.lights.cove_gap");
+    Expect(lo > 0.5f * cove.size[1] && Near(hi, lo), "stage.lights.cove_behind_the_wall");
     wall.size[0] = 2.0f;
     wall.size[2] = 2.0f;
     Expect(count(wall) == 1, "stage.lights.small_wall");
@@ -453,8 +618,7 @@ void TestFitAround() {
                                          e.size[0] == preset.element.size[0];
                                 break;
                             case Shape::LedWall:
-                            case Shape::LightWall:
-                            case Shape::Wall: margin = margin && p[1] <= -1.0f + 1e-3f; break;
+                            case Shape::LightWall: margin = margin && p[1] <= -1.0f + 1e-3f; break;
                             case Shape::Cove:
                                 margin = margin && p[1] <= b - (std::max)(1.0f, CoveRadius(e)) + 1e-3f &&
                                          p[1] >= -b + 1.0f - 1e-3f;
@@ -484,7 +648,7 @@ void TestFitAround() {
                 if (preset.shape == Shape::Cove) {
                     Expect(Near(e.size[1], 1.0f + fy + 1.5f), "stage.fit.cove_depth", what);
                 }
-                if (preset.shape == Shape::Wall || IsLitWall(preset.shape)) {
+                if (IsLitWall(preset.shape)) {
                     float p[3];
                     ToLocal(subject.pos, e.pos, e.headingDeg, p);
                     Expect(Near(p[0], 0.0f) && Near(p[1], -(0.5f * fy + 1.0f)), "stage.fit.wall_distance", what);
@@ -524,27 +688,14 @@ void TestFitAround() {
     }
 }
 
-// The axes of an object that the game pitches, then turns
-struct PanelAxes {
-    float right[3], face[3], up[3]; // its own X, Y and Z
-    explicit PanelAxes(const Panel& p) {
-        const float cp = std::cos(p.pitchRad), sp = std::sin(p.pitchRad);
-        const float cy = std::cos(p.yawRad), sy = std::sin(p.yawRad);
-        const float x[3] = { cy, sy, 0.0f }, y[3] = { -sy * cp, cy * cp, sp }, z[3] = { sy * sp, -cy * sp, cp };
-        std::copy(x, x + 3, right);
-        std::copy(y, y + 3, face);
-        std::copy(z, z + 3, up);
-    }
-};
-
 // Every line of sight from inside a room must end on a wall, and no wall may stand inside.
 void TestRooms(const char* id) {
-    const bool door = std::string(id) == "obsidian_box";
+    const bool door = ShapeOf(PresetElement(id)) == Shape::ObsidianBox;
     const float sizes[][3] = { { 6.0f, 6.0f, 4.0f }, { 2.0f, 15.0f, 2.0f }, { 14.0f, 8.0f, 6.0f }, { 3.0f, 2.0f, 15.0f } };
     for (const auto& size : sizes) {
         for (float heading : { 0.0f, 30.0f, -100.0f }) {
-            Stage stage = StageOf({ "dome", id });
-            Element& e = stage.elements[1];
+            Stage stage = StageOf({ id });
+            Element& e = stage.elements[0];
             std::copy(size, size + 3, e.size);
             e.pos[0] = -2337.0f;
             e.pos[1] = 128.0f;
@@ -552,7 +703,7 @@ void TestRooms(const char* id) {
             e.headingDeg = heading;
             const std::vector<Panel> panels = GamePanels(stage);
             const std::string what = std::string(id) + " " + std::to_string(size[0]) + "x" + std::to_string(size[1]) + " heading " + std::to_string(heading);
-            Expect(panels.size() == 6 && BuildFrame(stage, Camera{}).count == 1, "stage.real_box.six_walls_not_drawn", what);
+            Expect(panels.size() == 6, "stage.real_box.six_walls", what);
 
             const float half[3] = { 0.5f * size[0] - 0.05f, 0.5f * size[1] - 0.05f, size[2] };
             bool closed = true;
@@ -573,22 +724,21 @@ void TestRooms(const char* id) {
                     bool stopped = false;
                     for (const Panel& p : panels) {
                         const auto [right, face, up] = PanelAxes(p);
-                        const auto dot = [](const float* a, const float* b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; };
                         const float to[3] = { eye[0] - p.pos[0], eye[1] - p.pos[1], eye[2] - p.pos[2] };
-                        const float front = dot(to, face);
+                        const float front = Dot(to, face);
                         clear = clear && front > 0.0f;
-                        const float toward = -dot(ray, face);
+                        const float toward = -Dot(ray, face);
                         if (toward <= 1e-4f) continue;
                         const float t = front / toward;
                         const float hit[3] = { to[0] + t * ray[0], to[1] + t * ray[1], to[2] + t * ray[2] };
                         if (door) {
-                            const float dx = (dot(hit, right) / p.scale - kDoorX - kDoorHalfM) / kDoorHalfM;
-                            const float dz = (dot(hit, up) / p.scale - kDoorZ) / kDoorHighM;
+                            const float dx = (Dot(hit, right) / p.scale - kDoorX - kDoorHalfM) / kDoorHalfM;
+                            const float dz = (Dot(hit, up) / p.scale - kDoorZ) / kDoorHighM;
                             stopped = stopped || (dz >= 0.0f && dx * dx + dz * dz < 1.0f);
                             continue;
                         }
                         const float reach = p.scale * kPanelM;
-                        stopped = stopped || (std::fabs(dot(hit, right)) < 0.5f * reach && dot(hit, up) > 0.0f && dot(hit, up) < reach);
+                        stopped = stopped || (std::fabs(Dot(hit, right)) < 0.5f * reach && Dot(hit, up) > 0.0f && Dot(hit, up) < reach);
                     }
                     closed = closed && stopped;
                 }
@@ -615,6 +765,12 @@ void TestRooms(const char* id) {
     // By day the game leaves a patch of sun in a closed box
     Stage added;
     Expect(Apply(added, Req(Op::Add, 0, PresetFromId(id)), Camera{}, Subject{}) && added.darkWorld, "stage.real_box.dark_world");
+    // The day comes back with the last closed volume, not with a wall and not before
+    (void)Apply(added, Req(Op::Add, 0, PresetFromId("led_wall")), Camera{}, Subject{});
+    (void)Apply(added, Req(Op::Add, 0, PresetFromId("colour_box")), Camera{}, Subject{});
+    Expect(Apply(added, Req(Op::Remove, 1), Camera{}, Subject{}) && added.darkWorld, "stage.dark_world.wall_removed");
+    Expect(Apply(added, Req(Op::Remove, 0), Camera{}, Subject{}) && added.darkWorld, "stage.dark_world.one_volume_left");
+    Expect(Apply(added, Req(Op::Remove, 0), Camera{}, Subject{}) && !added.darkWorld, "stage.dark_world.last_volume_removed");
     // A camera out of reach does not stretch the box
     Element far = PresetElement(id);
     FitAround(far, Camera{ { 0.0f, -40.0f, 2.0f } }, Subject{});
@@ -637,7 +793,7 @@ void TestLitWalls() {
             e.lightOn = false; // the lamps are off, the panel is not
             const std::vector<Panel> panels = GamePanels(stage);
             const std::string what = std::string(id) + " " + std::to_string(size[0]) + "x" + std::to_string(size[1]);
-            Expect(!panels.empty() && panels.size() <= 25 && BuildFrame(stage, Camera{}).count == 0, "stage.lit_wall.count", what);
+            Expect(!panels.empty() && panels.size() <= 25, "stage.lit_wall.count", what);
             float rgb[3];
             HueToLinearRgb(e.hue, e.saturation, rgb);
             bool upright = true, coloured = true, covered = true;
@@ -691,7 +847,7 @@ void TestLedPanels() {
         e.saturation = 0.8f;
         e.lightOn = false; // the lamp is off, the panel is not
         const std::vector<Panel> panels = GamePanels(stage);
-        Expect(panels.size() == 1 && BuildFrame(stage, Camera{}).count == 0, "stage.led_panel.one_object", c.id);
+        Expect(panels.size() == 1, "stage.led_panel.one_object", c.id);
         if (panels.size() != 1) continue;
         const Panel& p = panels[0];
         const PanelAxes a(p);
@@ -783,10 +939,10 @@ void TestMasks() {
         Expect(Apply(stage, Req(Op::LineUp), camera, subject), "stage.mask.line_up", c.id);
         Expect(Near3(e.pos, 1.0f, 0.8f, 0.5f) && Near(std::fabs(e.headingDeg), 180.0f), "stage.mask.line_up_place", c.id);
 
-        // Without its lamp the object stays. The shader never draws it, and it is no light without shadows.
+        // Without its lamp the object stays, and it is no light without shadows.
         std::vector<SpotCascadeNode> nodes;
         LightNodes(e, nodes);
-        Expect(nodes.empty() && BuildFrame(stage, camera).count == 0, "stage.mask.nothing_else", c.id);
+        Expect(nodes.empty(), "stage.mask.nothing_else", c.id);
         e.lightOn = false;
         Expect(!MaskLight(e, lamp) && GamePanels(stage).size() == 1, "stage.mask.light_off", c.id);
         e.lightOn = true;
@@ -987,11 +1143,14 @@ int RunStageTests() {
     g_passed = 0;
     g_failed = 0;
     TestPresetsAndValues();
-    TestFrame();
+    TestVolumes();
+    TestHidden();
+    TestSheets();
     TestLightNodes();
     TestFitAround();
     TestRooms("real_box");
     TestRooms("obsidian_box");
+    TestRooms("black_box");
     TestLitWalls();
     TestLedPanels();
     TestMasks();

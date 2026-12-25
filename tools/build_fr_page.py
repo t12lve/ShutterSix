@@ -36,10 +36,10 @@ TEXT = {
         "Tiroir Rangefinder de ShutterSix en jeu avec DLSS 5 en 2 passes et notification à l'écran",
     "Live in-game ShutterSix Rangefinder drawer running DLSS 5 in 3-pass mode with shutter toast":
         "Tiroir Rangefinder de ShutterSix en jeu avec DLSS 5 en 3 passes et notification de capture",
-    "ShutterSix Color tab open in GTA VI showing all seven DLSS 5 filter presets":
-        "Onglet Color de ShutterSix dans GTA VI avec les sept presets de filtres DLSS 5",
-    "ShutterSix Color tab open in GTA VI listing 45 hot-loaded 3D LUTs":
-        "Onglet Color de ShutterSix dans GTA VI avec la liste des 45 LUTs 3D",
+    "ShutterSix Look tab open in GTA VI showing all seven DLSS 5 filter presets":
+        "Onglet Look de ShutterSix dans GTA VI avec les sept presets de filtres DLSS 5",
+    "ShutterSix Look tab open in GTA VI listing 45 hot-loaded 3D LUTs":
+        "Onglet Look de ShutterSix dans GTA VI avec la liste des 45 LUTs 3D",
     "High-angle GTA VI FreeCam shot through sunlit foliage branches looking down at Jason on a dock":
         "Vue FreeCam en plongée dans GTA VI à travers le feuillage, vers Jason sur un ponton",
     "Golden hour widescreen portrait of Jason between twin palm trunks in GTA VI":
@@ -70,8 +70,8 @@ TEXT = {
         "La même boîte verte, caméra déplacée à gauche",
     "Jason jumps off a wooden deck at night, taken inside the native Photo Mode":
         "Jason saute d'une terrasse en bois la nuit, photo prise dans le Mode Photo natif",
-    "Jason in front of a bright white wall drawn by ShutterSix, inside the native Photo Mode":
-        "Jason devant un mur blanc lumineux dessiné par ShutterSix, dans le Mode Photo natif",
+    "Jason in front of a bright white ShutterSix Stage wall, inside the native Photo Mode":
+        "Jason devant un mur blanc lumineux de ShutterSix Stage, dans le Mode Photo natif",
     "Jason lit by a warm lamp in front of a blue LED wall at night":
         "Jason éclairé par une lampe chaude devant un mur LED bleu, la nuit",
     "Jason with a grey wall from ShutterSix Stage":

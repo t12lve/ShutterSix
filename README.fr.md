@@ -7,7 +7,7 @@ Captures RAW EXR 16-bit, optiques 35 mm, 45 LUTs `.cube` 3D, filtres DLSS 5 mult
 
 [English](README.md) · **Français** · [Guide HTML interactif](docs/GUIDE.html) · [Guide ShutterSIX MCP — Bêta (FR)](docs/MCP_GUIDE_FR.md) · [ShutterSIX MCP Guide — Beta (EN)](docs/MCP_GUIDE_EN.md) · [Film officiel (YouTube)](https://www.youtube.com/watch?v=px36TSlTWew) · [Démo MCP](https://youtu.be/ETZ5jntNiRg) · [Changelog](CHANGELOG.md)
 
-`v0.9.0` · `GPL-3.0` · `Tequila · Beddie · VODKA · VISE` · `ReShade 6.9.1 inclus` · `ShutterSIX MCP (Bêta)` · `Zéro télémétrie`
+`v0.9.0` · `GPL-3.0` · `Tequila · Beddie · Darner · VODKA · VISE` · `ReShade 6.9.1 inclus` · `ShutterSIX MCP (Bêta)` · `Zéro télémétrie`
 
 <p align="center">
   <a href="https://www.youtube.com/watch?v=px36TSlTWew">
@@ -28,7 +28,7 @@ GTA VI est déjà une claque visuelle, mais la caméra d'origine bride vite dès
 **ShutterSix** rassemble tout ça dans une interface minimaliste façon télémètre Leica qui reste discrète jusqu'au moment où tu l'appelles. Tu lances l'installeur Windows (il détecte automatiquement ton dossier runtime `mods\` ou `VISE` `plugins\` et embarque ReShade 6.9.1 déjà pré-réglé), tu appuies sur `End` — même **directement dans le Mode Photo natif** — tu cadres au clavier ou à la manette, et tu shootes avec `F12` ou `A`.
 
 > **Rest in Peace VODKA.**<br>
-> **Mod testé et fonctionnel avec :** **Tequila** (`v0.6.0`), **Beddie** (`v2.0.0`), **VODKA** (jusqu'à `v0.9.2`) et **VISE** (`v0.9.10`) sur GTA VI PC (`1.0.2.1`) avec ReShade `6.9.1`.
+> **Mod testé et fonctionnel avec :** **Tequila** (`v0.6.0`), **Beddie** (`v2.0.0`), **Darner** (lancement du menu vérifié), **VODKA** (jusqu'à `v0.9.2`) et **VISE** (`v0.9.10`) sur GTA VI PC (`1.0.2.1`) avec ReShade `6.9.1`.
 
 > **100 % hors-ligne. Zéro télémétrie. Zéro réseau.**  
 > ShutterSix n'ouvre aucun socket, ne vérifie aucune mise à jour et n'envoie rien nulle part. Usage solo hors-ligne uniquement — ne jamais lancer en ligne ou avec un anti-cheat.
@@ -44,8 +44,8 @@ GTA VI est déjà une claque visuelle, mais la caméra d'origine bride vite dès
 - **Fisheye optique :** projections *Stereographic*, *Equidistant* et *Equisolid*, force réglable, recadrage auto ou vignette circulaire, dispersion chromatique et boost vFOV automatique (`130°–145°`) dans `ShutterSix_Optics.fx`.
 - **Double profondeur de champ (DoF) :** coupe le DoF natif du jeu en un clic ou active le **DoF optique 6 lames hexagonales** piloté par la profondeur `R32F` de ReShade (ouverture `f/1.2–f/22` + **Click-to-Focus** n'importe où sur l'image).
 - **Near Clip, persistance LOD & barres noires :** approche-toi jusqu'à `0.01 m` pour la macro, garde la végétation détaillée de près et retire les bandes noires des cinématiques.
-- **Réglage manette & souris en direct :** vitesse de vol, vitesse de regard, sensibilités séparées des sticks, des gâchettes et de la croix (douces par défaut), courbe exponentielle, amorti et sensibilité souris directement dans l'onglet `Optics` (sauvegardés dans `ShutterSix.ini`).
-- **Mode manette DJI :** un clic sur `DJI RC` dans l'onglet `Optics` (ou `control_mode=dji`) pilote la caméra comme un drone DJI en Mode 2 : le stick gauche monte et tourne, le stick droit vole à plat, `RT` / `LT` inclinent la nacelle.
+- **Réglage manette & souris en direct :** vitesse de vol, vitesse de regard, sensibilités séparées des sticks, des gâchettes et de la croix (douces par défaut), courbe exponentielle, amorti et sensibilité souris directement dans l'onglet `Camera` (sauvegardés dans `ShutterSix.ini`).
+- **Mode manette DJI :** un clic sur `DJI RC` dans l'onglet `Camera` (`Movement` → `Gamepad & Mouse`) (ou `control_mode=dji`) pilote la caméra comme un drone DJI en Mode 2 : le stick gauche monte et tourne, le stick droit vole à plat, `RT` / `LT` inclinent la nacelle.
 
 ### Capture Multi-Passes « Équivalent RAW » en un déclenchement
 Appuie sur **`F12`**, **`Numpad 1`** ou **`A` sur ta manette** (en FreeCam). ShutterSix masque son interface et ses toasts, écrit en arrière-plan sans freeze et range chaque prise dans `%USERPROFILE%\Pictures\ShutterSix\YYYY-MM-DD_HHMMSS\` :
@@ -82,12 +82,12 @@ Hook propre sur `_nvngx.dll` au-dessus de `nvngx_dlssnr.dll` (préserve la valid
 ### Boîte à outils Otis_Inf : Chemins, Hotsampling, Studio Lights & Monde
 - **Chemins caméra Catmull-Rom (Dolly Cam) :** splines centripètes multi-nœuds, interpolation FoV / Roulis / Heure / LUT / DoF / Fisheye par nœud, boucle, suivi relatif au joueur, tremblement main levée et sauvegarde JSON (`ShutterSixPaths.json`).
 - **Plans vidéo :** cadre un départ et une arrivée, ou choisis `Push In`, `Pull Out`, `Truck`, `Crane`, `Orbit` ou `Dolly Zoom` et une amplitude. De 1 à 60 secondes, départ et arrêt doux, aperçu et `Keep as Path`.
-- **Poses, expressions et troupe de studio :** 28 poses et 13 expressions du visage, pour le personnage que tu joues et pour 8 personnes ajoutées au maximum (37 modèles). Elles restent tant que FreeCam ou le Mode Photo est ouvert, puis disparaissent (pas encore vérifié dans le Mode Photo natif du jeu).
+- **Poses, expressions et troupe de studio :** 28 poses et 13 expressions du visage, pour le personnage que tu joues et pour 8 personnes ajoutées au maximum (37 modèles). Elles restent tant que FreeCam ou le Mode Photo est ouvert, plus 10 secondes. Dans le Mode Photo natif, le jeu est en pause : ShutterSix laisse le monde avancer jusqu'à 12 secondes selon la pose (environ 2 secondes pour une expression), puis le fige à nouveau. `Apply to Everyone` donne à tous la pose et l'expression de la personne sélectionnée.
 - **Six mises en situation et scènes sauvegardées :** `Duo Selfie`, `Photo Shoot`, `Beach Day`, `Street Crew`, `Club Night` et `Police Stop` placent troupe, caméra, lumières, heure et météo en un clic. Sauvegarde jusqu'à 32 scènes et rappelle-les autour du personnage ou à leur lieu d'origine (`ShutterSixScenes.json`).
-- **ShutterSix Stage (optionnel à l'installation, coché par défaut) :** pose un mur uni, un fond de studio, une boîte noire, un tunnel, un cylindre ou un dôme autour du personnage, d'un membre de la troupe ou d'un véhicule. `LED Wall` et `Light Wall` sont de vrais panneaux du jeu : ils ne scintillent pas sur les cheveux et les visages. `LED Rectangle`, `LED Square` et `LED Ring` placent un seul panneau derrière la tête, `Light Tubes` pose deux tubes fluorescents de la couleur de ton choix. `Shadow Blinds`, `Shadow Window` et `Shadow Leaves` projettent un motif d'ombres sur le visage et le mur, comme un cucoloris de studio. `Obsidian Box` est une pièce d'un noir absolu, `Real Box` une pièce en béton : elles arrêtent le soleil et le ciel, seules tes lumières comptent. `Backlight` place deux fortes lampes derrière le sujet. Ils s'utilisent aussi dans les cinématiques (essayés là : `Obsidian Box`, `LED Wall`, `Backlight` et `Shadow Blinds`). En FreeCam, les icônes du jeu (argent, voiture) quittent l'image tant que le décor est affiché. Sauvegarde un studio une fois, recharge-le partout. Taille, couleur, et lumière avec marche / arrêt, intensité et portée pour chacun. Les autres formes sont dessinées à leur vraie profondeur dans ReShade : les captures, le flou et les LUTs en tiennent compte. Essayé en jeu avec VISE en FreeCam ; les vrais éléments aussi dans le Mode Photo natif (`Shadow Window` et `Shadow Leaves` pas essayés là). Pas encore essayé dans les cinématiques de mission. Défaut connu des formes dessinées : ReShade donne parfois une profondeur incomplète, et la forme couvre alors la personne, sur la photo aussi. Leurs limites : ni reflets ni ombres sur les murs, et elles couvrent le menu du Mode Photo natif tant que tu ne caches pas le décor (`Numpad 2`).
+- **ShutterSix Stage (onglet `Studio`) :** pose un mur uni, un fond de studio, une boîte noire, une boîte de couleur, un tunnel, un cylindre ou un dôme autour du personnage, d'un membre de la troupe ou d'un véhicule. Chaque forme est faite de vrais objets du jeu : rien n'est dessiné par-dessus les gens. `LED Wall` et `Light Wall` sont des panneaux du jeu. `LED Rectangle`, `LED Square` et `LED Ring` placent un seul panneau derrière la tête, `Light Tubes` pose des tubes fluorescents de la couleur de ton choix. `Shadow Blinds`, `Shadow Window` et `Shadow Leaves` projettent un motif d'ombres sur le visage et le mur, comme un cucoloris de studio. `Black Box` est une pièce d'un noir absolu, `Real Box` une pièce en béton : elles arrêtent le soleil et le ciel, seules tes lumières comptent. De l'extérieur d'une pièce fermée, on voit l'intérieur. `Dark World` se trouve à côté de `Show Stage`, s'allume automatiquement à l'ajout d'un volume fermé et s'éteint quand tu supprimes le dernier. `Backlight` place deux fortes lampes derrière le sujet. Les éléments s'utilisent aussi dans les cinématiques (essayés là : la pièce noire, `LED Wall`, `Backlight` et `Shadow Blinds`). Chaque élément a une taille, une couleur et une lumière ; sa ligne dans la liste l'allume, l'éteint et le supprime. `Plain Wall`, `Light Wall`, `Studio Cove`, `Colour Box`, `Tunnel`, `Cylinder` et `Dome` partagent la même couleur (le premier de la liste l'emporte). En FreeCam, les icônes du jeu (argent, voiture) quittent l'image tant que le décor est affiché (ReShade nécessaire). Sauvegarde un studio une fois, recharge-le partout. Pas encore essayé : les cinématiques de mission.
 - **Hotsampling dynamique :** redimensionnement sans bordure à la volée (`4:5 IG`, `2:3 Poster`, `1:1`, `21:9`, `4K`, `6K`, `8K` ou sur-mesure) + bouton **Restore Native**.
-- **Éclairages studio illimités :** lumières Point et Spot avec température Kelvin (`1800K–12000K`) ou RGB, attache `World` / `Camera` / `Subject`, atténuation de l'ambiance et sauvegarde JSON (`ShutterSixRigs.json`).
-- **Timestop, Slow-Mo & Frame-Skip :** pause dure ou ralenti `0.0001x` (évite les bugs de cheveux/tissus), vitesse `0.01x–4.0x`, avance image par image (`+1..+10`), garde Alt-Tab, 5 Slots caméra, Heure (lever, midi, golden hour, coucher, heure bleue, nuit), cycle jour/nuit, 9 météos, Flaques / Humidité, masquage HUD et contrôles Acteur / PNJ.
+- **Éclairages studio illimités :** lumières Point et Spot avec température Kelvin (`1800K–12000K`) ou RGB, attache `World` / `Camera` / `Subject`, `Cast Shadows` et sauvegarde JSON (`ShutterSixRigs.json`).
+- **Timestop, Slow-Mo, Phares & Monde :** ralenti `0.0001x` en FreeCam (pause dure optionnelle hors FreeCam), vitesse `0.01x–4.0x`, avance image par image (`+1..+10`) dans l'onglet `Camera`, garde Alt-Tab, 5 Slots caméra, Heure (lever, midi, golden hour, coucher, heure bleue, nuit), cycle jour/nuit, 9 météos, Flaques / Humidité, `Headlights` (onglet `World` : `Game` / `On` / `Off`, visant le véhicule au milieu de l'image, sinon celui du personnage ou le dernier conduit), masquage HUD et contrôles Acteur / PNJ.
 
 | `Real Box`, une seule lumière, et un LUT personnel pour les murs noirs | `Real Box` dans le Mode Photo natif du jeu |
 | :---: | :---: |
@@ -129,7 +129,7 @@ Un serveur **MCP (Model Context Protocol)** est un petit module local lancé aut
 - **Puis active le pont dans GTA VI :** tiroir (`Insert`) → `Capture` → coche **`Local MCP Bridge (ShutterSIX MCP - Beta)`** (statut live `MCP: READY` / `MCP: CONNECTED` en bas à gauche). Pour la config manuelle fichier par fichier, voir **[Guide ShutterSIX MCP (FR)](docs/MCP_GUIDE_FR.md)** / **[ShutterSIX MCP Guide (EN)](docs/MCP_GUIDE_EN.md)**.
 
 ### Smart Rendering Handoff (compatible DLSS / FSR Frame Gen)
-Fonctionne sous **Tequila** (`v0.6.0`), **Beddie** (`v2.0.0`), **VODKA** (jusqu'à `v0.9.2`, `mods\`) et **VISE** (`v0.9.10`, `plugins\`) :
+Fonctionne sous **Tequila** (`v0.6.0`), **Beddie** (`v2.0.0`), **Darner**, **VODKA** (jusqu'à `v0.9.2`, `mods\`) et **VISE** (`v0.9.10`, `plugins\`) :
 - **Avec ReShade (`PIPE: RESHADE`) :** `ShutterSix.asi` n'installe aucun hook DX12 `Present` et délègue tout à `ShutterSix_Pipe.addon64` via mémoire partagée lock-free (`512` octets). Zéro double hook, zéro crash Frame Gen, et l'interface/toasts s'affichent sans jamais ouvrir `Home`.
 - **Sans ReShade (`PIPE: STANDALONE`) :** bascule automatiquement sur le rendu DX12 intégré de `ShutterSix.asi`.
 
@@ -138,6 +138,8 @@ Fonctionne sous **Tequila** (`v0.6.0`), **Beddie** (`v2.0.0`), **VODKA** (jusqu'
 ## Raccourcis (AZERTY / QWERTY auto + Manette)
 
 La disposition clavier est détectée automatiquement au premier lancement et **chaque touche est modifiable à chaud** dans l'onglet `Keys`. Zéro conflit avec GTA VI, VODKA (`F5–F10`) et ReShade (`Home`).
+
+Le tiroir a huit onglets : `Camera` (FreeCam, Timestop, Time & Frame Control, rail 35 mm, DoF, guides, slots, mouvement), `Studio` (Stage avec `Show Stage` et `Dark World`, lumières studio, studios sauvegardés), `People` (troupe, poses, expressions, acteur), `World` (heure, météo, phares, mises en situation, scènes), `Motion` (plans vidéo, chemins caméra), `Look` (LUTs, filtres, DLSS 5), `Capture` (RAW multi-passes, hotsampling, gardes viewport, MCP) et `Keys`.
 
 | Action | AZERTY | QWERTY | Manette XInput |
 | :--- | :--- | :--- | :--- |
@@ -158,7 +160,7 @@ La disposition clavier est détectée automatiquement au premier lancement et **
 | Frame-Skip (`+N` images) | `.` / `PageDown` | `.` / `PageDown` | — |
 | Masquer le HUD du jeu | `Suppr` (`Delete`) | `Delete` | — |
 | Bandeau télémétrie / Changer de coin | `PageUp` / `Ctrl+PageUp` | `PageUp` / `Ctrl+PageUp` | — |
-| Slots caméra 1–5 (Sauver / Rappeler) | `Ctrl` + `F1–F4`, `Numpad 5` / touche seule | `Ctrl` + `F1–F4`, `Numpad 5` / touche seule | Onglet `Optics` |
+| Slots caméra 1–5 (Sauver / Rappeler) | `Ctrl` + `F1–F4`, `Numpad 5` / touche seule | `Ctrl` + `F1–F4`, `Numpad 5` / touche seule | Onglet `Camera` |
 
 ---
 
@@ -166,9 +168,9 @@ La disposition clavier est détectée automatiquement au premier lancement et **
 
 ### Option 1 — Installeur Windows classique (Recommandé)
 Lance **`ShutterSix-Setup-v0.9.0.exe`** (Inno Setup 6, sans droits admin, désinstalleur Windows propre) :
-1. Détecte automatiquement ton dossier **Tequila / Beddie / VODKA** (`mods\`) ou **VISE** (`plugins\`) — et remonte d'un niveau si tu pointes directement `mods\`.
+1. Détecte automatiquement ton dossier **Tequila / Beddie / Darner / VODKA** (`mods\`) ou **VISE** (`plugins\`) — et remonte d'un niveau si tu pointes directement `mods\`.
 2. Inclut **ReShade 6.9.1 Add-on Support** + preset `ShutterSix_Default.ini` + shader `ShutterSix_Optics.fx` (avec alerte si un autre `dxgi.dll` est déjà présent).
-3. Te laisse cocher ou non **ShutterSixPLUS (40 LUTs gratuites)**, **ShutterSix Stage** (murs, mur LED et volumes) et le module optionnel **ShutterSIX MCP (Bêta)** (`ShutterSix_MCP\`) et installe les guides hors-ligne dans `ShutterSix_Docs\`.
+3. Te laisse cocher ou non **ShutterSixPLUS (40 LUTs gratuites)** et le module optionnel **ShutterSIX MCP (Bêta)** (`ShutterSix_MCP\`) et installe les guides hors-ligne dans `ShutterSix_Docs\`.
 
 ### Option 2 — Archive ZIP / PowerShell
 Décompresse `ShutterSix-v0.9.0-Full-With-ShutterSixPLUS.zip` (ou `Core.zip`) et exécute :

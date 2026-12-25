@@ -200,6 +200,9 @@ const char* PedModelId(uint64_t model) noexcept {
     return "";
 }
 
+// Number = SessionControls::headlights.
+constexpr const char* kHeadlightNames[] = { "game", "on", "off" };
+
 json CastJson(const vc::SessionSnapshot& snap) {
     json cast = json::array();
     for (const vc::StudioCast::Actor& a : snap.cast) {
@@ -284,6 +287,7 @@ json BuildStateJson() {
             { "visible", ctrl.playerVisible },
             { "invincible", ctrl.playerInvincible },
             { "freeze_npcs", ctrl.freezeNpcs },
+            { "headlights", kHeadlightNames[std::clamp(ctrl.headlights, 0, 2)] },
             { "pose", s6::world::kPoses[static_cast<size_t>(snap.character.pose)].id },
             { "face", s6::world::kFaces[static_cast<size_t>(snap.character.face)].id },
         } },
@@ -1059,6 +1063,12 @@ json HandleDollyPath(const json& args) {
 }
 
 json HandleSetActor(const json& args) {
+    // Read first: a wrong word must not leave the other settings half applied.
+    if (args.contains("headlights")) {
+        const auto* name = std::find(std::begin(kHeadlightNames), std::end(kHeadlightNames), args["headlights"]);
+        if (name == std::end(kHeadlightNames)) throw std::runtime_error("headlights must be game, on or off");
+        vc::FreeCam::SetHeadlights(static_cast<int>(name - std::begin(kHeadlightNames)));
+    }
     if (args.contains("player_visible") && args["player_visible"].is_boolean()) {
         vc::FreeCam::SetPlayerVisible(args["player_visible"].get<bool>());
     }
@@ -1241,7 +1251,8 @@ json HandleStage(const json& args) {
     for (const s6::stage::Preset& p : s6::stage::Presets()) {
         presets.push_back(p.id);
     }
-    return json{ { "available", vc::FreeCam::StageDrawn() }, { "visible", stage.visible },
+    // "available" stays for older clients: every shape is made of objects of the game now.
+    return json{ { "available", true }, { "visible", stage.visible },
                  { "dark_world", stage.darkWorld }, { "real_walls", vc::FreeCam::GetSnapshot().realWalls },
                  { "elements", elements }, { "presets", presets } };
 }

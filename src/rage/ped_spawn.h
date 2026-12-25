@@ -18,12 +18,33 @@ namespace vc::rage::ped_spawn {
 
 enum class State : uint8_t { Idle, Waiting, Ready, Failed };
 
+// The scripts of the game come and go, and a creation is lost with the script that asked for it. The one with the
+// lowest number is the main script of the game: it runs as long as the game, also in the menu and in Photo Mode.
+struct OldestScript {
+    static constexpr double kGoneSec = 1.0; // it runs in every frame
+    uint32_t id = 0u;
+    double seenSec = 0.0;
+
+    bool Is(uint32_t script, double nowSec) noexcept {
+        if (id == 0u || script < id || nowSec - seenSec > kGoneSec) {
+            id = script;
+        }
+        if (script == id) {
+            seenSec = nowSec;
+        }
+        return script == id;
+    }
+};
+
 // The script that runs now, known only inside our own script hook.
 struct Script {
     uintptr_t thread = 0u;
     uint32_t pedTaskToken = 0u; // 0 = this script cannot create a ped
     uintptr_t imageBase = 0u;
     uint32_t objectTaskToken = 0u; // 0 = this script cannot create an object
+    double nowSec = 0.0;           // of a clock that never goes back
+    bool hasPed = true;            // whether this script's program supports ped creation tasks
+    bool hasObject = true;         // whether this script's program supports object creation tasks
 };
 
 // false: a creation runs already, or a fault turned creation off for this session.
@@ -36,7 +57,7 @@ State Poll(vise::NativeHandle& outPed) noexcept;
 bool RequestObject(uint64_t model, const vise::Vec3& pos) noexcept;
 State PollObject() noexcept;
 
-// Does the work. Called by the script hook, on the script thread.
+// Does the work. Called by the script hook, on the script thread, also while nothing waits: it learns which script stays.
 void Step(const vise_host_api_v1* host, const Script& script) noexcept;
 
 bool Waiting() noexcept;     // Step has something to do

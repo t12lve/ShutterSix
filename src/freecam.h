@@ -135,11 +135,13 @@ void SetPuddleOverride(float level);
 void SetPlayerVisible(bool visible);
 void SetPlayerInvincible(bool invincible);
 void SetFreezeNpcs(bool freeze);
+void SetHeadlights(int state); // of the vehicle of the player or the last one: 0 = the game, 1 = on, 2 = off
 void RepositionPlayer(float x, float y, float z, float headingDeg);
 
 // Poses and expressions. actor: StudioCast::kCharacter, or the number of a ped in SessionSnapshot::cast.
 void PlayPose(int actor, int pose); // s6::world::kPoses, 0 stops it
 void PlayFace(int actor, int face); // s6::world::kFaces, 0 gives the face back to the game
+void CopyPoseToEveryone(int actor); // the pose and the expression of that actor, for the character and the whole cast
 void TurnToCamera(int actor);
 void MoveActor(int actor, float right, float forward, float turnDeg); // metres, as the camera sees them
 void AddPed(int model, bool atCamera); // s6::world::kPedModels. In front of the camera, or beside the character
@@ -171,8 +173,7 @@ bool ToggleShot();        // starts or stops the shot. False when it is not fram
 bool IsShotPlaying();
 int KeepShot();           // copies the shot into Paths() and returns its index, -1 when it is not framed yet
 
-// ShutterSix Stage: walls and volumes that the ReShade module draws.
-bool StageDrawn(); // the module is there, with ShutterSix_Stage.fxh, and asks for frames
+// ShutterSix Stage: walls, volumes and lamps around a subject.
 s6::stage::Stage GetStage();
 void EditStage(const std::function<void(s6::stage::Stage&)>& edit);
 void SetStage(const s6::stage::Stage& stage);

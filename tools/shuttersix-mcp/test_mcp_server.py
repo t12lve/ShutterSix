@@ -153,6 +153,15 @@ class TestShutterSixMcp(unittest.TestCase):
             for name in names:
                 self.assertIn(f'"{name}"', text)
 
+    def test_headlights_go_to_the_actor_command_only_when_asked(self) -> None:
+        for state in ("on", "off", "game"):
+            server.set_actor_and_hotsampling(headlights=state)
+            self.assertEqual(self.fake.calls[-1], ("set_actor", {"headlights": state}))
+        server.set_actor_and_hotsampling(freeze_npcs=True)
+        self.assertEqual(self.fake.calls[-1], ("set_actor", {"freeze_npcs": True}))
+        bridge = Path(__file__).resolve().parents[2] / "src" / "mcp" / "mcp_bridge.cpp"
+        self.assertIn('kHeadlightNames[] = { "game", "on", "off" }', bridge.read_text(encoding="utf-8"))
+
     def test_studio_tools_send_only_what_was_asked(self) -> None:
         server.play_video_shot(mark="start", shot_type="orbit_left", angle_deg=90.0, play=True)
         self.assertEqual(

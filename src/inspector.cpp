@@ -117,6 +117,7 @@ void SyncVmFromRuntime(const Config& config) {
     g_vm.playerVisible = ctrl.playerVisible;
     g_vm.playerInvincible = ctrl.playerInvincible;
     g_vm.freezeNpcs = ctrl.freezeNpcs;
+    g_vm.headlights = ctrl.headlights;
     if (g_vm.captureDir.empty()) {
         g_vm.captureDir = config.captureDir;
     }
@@ -182,8 +183,10 @@ void SyncVmFromRuntime(const Config& config) {
     g_vm.ambientDimAmount = rig.ambientDimAmount;
     g_vm.lightNames.clear();
     g_vm.lightNames.reserve(rig.lights.size());
+    g_vm.lightOn.clear();
     for (const auto& l : rig.lights) {
         g_vm.lightNames.push_back(l.name);
+        g_vm.lightOn.push_back(l.enabled ? 1 : 0);
     }
     if (rig.lights.empty()) {
         g_vm.selectedLightIndex = -1;
@@ -191,7 +194,6 @@ void SyncVmFromRuntime(const Config& config) {
         g_vm.selectedLightIndex = std::clamp(g_vm.selectedLightIndex < 0 ? 0 : g_vm.selectedLightIndex,
                                              0, static_cast<int>(rig.lights.size()) - 1);
         const auto& l = rig.lights[static_cast<size_t>(g_vm.selectedLightIndex)];
-        g_vm.lightEnabled = l.enabled;
         g_vm.lightType = static_cast<int>(l.type);
         g_vm.lightAttachMode = static_cast<int>(l.attachMode);
         g_vm.lightUseKelvin = l.useKelvin;
@@ -245,6 +247,7 @@ void ApplyEdits(const s6::drawer::State& a, const s6::drawer::State& b) {
     if (a.playerVisible != b.playerVisible) FreeCam::SetPlayerVisible(b.playerVisible != 0);
     if (a.playerInvincible != b.playerInvincible) FreeCam::SetPlayerInvincible(b.playerInvincible != 0);
     if (a.freezeNpcs != b.freezeNpcs) FreeCam::SetFreezeNpcs(b.freezeNpcs != 0);
+    if (a.headlights != b.headlights) FreeCam::SetHeadlights(b.headlights);
 
     if (!(a.stage == b.stage)) {
         FreeCam::EditStage([&](s6::stage::Stage& stage) {
@@ -283,16 +286,27 @@ void ApplyEdits(const s6::drawer::State& a, const s6::drawer::State& b) {
         }
     }
 
+    // The switches of the light list, also of lights that are not selected. A count that changed means that the numbers
+    // moved since the drawer read them: nothing about a light is applied then.
+    s6::lights::LightRig rig = FreeCam::ActiveRig();
+    const bool numbersKept = a.lightCount == static_cast<int>((std::min)(rig.lights.size(), static_cast<size_t>(s6::drawer::kMaxNames)));
+    bool switched = false;
+    for (int i = 0; numbersKept && i < a.lightCount; ++i) {
+        if (a.lightOn[i] != b.lightOn[i]) {
+            rig.lights[static_cast<size_t>(i)].enabled = b.lightOn[i] != 0;
+            switched = true;
+        }
+    }
+    if (switched) FreeCam::SetActiveRig(rig);
+
     if (a.selectedLightIndex != b.selectedLightIndex) {
         g_vm.selectedLightIndex = b.selectedLightIndex;
         return;
     }
-    s6::lights::LightRig rig = FreeCam::ActiveRig();
-    if (b.selectedLightIndex < 0 || static_cast<size_t>(b.selectedLightIndex) >= rig.lights.size()) {
+    if (!numbersKept || b.selectedLightIndex < 0 || static_cast<size_t>(b.selectedLightIndex) >= rig.lights.size()) {
         return;
     }
     auto& l = rig.lights[static_cast<size_t>(b.selectedLightIndex)];
-    if (a.lightEnabled != b.lightEnabled) l.enabled = b.lightEnabled != 0;
     if (a.lightType != b.lightType) l.type = static_cast<s6::lights::LightType>(b.lightType);
     if (a.lightAttachMode != b.lightAttachMode) l.attachMode = static_cast<s6::lights::LightAttachMode>(b.lightAttachMode);
     if (a.lightUseKelvin != b.lightUseKelvin) l.useKelvin = b.lightUseKelvin != 0;
@@ -454,6 +468,7 @@ s6::ui::RangefinderCallbacks MakeCallbacks() {
             case StudioOp::Remove: FreeCam::RemovePed(actor); break;
             case StudioOp::Clear: FreeCam::ClearCast(); break;
             case StudioOp::Stage: (void)FreeCam::StageSituation(value); break;
+            case StudioOp::Everyone: FreeCam::CopyPoseToEveryone(actor); break;
         }
     };
 
@@ -486,7 +501,9 @@ s6::ui::RangefinderCallbacks MakeCallbacks() {
         s6::lights::LightRig rig = FreeCam::ActiveRig();
         if (idx >= 0 && static_cast<size_t>(idx) < rig.lights.size()) {
             rig.lights.erase(rig.lights.begin() + idx);
-            g_vm.selectedLightIndex = rig.lights.empty() ? -1 : std::min(idx, static_cast<int>(rig.lights.size()) - 1);
+            // The same light stays selected, whichever row was deleted.
+            g_vm.selectedLightIndex =
+                s6::ui::SelectionAfterRemove(g_vm.selectedLightIndex, idx, static_cast<int>(rig.lights.size()));
             FreeCam::SetActiveRig(rig);
         }
     };
@@ -506,12 +523,6 @@ s6::ui::RangefinderCallbacks MakeCallbacks() {
     };
 
     cb.onStage = [](const s6::stage::Request& request) { FreeCam::PushStageRequest(request); };
-
-    cb.onActorNudge = [](float dx, float dy, float dz, float dHeadingDeg) {
-        const auto snap = FreeCam::GetSnapshot();
-        const float curHeadingDeg = snap.playerHeadingRad * (180.0f / 3.14159265358979323846f);
-        FreeCam::RepositionPlayer(snap.playerPos[0] + dx, snap.playerPos[1] + dy, snap.playerPos[2] + dz, curHeadingDeg + dHeadingDeg);
-    };
     return cb;
 }
 
@@ -560,7 +571,6 @@ void RunCommand(const s6::ui::RangefinderCallbacks& cb, const s6::drawer::Reques
         case Cmd::LightDelete: cb.onLightDelete(r.i); break;
         case Cmd::LightSave: cb.onLightSaveRig(); break;
         case Cmd::LightLoad: cb.onLightLoadRig(); break;
-        case Cmd::ActorNudge: cb.onActorNudge(r.f[0], r.f[1], r.f[2], r.f[3]); break;
         case Cmd::ReleaseWorld: cb.onReleaseWorld(); break;
         case Cmd::ShotSetStart: cb.onShotSetStart(); break;
         case Cmd::ShotSetEnd: cb.onShotSetEnd(); break;

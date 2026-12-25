@@ -55,15 +55,15 @@ constexpr Element Make(std::uint8_t preset, bool lightOn, float width, float dep
 }
 
 constexpr Preset kPresets[] = {
-    { "Plain Wall", "plain_wall", Shape::Wall, Make(0, false, 6.0f, 0.2f, 3.5f, 0.0f, 0.0f, 0.5f, kFullGlow) },
+    { "Plain Wall", "plain_wall", Shape::LightWall, Make(0, false, 6.0f, 0.2f, 3.5f, 0.0f, 0.0f, 0.5f, 10000.0f) },
     { "LED Wall", "led_wall", Shape::LedWall, Make(1, true, 6.0f, 0.2f, 3.5f, 285.0f, 0.9f, 0.55f, 2000.0f) },
-    { "Studio Cove", "studio_cove", Shape::Cove, Make(2, false, 8.0f, 6.0f, 4.0f, 0.0f, 0.0f, 0.75f, kFullGlow) },
-    { "Black Box", "black_box", Shape::Box, Make(3, false, 5.0f, 5.0f, 3.5f, 0.0f, 0.0f, 0.0f, kFullGlow) },
-    { "Colour Box", "colour_box", Shape::Box, Make(4, true, 5.0f, 5.0f, 3.5f, 335.0f, 0.75f, 0.6f, 5.0f) },
-    { "Tunnel", "tunnel", Shape::Tunnel, Make(5, true, 4.0f, 10.0f, 3.5f, 190.0f, 0.85f, 0.55f, 6.0f) },
-    { "Cylinder", "cylinder", Shape::Cylinder, Make(6, true, 6.0f, 6.0f, 4.0f, 28.0f, 0.85f, 0.6f, 6.0f) },
-    { "Dome", "dome", Shape::Dome, Make(7, true, 8.0f, 8.0f, 4.5f, 230.0f, 0.7f, 0.55f, 6.0f) },
-    { "Real Box", "real_box", Shape::RealBox, Make(8, false, 6.0f, 6.0f, 4.0f, 0.0f, 0.0f, 0.5f, kFullGlow) },
+    { "Studio Cove", "studio_cove", Shape::Cove, Make(2, false, 8.0f, 6.0f, 4.0f, 0.0f, 0.0f, 0.75f, 10000.0f) },
+    { "Black Box", "black_box", Shape::ObsidianBox, Make(3, false, 6.0f, 6.0f, 4.0f, 0.0f, 0.0f, 0.0f, 2000.0f) },
+    { "Colour Box", "colour_box", Shape::Box, Make(4, true, 5.0f, 5.0f, 3.5f, 335.0f, 0.75f, 0.5f, 40000.0f) },
+    { "Tunnel", "tunnel", Shape::Tunnel, Make(5, true, 4.0f, 10.0f, 3.5f, 190.0f, 0.85f, 0.35f, 20000.0f) },
+    { "Cylinder", "cylinder", Shape::Cylinder, Make(6, true, 6.0f, 6.0f, 4.0f, 28.0f, 0.85f, 0.5f, 40000.0f) },
+    { "Dome", "dome", Shape::Dome, Make(7, true, 8.0f, 8.0f, 4.5f, 230.0f, 0.7f, 0.5f, 50000.0f) },
+    { "Real Box", "real_box", Shape::RealBox, Make(8, false, 6.0f, 6.0f, 4.0f, 0.0f, 0.0f, 0.5f, 2000.0f) },
     { "Obsidian Box", "obsidian_box", Shape::ObsidianBox, Make(9, false, 6.0f, 6.0f, 4.0f, 0.0f, 0.0f, 0.0f, 2000.0f) },
     { "Light Wall", "light_wall", Shape::LightWall, Make(10, true, 6.0f, 0.2f, 3.5f, 0.0f, 0.0f, 0.65f, 10000.0f) },
     { "Backlight", "backlight", Shape::Backlight, Make(11, true, 1.2f, 0.2f, 2.2f, 30.0f, 0.15f, 1.0f, 20000.0f) },
@@ -161,15 +161,26 @@ void WallNodes(Nodes& nodes, float width, float y, float bottom, float top) noex
     }
 }
 
+// Behind a sheet of light, where the lamp leaves no spot on it. These lamps go through objects. The body of a sheet grows
+// with its scale: seen in the game, 15 cm is enough for a wall of 8 m and not for one of 12 m.
+float BehindSheet(float wide) noexcept {
+    return kLightGapM * (1.0f + wide / 6.0f);
+}
+
 void VolumeNodes(Nodes& nodes, Shape shape, const float size[3]) noexcept {
     const float a = 0.5f * size[0];
     const float b = 0.5f * size[1];
     const float h = size[2];
-    // A very thin volume has less room than the gap.
-    const float gapX = (std::min)(kLightGapM, 0.5f * a);
-    const float gapY = (std::min)(kLightGapM, 0.5f * b);
-    const float gapZ = (std::min)(kLightGapM, 0.5f * h);
     const float longest = (std::max)({ size[0], size[1], h });
+    float gapX = 0.0f, gapY = 0.0f, gapZ = 0.0f; // from a face to the inside
+    if (IsRoom(shape)) {
+        // A very thin volume has less room than the gap.
+        gapX = (std::min)(kLightGapM, 0.5f * a);
+        gapY = (std::min)(kLightGapM, 0.5f * b);
+        gapZ = (std::min)(kLightGapM, 0.5f * h);
+    } else {
+        gapX = gapY = gapZ = -BehindSheet(longest);
+    }
     if (longest <= kSmallVolumeM) {
         nodes.Add(0.0f, 0.0f, h - gapZ);
         return;
@@ -228,7 +239,7 @@ Shape ShapeOf(const Element& e) noexcept {
 }
 
 bool IsBackground(Shape shape) noexcept {
-    return shape == Shape::Wall || shape == Shape::Cove || IsLitWall(shape);
+    return shape == Shape::Cove || IsLitWall(shape);
 }
 
 float CoveRadius(const Element& e) noexcept {
@@ -367,19 +378,25 @@ bool Apply(Stage& stage, const Request& request, const Camera& camera, const Sub
         FitAround(e, camera, subject);
         stage.elements[static_cast<std::size_t>(count)] = e;
         stage.count = count + 1;
-        stage.darkWorld = stage.darkWorld || IsRoom(ShapeOf(e));
+        stage.darkWorld = stage.darkWorld || IsClosed(ShapeOf(e));
         return true;
     }
     if (request.index < 0 || request.index >= count) return false;
     Element& e = stage.elements[static_cast<std::size_t>(request.index)];
 
     switch (request.op) {
-        case Op::Remove:
+        case Op::Remove: {
+            const bool closed = IsClosed(ShapeOf(e));
             std::copy(stage.elements.begin() + request.index + 1, stage.elements.begin() + count,
                       stage.elements.begin() + request.index);
             stage.elements[static_cast<std::size_t>(count - 1)] = Element{}; // operator== reads the whole array
             stage.count = count - 1;
+            const auto end = stage.elements.begin() + stage.count;
+            if (closed && std::none_of(stage.elements.begin(), end, [](const Element& o) { return IsClosed(ShapeOf(o)); })) {
+                stage.darkWorld = false;
+            }
             return true;
+        }
         case Op::LineUp: {
             if (IsMask(ShapeOf(e))) {
                 (void)PlaceMask(e, Finite(camera.yawDeg, 0.0f) + 180.0f, subject);
@@ -453,14 +470,10 @@ void LightNodes(const Element& element, std::vector<s6::lights::SpotCascadeNode>
         // Behind the body, as for a lit wall: in front of it the lamp leaves a round spot.
         nodes.Add(0.0f, kLightGapM + kLedPanelBackM * e.size[0] / LedPanelOf(shape).wide, e.size[2]);
     } else if (IsLitWall(shape)) {
-        // Behind the panels, where the lamp leaves no spot on them. These lamps go through objects. The body of a panel
-        // grows with its scale: seen in the game, 15 cm is enough for a wall of 8 m and not for one of 12 m.
-        WallNodes(nodes, e.size[0], kLightGapM * (1.0f + e.size[0] / 6.0f), 0.0f, e.size[2]);
-    } else if (shape == Shape::Wall) {
-        WallNodes(nodes, e.size[0], -kLightGapM, 0.0f, e.size[2]);
+        WallNodes(nodes, e.size[0], BehindSheet(e.size[0]), 0.0f, e.size[2]);
     } else if (shape == Shape::Cove) {
         // Only the flat part of the wall, above the curve.
-        WallNodes(nodes, e.size[0], 0.5f * e.size[1] - kLightGapM, CoveRadius(e), e.size[2]);
+        WallNodes(nodes, e.size[0], 0.5f * e.size[1] + BehindSheet(e.size[0]), CoveRadius(e), e.size[2]);
     } else {
         VolumeNodes(nodes, shape, e.size);
     }
@@ -510,13 +523,14 @@ float PanelPower(float brightness) noexcept {
     return b <= 0.0f ? 0.0f : std::pow(10.0f, 4.0f * b);
 }
 
-std::vector<Panel> GamePanels(const Stage& stage) {
+std::vector<Panel> GamePanels(const Stage& stage, const float* eye) {
     constexpr float kOverlapM = 0.25f; // of two walls at a corner
     constexpr float kSinkM = 1.0f;     // the walls go into the ground, which is never flat
-    constexpr float kFloorUpM = 0.02f; // the floor covers the ground
-    constexpr float kBlackUpM = 0.08f; // seen in the game: rough asphalt still comes through a black floor at 5 cm
+    constexpr float kConcreteUpM = 0.02f;
+    constexpr float kFloorUpM = 0.08f; // seen in the game: rough asphalt still comes through a floor at 5 cm
     constexpr float kHalfTurn = 3.14159265f;
     constexpr float kQuarterTurn = 0.5f * kHalfTurn;
+    struct V { float x, y, z; }; // axes of the element
     std::vector<Panel> out;
     for (int i = 0; stage.visible && i < Count(stage); ++i) {
         const Element e = Sanitize(stage.elements[static_cast<std::size_t>(i)]);
@@ -543,6 +557,46 @@ std::vector<Panel> GamePanels(const Stage& stage) {
             HueToLinearRgb(e.hue, e.saturation, out.back().glow);
             out.back().power = (std::max)(PanelPower(e.brightness), 1e-3f); // 0 would leave it as it was
         };
+        V from{}; // the camera
+        if (eye) {
+            const float dx = eye[0] - e.pos[0];
+            const float dy = eye[1] - e.pos[1];
+            from = { dx * axes.right[0] + dy * axes.right[1], dx * axes.away[0] + dy * axes.away[1], eye[2] - e.pos[2] };
+        }
+        // One sheet of light, `wide` (level) x `high` at least around `at`, that shines along the unit vector `n`. It keeps
+        // the shape of its model, so it is too large on one side: the volumes are convex, so that hides behind their faces.
+        const auto sheet = [&](V at, V n, float wide, float high) {
+            const float level = std::hypot(n.x, n.y); // 0 = a floor or a roof
+            const float lying = (std::max)(wide / kLightWideM, high / kLightHighM);
+            const float standing = (std::max)(high / kLightWideM, wide / kLightHighM);
+            const bool stand = standing < lying && (level < 1e-3f || std::fabs(n.z) < 1e-3f);
+            const float scale = 1.01f * (stand ? standing : lying); // less leaves a slit between a roof and a wall
+            const float pitch = std::atan2(level, n.z);
+            const float up = kLightFaceM * scale; // its face is not at its origin
+            float turn = level < 1e-3f ? 0.0f : std::atan2(n.x, -n.y);
+            if (stand) turn = level < 1e-3f ? kQuarterTurn : std::atan2(n.y, n.x);
+            const bool onSide = stand && level >= 1e-3f;
+            add(kLightModel, at.x + up * n.x, at.y + up * n.y, at.z + up * n.z, onSide ? 0.0f : pitch, turn, scale);
+            if (onSide) out.back().rollRad = kQuarterTurn;
+            shine();
+            out.back().solid = n.z == 1.0f; // people stand on a floor
+            out.back().hidden = eye && (from.x - at.x) * n.x + (from.y - at.y) * n.y + (from.z - at.z) * n.z < 0.0f;
+        };
+        // Sheets side by side along `v`, from `at` = the middle of their first edge. They are exactly `wide`, and only the last
+        // one is too long, at the far end, which must be hidden. `alongAway`: the width goes away from the viewer.
+        const auto strip = [&](V at, V v, V n, float wide, float length, bool alongAway) {
+            constexpr int kMaxRows = 5;
+            constexpr float kRatio = kLightHighM / kLightWideM;
+            const float across = (std::max)(wide, length / (kRatio * static_cast<float>(kMaxRows))); // rather than many objects
+            const float high = kRatio * across;
+            const int rows = std::clamp(static_cast<int>(std::ceil(length / high - 1e-3f)), 1, kMaxRows);
+            const bool turned = alongAway && std::fabs(n.z) > 0.5f;
+            for (int row = 0; row < rows; ++row) {
+                const float t = high * (static_cast<float>(row) + 0.5f);
+                sheet({ at.x + t * v.x, at.y + t * v.y, at.z + t * v.z }, n, turned ? high : across, turned ? across : high);
+            }
+        };
+        const std::size_t first = out.size();
         if (shape == Shape::RealBox) {
             // One scale for the six: the panel is square and the game scales it evenly.
             const float side = (std::max)({ w, d, h + kSinkM }) + 2.0f * kOverlapM;
@@ -552,7 +606,7 @@ std::vector<Panel> GamePanels(const Stage& stage) {
             add(kConcreteModel, -0.5f * w, 0.0f, -kSinkM, 0.0f, -kQuarterTurn, scale);
             add(kConcreteModel, 0.5f * w, 0.0f, -kSinkM, 0.0f, kQuarterTurn, scale);
             add(kConcreteModel, 0.0f, -0.5f * side, h, -kQuarterTurn, 0.0f, scale);
-            add(kConcreteModel, 0.0f, 0.5f * side, kFloorUpM, kQuarterTurn, 0.0f, scale);
+            add(kConcreteModel, 0.0f, 0.5f * side, kConcreteUpM, kQuarterTurn, 0.0f, scale);
         } else if (shape == Shape::ObsidianBox) {
             // The smallest half ellipse that holds the corners of a rectangle, and a little more
             const auto scaleFor = [](float wide, float high) {
@@ -575,8 +629,69 @@ std::vector<Panel> GamePanels(const Stage& stage) {
             const float flat = scaleFor(w, d);
             const float foot = 0.5f * d + kDoorZ * flat;
             door(0.0f, -foot, h, 1.0f, 0.0f, -kQuarterTurn, 0.0f, flat);
-            door(0.0f, foot, kBlackUpM, 1.0f, 0.0f, kQuarterTurn, 0.0f, flat);
+            door(0.0f, foot, kFloorUpM, 1.0f, 0.0f, kQuarterTurn, 0.0f, flat);
             out.back().solid = true; // else the shoes sink into the black
+        } else if (shape == Shape::Box) {
+            sheet({ 0.0f, -0.5f * d, 0.5f * h }, { 0.0f, 1.0f, 0.0f }, w, h);
+            sheet({ 0.0f, 0.5f * d, 0.5f * h }, { 0.0f, -1.0f, 0.0f }, w, h);
+            sheet({ -0.5f * w, 0.0f, 0.5f * h }, { 1.0f, 0.0f, 0.0f }, d, h);
+            sheet({ 0.5f * w, 0.0f, 0.5f * h }, { -1.0f, 0.0f, 0.0f }, d, h);
+            sheet({ 0.0f, 0.0f, h }, { 0.0f, 0.0f, -1.0f }, w, d);
+            sheet({ 0.0f, 0.0f, kFloorUpM }, { 0.0f, 0.0f, 1.0f }, w, d);
+        } else if (shape == Shape::Tunnel) {
+            strip({ -0.5f * w, 0.0f, h }, { 0.0f, 0.0f, -1.0f }, { 1.0f, 0.0f, 0.0f }, d, h, true);
+            strip({ 0.5f * w, 0.0f, h }, { 0.0f, 0.0f, -1.0f }, { -1.0f, 0.0f, 0.0f }, d, h, true);
+            strip({ -0.5f * w, 0.0f, h }, { 1.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, -1.0f }, d, w, true);
+            strip({ -0.5f * w, 0.0f, kFloorUpM }, { 1.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 1.0f }, d, w, true);
+        } else if (shape == Shape::Cove) {
+            // Flat sheets that touch the curve, one each 9 degrees: the floor and the wall are the first and the last
+            constexpr int kSteps = 10; // a sheet is less bright from the side: with fewer, one sees bands
+            constexpr float kStep = kQuarterTurn / static_cast<float>(kSteps);
+            const float r = CoveRadius(e);
+            const float bend = 0.5f * d - r;
+            const float half = r * std::tan(0.5f * kStep);
+            strip({ 0.0f, -0.5f * d, kFloorUpM }, { 0.0f, 1.0f, 0.0f }, { 0.0f, 0.0f, 1.0f }, w, d - r + half, false);
+            strip({ 0.0f, 0.5f * d, h }, { 0.0f, 0.0f, -1.0f }, { 0.0f, -1.0f, 0.0f }, w, h - r + half, false);
+            for (int k = 1; k < kSteps; ++k) {
+                const float s = std::sin(kStep * static_cast<float>(k));
+                const float c = std::cos(kStep * static_cast<float>(k));
+                sheet({ 0.0f, bend + r * s, kFloorUpM + r - r * c }, { 0.0f, -s, c }, w, 2.0f * half);
+            }
+        } else if (shape == Shape::Cylinder) {
+            constexpr int kSides = 12;
+            constexpr float kHalf = kHalfTurn / static_cast<float>(kSides);
+            const float grow = 1.0f / std::cos(kHalf); // the sides touch the ellipse, the corners stand out of it
+            const auto corner = [&](int k) {
+                const float turn = kHalf * static_cast<float>(2 * k - 1);
+                return V{ 0.5f * w * grow * std::cos(turn), 0.5f * d * grow * std::sin(turn), 0.0f };
+            };
+            for (int k = 0; k < kSides; ++k) {
+                const V a = corner(k);
+                const V b = corner(k + 1);
+                const float wide = std::hypot(b.x - a.x, b.y - a.y);
+                sheet({ 0.5f * (a.x + b.x), 0.5f * (a.y + b.y), 0.5f * h }, { (a.y - b.y) / wide, (b.x - a.x) / wide, 0.0f }, wide, h);
+            }
+            sheet({ 0.0f, 0.0f, h }, { 0.0f, 0.0f, -1.0f }, grow * w, grow * d);
+            sheet({ 0.0f, 0.0f, kFloorUpM }, { 0.0f, 0.0f, 1.0f }, grow * w, grow * d);
+        } else if (shape == Shape::Dome) {
+            // Flat sheets that touch the ellipsoid: two rings and the top, 36 degrees apart
+            constexpr int kSides = 8;
+            const float a = 0.5f * w;
+            const float b = 0.5f * d;
+            const float wide = (std::max)(a, b);
+            const float grow = 1.0f / (std::cos(0.1f * kHalfTurn) * std::cos(kHalfTurn / static_cast<float>(kSides)));
+            for (const float rise : { 0.1f * kHalfTurn, 0.3f * kHalfTurn }) {
+                for (int k = 0; k < kSides; ++k) {
+                    const float turn = 2.0f * kHalfTurn * static_cast<float>(k) / static_cast<float>(kSides);
+                    const V u{ std::cos(rise) * std::cos(turn), std::cos(rise) * std::sin(turn), std::sin(rise) };
+                    const float n = std::sqrt(u.x * u.x / (a * a) + u.y * u.y / (b * b) + u.z * u.z / (h * h));
+                    // As large as the largest one of a round dome, with room for the slant of an oval one
+                    sheet({ a * u.x, b * u.y, h * u.z }, { -u.x / (a * n), -u.y / (b * n), -u.z / (h * n) }, 1.2f * wide,
+                          0.75f * (std::max)(wide, h));
+                }
+            }
+            sheet({ 0.0f, 0.0f, h }, { 0.0f, 0.0f, -1.0f }, 0.8f * w, 0.8f * d);
+            sheet({ 0.0f, 0.0f, kFloorUpM }, { 0.0f, 0.0f, 1.0f }, grow * w, grow * d);
         } else if (IsLitWall(shape)) {
             constexpr float kTileM = 2.0f; // about: a real wall is made of cabinets, and the LEDs stay small
             constexpr int kMaxAcross = 5;
@@ -618,6 +733,12 @@ std::vector<Panel> GamePanels(const Stage& stage) {
             add(mask.model, -(c * mask.middle[0] + s * mask.middle[2]), -scale * mask.middle[1],
                 h - (c * mask.middle[2] - s * mask.middle[0]), 0.0f, 0.0f, scale);
             out.back().rollRad = tilt;
+        }
+        if (eye && IsRoom(shape)) {
+            const float floorZ = shape == Shape::ObsidianBox ? kFloorUpM : kConcreteUpM;
+            const float inside[6] = { from.y + 0.5f * d, 0.5f * d - from.y, from.x + 0.5f * w, 0.5f * w - from.x, h - from.z,
+                                      from.z - floorZ };
+            for (std::size_t k = 0; k < 6; ++k) out[first + k].hidden = inside[k] < 0.0f;
         }
     }
     return out;
@@ -685,50 +806,6 @@ Stage FromJsonText(const std::string& text) {
         stage.elements[static_cast<std::size_t>(stage.count++)] = Sanitize(e);
     }
     return stage;
-}
-
-Frame BuildFrame(const Stage& stage, const Camera& camera) noexcept {
-    Frame frame{};
-    const float finiteCheck = camera.pos[0] + camera.pos[1] + camera.pos[2] + camera.pitchDeg + camera.yawDeg +
-                              camera.rollDeg + camera.vFovDeg + camera.nearClip;
-    if (!stage.visible || !std::isfinite(finiteCheck)) return frame;
-
-    const float p = DegToRad(camera.pitchDeg);
-    const float y = DegToRad(camera.yawDeg);
-    const float r = DegToRad(camera.rollDeg);
-    const float away[3] = { -std::sin(y) * std::cos(p), std::cos(y) * std::cos(p), std::sin(p) };
-    const float right0[3] = { std::cos(y), std::sin(y), 0.0f };
-    const float up0[3] = { right0[1] * away[2] - right0[2] * away[1], right0[2] * away[0] - right0[0] * away[2],
-                           right0[0] * away[1] - right0[1] * away[0] };
-    for (int i = 0; i < 3; ++i) {
-        frame.camera[0][i] = right0[i] * std::cos(r) - up0[i] * std::sin(r);
-        frame.camera[1][i] = right0[i] * std::sin(r) + up0[i] * std::cos(r);
-        frame.camera[2][i] = away[i];
-    }
-    frame.camera[0][3] = std::tan(0.5f * DegToRad(camera.vFovDeg));
-    frame.camera[1][3] = camera.nearClip;
-
-    for (int i = 0; i < Count(stage); ++i) {
-        const Element e = Sanitize(stage.elements[static_cast<std::size_t>(i)]);
-        if (!e.enabled || !IsDrawn(ShapeOf(e))) continue;
-        GpuElement& gpu = frame.elements[frame.count++];
-        float rgb[3]{};
-        HueToLinearRgb(e.hue, e.saturation, rgb);
-        const float matte = std::pow(e.brightness, 2.2f);
-        const float glow = e.lightOn ? (std::min)(e.intensity, kMaxDrawnGlow) / kFullGlow : 0.0f;
-        for (int c = 0; c < 3; ++c) {
-            gpu.place[c] = e.pos[c] - camera.pos[c];
-            gpu.colour[c] = rgb[c] * matte;
-            gpu.glow[c] = rgb[c] * glow;
-        }
-        gpu.place[3] = DegToRad(e.headingDeg);
-        gpu.size[0] = 0.5f * e.size[0];
-        gpu.size[1] = 0.5f * e.size[1];
-        gpu.size[2] = e.size[2];
-        gpu.size[3] = static_cast<float>(ShapeOf(e));
-        gpu.colour[3] = CoveRadius(e);
-    }
-    return frame;
 }
 
 } // namespace s6::stage

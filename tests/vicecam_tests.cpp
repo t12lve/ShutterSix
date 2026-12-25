@@ -17,6 +17,7 @@
 #include "rage/rage_runtime.h"
 #include "rage/script_scheduler.h"
 #include "rage/shadow_light.h"
+#include "rage/photo_pause.h"
 #include "rage/time_fold.h"
 #include "rage/vise_sdk.h"
 #include "rage_cam_session.h"
@@ -452,6 +453,10 @@ struct MockWorld {
     uint32_t lastCreateHash = 0;
     vise::NativeHandle pedHandle{ 0xAAA111ULL, 0xBBB222ULL };
     vise::NativeHandle vehHandle{ 0xCCC333ULL, 0xDDD444ULL };
+    vise::NativeHandle parkedHandle{ 0xCCC555ULL, 0xDDD666ULL };
+    vise::NativeHandle inView{}; // what a ray from the camera meets
+    int32_t headlights[2]{};     // of the vehicle, of the parked one
+    int headlightCalls = 0;
     vise::Vec3 pedPos{ 10.0f, 20.0f, 30.0f };
     vise::Vec3 vehPos{ 15.0f, 25.0f, 30.0f };
     vise::Vec3 gameplayCamPos{ 12.0f, 18.0f, 32.0f };
@@ -515,6 +520,10 @@ struct MockWorld {
     std::vector<vise::NativeHandle> spawned;
     std::vector<vise::NativeHandle> deleted;
     uint32_t scenario = 0u; // what the character plays
+    uint32_t scenarioNext = 0u; // what it plays once it has ended the old one
+    int scenarioLeaving = 0;    // ticks of that end
+    int scenarioLeavingTicks = 0; // > 0: a new pose waits that long for the end of the old one
+    bool scenarioActive = true;
     int scenarioCalls = 0;
     uint32_t scenarioCells = 0u;
     int clearTasksCalls = 0;
@@ -533,6 +542,8 @@ struct MockWorld {
         uint64_t model = 0u; // 0 = any
         int32_t lamp[3]{ -1, -1, -1 };
         float lampPower = -1.0f;
+        bool visible = true;
+        int visibilityCalls = 0;
     };
     std::vector<Prop> props; // objects, ours and those of the game
     int script = 0;          // our tick runs in one script of the game, then in another
@@ -587,7 +598,36 @@ vise_status_t VISE_CALL MockInvokeNative(void* user, uint64_t hash, vise_native_
                                         [&](const vise::NativeHandle& s) { return s.lo == h.lo && s.hi == h.hi; });
         const bool isProp = std::any_of(m->props.begin(), m->props.end(),
                                         [&](const MockWorld::Prop& p) { return p.handle.lo == h.lo && p.handle.hi == h.hi; });
-        ctx->returns[0] = (isPed || isVeh || isNpc || isCast || isProp) ? 1u : 0u;
+        const bool isParked = h.lo == m->parkedHandle.lo && h.hi == m->parkedHandle.hi;
+        ctx->returns[0] = (isPed || isVeh || isParked || isNpc || isCast || isProp) ? 1u : 0u;
+        return VISE_OK;
+    }
+    if (hash == N::ENTITY::IS_ENTITY_A_VEHICLE) {
+        ctx->return_count = 1u;
+        ctx->returns[0] = ctx->args[0] == m->vehHandle.lo || ctx->args[0] == m->parkedHandle.lo ? 1u : 0u;
+        return VISE_OK;
+    }
+    if (hash == N::VEHICLE::_GET_HEADLIGHT_STATE || hash == N::VEHICLE::_SET_HEADLIGHT_STATE_OF_VEHICLE) {
+        int32_t& state = m->headlights[ctx->args[0] == m->parkedHandle.lo ? 1 : 0];
+        if (hash == N::VEHICLE::_GET_HEADLIGHT_STATE) {
+            ctx->return_count = 1u;
+            ctx->returns[0] = static_cast<uint64_t>(state);
+        } else {
+            state = static_cast<int32_t>(ctx->args[2]);
+            ++m->headlightCalls;
+        }
+        return VISE_OK;
+    }
+    if (hash == N::SHAPETEST::START_EXPENSIVE_SYNCHRONOUS_SHAPE_TEST_LOS_PROBE && m->inView.valid()) {
+        ctx->return_count = 1u;
+        ctx->returns[0] = 1u;
+        return VISE_OK;
+    }
+    if (hash == N::SHAPETEST::GET_SHAPE_TEST_RESULT && m->inView.valid()) {
+        *reinterpret_cast<int32_t*>(ctx->args[1]) = 1;
+        *reinterpret_cast<vise::NativeHandle*>(ctx->args[4]) = m->inView;
+        ctx->return_count = 1u;
+        ctx->returns[0] = 2u;
         return VISE_OK;
     }
     if (hash == N::OBJECT::GET_CLOSEST_OBJECT_OF_TYPE) {
@@ -642,7 +682,19 @@ vise_status_t VISE_CALL MockInvokeNative(void* user, uint64_t hash, vise_native_
     if (hash == 0xEDD6EAB0ADB4ABC9ull) { // TASK_START_SCENARIO_IN_PLACE_HASH
         ++m->scenarioCalls;
         m->scenarioCells = ctx->arg_count;
-        m->scenario = static_cast<uint32_t>(ctx->args[2]);
+        m->scenarioNext = static_cast<uint32_t>(ctx->args[2]);
+        m->scenarioLeaving = m->scenario != 0u ? m->scenarioLeavingTicks : 0;
+        if (m->scenarioLeaving == 0) m->scenario = m->scenarioNext;
+        return VISE_OK;
+    }
+    if (hash == N::TASK::IS_PED_ACTIVE_IN_SCENARIO || hash == N::TASK::IS_PED_EXITING_SCENARIO) {
+        // Binary-verified ABI: 2 cells for ped handle + 1 bool cell (false).
+        if (ctx->arg_count != 3u || ctx->args[2] != 0u) {
+            return VISE_ERR_INTERNAL;
+        }
+        ctx->return_count = 1u;
+        ctx->returns[0] =
+            (hash == N::TASK::IS_PED_ACTIVE_IN_SCENARIO ? (m->scenario != 0u && m->scenarioActive) : m->scenarioLeaving > 0) ? 1u : 0u;
         return VISE_OK;
     }
     if (hash == N::PED::IS_PED_USING_SCENARIO_HASH) {
@@ -704,6 +756,11 @@ vise_status_t VISE_CALL MockInvokeNative(void* user, uint64_t hash, vise_native_
         const vise::NativeHandle h{ ctx->args[0], ctx->args[1] };
         if (h.lo == m->npcHandle.lo && h.hi == m->npcHandle.hi) {
             m->npcVisible = (ctx->args[2] != 0u);
+        }
+        for (MockWorld::Prop& p : m->props) {
+            if (p.handle.lo != h.lo || p.handle.hi != h.hi) continue;
+            p.visible = (ctx->args[2] != 0u);
+            ++p.visibilityCalls;
         }
         return VISE_OK;
     }
@@ -1109,7 +1166,6 @@ void TestFrameSkip() {
     host.invoke_native = &MockInvokeNative;
     vc::Config cfg{};
     vc::RageCamSession session;
-    CHECK(session.Activate(&host, cfg));
 
     vc::SessionControls held{};
     held.timePaused = true;
@@ -1127,8 +1183,7 @@ void TestFrameSkip() {
     session.Tick(&host, vc::CamInput{}, cfg, held, 0.016f);
     CHECK(world.gamePausedTrueCalls == 2 && world.gamePausedFalseCalls == 1);
 
-    held.hardPause = false;
-    skip.hardPause = false;
+    CHECK(session.Activate(&host, cfg));
     session.Tick(&host, vc::CamInput{}, cfg, held, 0.016f);
     CHECK(Near(world.lastTimeScale, 0.0001f));
     const int unlocks = world.unlockTimeScaleCalls;
@@ -1223,7 +1278,7 @@ void TestStudioCast() {
     // A pose is one 8-cell call. It stays while FreeCam or Photo Mode is open, and 10 s more.
     const int crossed = W::FindPose("arms_crossed");
     CHECK(studio.SetPose(kMe, crossed) == nullptr);
-    CHECK(studio.Step(&host, env) && !studio.Step(&host, env));
+    CHECK(studio.Step(&host, env) && studio.Step(&host, env) && !studio.Step(&host, env)); // asked, begun, nothing more
     CHECK(world.scenarioCalls == 1 && world.scenarioCells == 8u);
     CHECK(world.scenario == PhotoJoaat32("stand_armscrossed"));
     env.open = false;
@@ -1303,7 +1358,7 @@ void TestStudioCast() {
     (void)studio.Step(&host, env);
     CHECK(world.deleted.size() == 9u && world.spawned.empty());
 
-    // The game puts a posed character back in place: each turn or move starts the pose again.
+    // The game puts a posed character back in place: each turn or move clears and starts the pose again on the next running tick.
     CHECK(studio.SetPose(kMe, crossed) == nullptr);
     (void)studio.Step(&host, env);
     int poses = world.scenarioCalls;
@@ -1311,16 +1366,21 @@ void TestStudioCast() {
     CHECK(studio.TurnTo(kMe, 1.0f) == nullptr);
     (void)studio.Step(&host, env);
     CHECK(Near(world.teleportedHeadingRad, 1.0f) && Near(world.pedPos.x, before.x) && Near(world.pedPos.z, before.z));
-    CHECK(world.scenarioCalls == poses + 1);
+    CHECK(world.scenarioCalls == poses); // tick 1 cleared old pose
+    (void)studio.Step(&host, env);
+    CHECK(world.scenarioCalls == poses + 1); // tick 2 started it again
     CHECK(studio.Move(kMe, { 0.25f, 0.0f, 0.0f }, 0.0f) == nullptr && studio.Move(kMe, { 0.0f, -0.5f, 0.0f }, 0.5f) == nullptr);
+    (void)studio.Step(&host, env);
     (void)studio.Step(&host, env);
     CHECK(world.scenarioCalls == poses + 2 && Near(world.pedPos.x, before.x + 0.25f) && Near(world.pedPos.y, before.y - 0.5f));
     world.edgeX = world.pedPos.x + 0.1f; // the end of a pier: turn, but do not fall
     CHECK(studio.Move(kMe, { 0.25f, 0.0f, 0.0f }, 0.5f) == nullptr);
     (void)studio.Step(&host, env);
+    (void)studio.Step(&host, env);
     CHECK(Near(world.pedPos.x, before.x + 0.25f) && Near(world.pedPos.z, before.z) && studio.TakeNotice() != nullptr);
     poses = world.scenarioCalls - 2;
     studio.RepeatPose(); // the session teleported the character
+    (void)studio.Step(&host, env);
     (void)studio.Step(&host, env);
     CHECK(world.scenarioCalls == poses + 3);
 
@@ -1376,6 +1436,21 @@ void TestStudioCast() {
     FakeSpawner::ticksLeft = 0;
     (void)studio.Step(&host, env);
     CHECK(!FakeSpawner::pending && world.modelsReleased == released + 1 && world.spawned.empty());
+    (void)studio.Step(&host, env);
+
+    // CopyToEveryone sends the source's pose and expression to the others without restarting the source itself.
+    CHECK(studio.SetPose(kMe, crossed) == nullptr && studio.SetFace(kMe, smile) == nullptr);
+    ped.pose = 0;
+    ped.face = 0;
+    CHECK(studio.Add(ped) == nullptr);
+    for (int i = 0; i < 10; ++i) (void)studio.Step(&host, env);
+    CHECK(studio.Cast().size() == 1u && studio.Cast()[0].pose == 0 && studio.Cast()[0].face == 0);
+    poses = world.scenarioCalls;
+    CHECK(studio.CopyToEveryone(kMe) == nullptr);
+    (void)studio.Step(&host, env);
+    CHECK(studio.Cast()[0].pose == crossed && studio.Cast()[0].face == smile && world.scenarioCalls == poses + 1);
+    studio.Clear();
+    CHECK(studio.SetPose(kMe, 0) == nullptr);
     (void)studio.Step(&host, env);
 
     // Another character: our pose must not stay on the first one.
@@ -1478,6 +1553,18 @@ void TestRealBoxWalls() {
     };
     CHECK(inPlace());
 
+    // The camera goes behind a face: that wall disappears, once. Nothing moved, so the world stays held.
+    auto behind = s6::stage::GamePanels(stage);
+    behind[1].hidden = true;
+    const auto calls = [&] {
+        int n = 0;
+        for (const MockWorld::Prop& p : world.props) n += p.visibilityCalls;
+        return n;
+    };
+    CHECK(calls() == 0 && !box.Step(&host, env, behind) && !box.Step(&host, env, behind));
+    CHECK(calls() == 1 && !world.props[2].visible);
+    CHECK(!run(1) && calls() == 2 && world.props[2].visible);
+
     // The sliders move the same walls.
     stage.elements[0].size[0] = 9.0f;
     stage.elements[0].headingDeg = 40.0f;
@@ -1529,6 +1616,9 @@ void TestRealBoxWalls() {
     // An LED wall next to it. Its colour is written once for all its panels, and moves nothing.
     FakeWalls::material.fill({ { 1.0f, 1.0f, 1.0f }, 1.0f });
     FakeWalls::material[1].power = 628.0f;
+    FakeWalls::material[0].gloss = 0.2f;
+    FakeWalls::material[0].facing = 1.5f;
+    FakeWalls::material[0].marks = 0.3f;
     const vc::rage::material::Look before = FakeWalls::material;
     box.painter = { &FakeWalls::Read, &FakeWalls::Write };
     const auto addLed = [&] {
@@ -1552,6 +1642,21 @@ void TestRealBoxWalls() {
     stage.elements[2].hue = 0.0f;
     (void)run(200);
     CHECK(FakeWalls::writes == 2 && Near(FakeWalls::material[0].rgb[1], 1.0f));
+
+    // Only the plain sheet of light becomes matt, and as bright from every side.
+    CHECK(Near(FakeWalls::material[0].gloss, 0.2f) && Near(FakeWalls::material[0].facing, 1.5f) &&
+          Near(FakeWalls::material[0].marks, 0.3f));
+    s6::stage::Request sheet{};
+    sheet.value = s6::stage::PresetFromId("light_wall");
+    CHECK(s6::stage::Apply(stage, sheet, {}, {}));
+    (void)run(50);
+    CHECK(FakeWalls::writes == 3 && Near(FakeWalls::material[0].gloss, -1.0f) && Near(FakeWalls::material[0].facing, 0.0f) &&
+          Near(FakeWalls::material[0].marks, -1.0f));
+    CHECK(s6::stage::Apply(stage, { s6::stage::Op::Remove, 3 }, {}, {}));
+    (void)run(5);
+    CHECK(Near(FakeWalls::material[0].gloss, 0.2f) && Near(FakeWalls::material[0].facing, 1.5f) &&
+          Near(FakeWalls::material[0].marks, 0.3f));
+    FakeWalls::writes = 2;
 
     // A ring is another model: it gets a colour of its own, once.
     s6::stage::Request ring{};
@@ -1611,7 +1716,7 @@ struct FakeMaterial {
     // object, drawData, drawable, group, shader list, shader, effect, layout, entries, facts, buffers, numbers
     uintptr_t vtable[2]{}, shaders[1]{}, buffers[2]{};
     uint8_t object[0x100]{}, drawData[0x40]{}, drawable[0x40]{}, group[0x40]{}, shader[0x40]{}, effect[0xD20]{},
-        layout[0x80]{}, entries[0x40]{}, facts[0x100]{}, numbers[0x40]{}, model[0x60]{}, pool[0x10]{}, records[3 * 0x50]{};
+        layout[0x80]{}, entries[0x50]{}, facts[0x100]{}, numbers[0x50]{}, model[0x60]{}, pool[0x10]{}, records[3 * 0x50]{};
 
     template <typename T>
     static void Put(uint8_t* at, T value) { std::memcpy(at, &value, sizeof(value)); }
@@ -1620,7 +1725,7 @@ struct FakeMaterial {
     static bool IsKind(uintptr_t, uint32_t) { return true; }
     static void SetVar(uintptr_t to, uint8_t handle, const void* from, size_t bytes) {
         CHECK(to == Addr(self->shader) && handle >= 1u);
-        std::memcpy(self->numbers + (handle == 2u ? 16 : 0), from, bytes); // the second variable is the power
+        std::memcpy(self->numbers + 16 * (handle - 1), from, bytes);
     }
     static inline FakeMaterial* self = nullptr;
 
@@ -1659,13 +1764,13 @@ struct FakeMaterial {
         Put(shader + 0x08, Addr(buffers));
         Put(effect, Addr(layout));
         Put(effect + 0xC88, Addr(facts));
-        layout[4] = 3u;
+        layout[4] = 5u;
         Put(layout + 0x50, Addr(entries));
-        // The colour, the power, and a texture that must be left alone. Two textures come first in the facts.
+        // The colour, the power, a texture that must be left alone, the gloss, the marks. Two textures come first in the facts.
         Put(facts, uint16_t{ 2 });
-        const uint32_t names[] = { mt::kColour, mt::kPower, mt::kPower };
-        const uint8_t types[] = { 11u, 9u, 9u };
-        for (int i = 0; i < 3; ++i) {
+        const uint32_t names[] = { mt::kColour, mt::kPower, mt::kPower, mt::kGloss, mt::kMarks };
+        const uint8_t types[] = { 11u, 9u, 9u, 9u, 9u };
+        for (int i = 0; i < 5; ++i) {
             uint8_t* e = entries + i * 16;
             Put(e + 4, names[i]);
             Put(e + 8, uint16_t{ 1 });
@@ -1675,7 +1780,8 @@ struct FakeMaterial {
             f[8] = types[i];
             Put(f + 12, static_cast<uint16_t>(16 * i));
         }
-        const float was[] = { 0.25f, 0.5f, 0.75f, 0.0f, 628.0f };
+        const float was[17] = { 0.25f, 0.5f, 0.75f, 0.0f, 628.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.4f,
+                                0.0f,  0.0f, 0.0f,  0.6f };
         std::memcpy(numbers, was, sizeof(was));
 
         // The model: middle and radius, then the two corners, each with a distance. The second record is the object's.
@@ -1757,9 +1863,10 @@ void TestMaterial() {
     CHECK(mt::Install(reinterpret_cast<uint64_t>(game.base)));
     CHECK(mt::Read(object, look) && Near(look[0].rgb[2], 0.75f) && Near(look[0].power, 628.0f));
     mt::Look red{};
-    red.fill({ { 1.0f, 0.0f, 0.1f }, 90.0f });
+    red.fill({ { 1.0f, 0.0f, 0.1f }, 90.0f, -1.0f, 0.0f, -2.0f });
     CHECK(mt::Write(object, red) && Near(game.Number(0), 1.0f) && Near(game.Number(2), 0.1f) && Near(game.Number(4), 90.0f));
-    CHECK(mt::Write(object, look) && Near(game.Number(0), 0.25f) && Near(game.Number(4), 628.0f));
+    CHECK(Near(look[0].gloss, 0.4f) && Near(game.Number(12), -1.0f) && Near(look[0].marks, 0.6f) && Near(game.Number(16), -2.0f));
+    CHECK(mt::Write(object, look) && Near(game.Number(0), 0.25f) && Near(game.Number(4), 628.0f) && Near(game.Number(12), 0.4f));
     CHECK(!mt::Read({ 8u, 1u }, look)); // gone
 
     // The box of this object gets the scale, from the model each time. The distances and the other objects stay.
@@ -1802,19 +1909,122 @@ void TestPoseInHeldTime() {
     held.timePaused = true;
     held.hardPause = true;
     session.Tick(&host, vc::CamInput{}, cfg, held, 0.1f);
-    CHECK(world.gamePausedTrueCalls == 1);
+    CHECK(world.gamePausedTrueCalls == 0 && Near(world.lastTimeScale, 0.0001f)); // else the picture does not follow the camera
 
     // The world runs for about two seconds so that the pose shows, then time is held again.
     CHECK(session.Studio().SetPose(vc::StudioCast::kCharacter, 1) == nullptr);
     for (int i = 0; i < 15; ++i) session.Tick(&host, vc::CamInput{}, cfg, held, 0.1f);
-    CHECK(world.scenarioCalls == 1 && world.gamePausedFalseCalls == 1 && world.gamePausedTrueCalls == 1);
+    CHECK(world.scenarioCalls == 1 && Near(world.lastTimeScale, 1.0f));
     for (int i = 0; i < 10; ++i) session.Tick(&host, vc::CamInput{}, cfg, held, 0.1f);
-    CHECK(world.gamePausedTrueCalls == 2 && session.Snapshot().character.pose == 1);
+    CHECK(Near(world.lastTimeScale, 0.0001f) && session.Snapshot().character.pose == 1);
+
+    // From one pose to the next (or repeating the same pose), tasks are cleared on a running tick and the new pose starts
+    // on the next running tick: no 7-11 s wait for a dance exit, and the world settles in ~2.5 s. A pose that never
+    // becomes active still hits the 12 s safety cap and freezes time again.
+    const auto run = [&](int ticks) {
+        for (int i = 0; i < ticks; ++i) {
+            if (world.scenarioLeaving > 0 && Near(world.lastTimeScale, 1.0f) && --world.scenarioLeaving == 0) {
+                world.scenario = world.scenarioNext;
+            }
+            session.Tick(&host, vc::CamInput{}, cfg, held, 0.1f);
+        }
+    };
+    world.scenarioLeavingTicks = 69; // would stall 7 s if StartPose ran without clearing first
+    for (const int calls : { 2, 3 }) {
+        const int clearsBefore = world.clearTasksCalls;
+        CHECK(session.Studio().SetPose(vc::StudioCast::kCharacter, 2) == nullptr);
+        run(15);
+        CHECK(world.clearTasksCalls == clearsBefore + 1 && world.scenarioCalls == calls && world.scenarioLeaving == 0 &&
+              Near(world.lastTimeScale, 1.0f));
+        run(15);
+        CHECK(Near(world.lastTimeScale, 0.0001f) && session.Snapshot().character.pose == 2);
+    }
+    world.scenarioActive = false;
+    CHECK(session.Studio().SetPose(vc::StudioCast::kCharacter, 3) == nullptr);
+    run(110);
+    CHECK(Near(world.lastTimeScale, 1.0f));
+    run(40);
+    CHECK(Near(world.lastTimeScale, 0.0001f));
+    world.scenarioActive = true;
+    CHECK(session.Studio().SetPose(vc::StudioCast::kCharacter, 0) == nullptr); // stop it there
+    world.scenarioLeaving = world.scenarioLeavingTicks = 0;
+    world.scenario = s6::optics::PhotoJoaat32("stand_cellphone");
+    run(30);
+    CHECK(session.Studio().SetPose(vc::StudioCast::kCharacter, 2) == nullptr);
+    run(30);
+    world.clearTasksCalls = 0;
+    CHECK(Near(world.lastTimeScale, 0.0001f));
 
     // FreeCam closes: the pose stays for native Photo Mode.
     session.Deactivate(&host, cfg);
-    CHECK(world.clearTasksCalls == 0 && session.Snapshot().character.pose == 1);
+    CHECK(world.clearTasksCalls == 0 && session.Snapshot().character.pose == 2);
+
+    // Time held before FreeCam opens: the lock of the game goes, the slow hold takes over.
+    world.gamePausedTrueCalls = 0;
+    world.gamePausedFalseCalls = 0;
+    vc::RageCamSession other;
+    other.Tick(&host, vc::CamInput{}, cfg, held, 0.1f);
+    CHECK(world.gamePausedTrueCalls == 1 && world.gamePausedFalseCalls == 0);
+    world.pauseStateFlags = 0x02u;
+    CHECK(other.Activate(&host, cfg));
+    world.pauseStateFlags = 0u;
+    other.Tick(&host, vc::CamInput{}, cfg, held, 0.1f);
+    CHECK(world.gamePausedTrueCalls == 1 && world.gamePausedFalseCalls == 1 && Near(world.lastTimeScale, 0.0001f));
+    held.timePaused = false;
+    other.Tick(&host, vc::CamInput{}, cfg, held, 0.1f);
+    CHECK(Near(world.lastTimeScale, 1.0f));
 }
+
+// The two locks of the native Photo Mode, CPhotoModeManager::m_State, and the clothes instruction.
+struct FakePauseImage {
+    uint8_t* base = nullptr;
+    uint32_t photoMgr[4]{ vc::rage::photo_pause::kPhotoStateOpen };
+
+    FakePauseImage() {
+        namespace pp = vc::rage::photo_pause;
+        base = static_cast<uint8_t*>(VirtualAlloc(nullptr, vc::rage::kExpectedImageSize, MEM_RESERVE, PAGE_READWRITE));
+        for (const uint32_t rva : { pp::kMenuLockRva, pp::kMenuCountRva, pp::kUserPauseRva, pp::kPhotoMgrPtrRva,
+                                    pp::kSetterRva, pp::kUserPauseSetRva, pp::kClothesCheckRva }) {
+            (void)VirtualAlloc(base + rva, 32u, MEM_COMMIT, PAGE_READWRITE);
+        }
+        std::memcpy(base + pp::kSetterRva, pp::kSetterCode.data(), pp::kSetterCode.size());
+        std::memcpy(base + pp::kUserPauseSetRva, pp::kUserPauseSetCode.data(), pp::kUserPauseSetCode.size());
+        std::memcpy(base + pp::kClothesCheckRva, pp::kClothesCheckCode.data(), pp::kClothesCheckCode.size());
+        *reinterpret_cast<uint32_t**>(base + pp::kPhotoMgrPtrRva) = photoMgr;
+    }
+    ~FakePauseImage() {
+        vc::rage::photo_pause::Uninstall();
+        VirtualFree(base, 0, MEM_RELEASE);
+    }
+    FakePauseImage(const FakePauseImage&) = delete;
+    FakePauseImage& operator=(const FakePauseImage&) = delete;
+
+    uint8_t& Lock() { return base[vc::rage::photo_pause::kMenuLockRva]; }
+    int32_t& Menus() { return *reinterpret_cast<int32_t*>(base + vc::rage::photo_pause::kMenuCountRva); }
+    uint8_t& UserPause() { return base[vc::rage::photo_pause::kUserPauseRva]; }
+    uint8_t& UserPauseOn() { return base[vc::rage::photo_pause::kUserPauseOnRva]; }
+    uint8_t& UserPauseOff() { return base[vc::rage::photo_pause::kUserPauseOffRva]; }
+    uint32_t& PhotoState() { return photoMgr[0]; }
+    // Mirrors engine pause update 0x22264D0: drains the 0x744627A/B latches into 0xABBE2E0.
+    void ApplyLatches() {
+        if (UserPauseOn() != 0u) {
+            UserPause() = 1u;
+            UserPauseOn() = 0u;
+        }
+        if (UserPauseOff() != 0u) {
+            UserPause() = 0u;
+            UserPauseOff() = 0u;
+        }
+    }
+    // The code is the game's own again but for the one instruction, which gives the clothes time or not.
+    bool Clothes(bool move) const {
+        namespace pp = vc::rage::photo_pause;
+        auto code = pp::kClothesCheckCode;
+        code[pp::kClothesCheckSwitch] = move ? 0x0Cu : 0x34u;
+        return std::memcmp(base + pp::kClothesCheckRva, code.data(), code.size()) == 0;
+    }
+    bool Install() { return vc::rage::photo_pause::Install(reinterpret_cast<uint64_t>(base)); }
+};
 
 void TestPedTaskMemory() {
     namespace ps = vc::rage::ped_spawn;
@@ -2148,6 +2358,60 @@ void TestPhotoCamHook() {
 }
 
 // Opening native Photo Mode closes FreeCam. The pose and the cast must still be there in Photo Mode.
+void TestHeadlights() {
+    constexpr int32_t kOff = 1, kOn = 2; // for the game, 0 = as it wants
+    MockWorld world{};
+    world.inVehicle = true;
+    const vise_host_api_v1 host = MakeMockHost(world);
+    vc::Config cfg{};
+    vc::RageCamSession session;
+    vc::SessionControls ctrls{};
+    const auto tick = [&](int wanted) {
+        ctrls.headlights = wanted;
+        session.Tick(&host, vc::CamInput{}, cfg, ctrls, 0.1f);
+    };
+    tick(1);
+    CHECK(world.headlightCalls == 0); // FreeCam is closed
+    CHECK(session.Activate(&host, cfg));
+    tick(0);
+    CHECK(world.headlightCalls == 0);
+
+    // Nothing in the middle of the picture: the vehicle of the character. One call, and again when the game undoes it.
+    tick(1);
+    tick(1);
+    CHECK(world.headlights[0] == kOn && world.headlightCalls == 1);
+    world.headlights[0] = 0;
+    tick(1);
+    CHECK(world.headlights[0] == kOn && world.headlightCalls == 2);
+
+    // Something else in view later changes nothing, until the user asks again.
+    world.inView = world.parkedHandle;
+    world.headlights[1] = kOff;
+    tick(1);
+    CHECK(world.headlights[0] == kOn && world.headlights[1] == kOff);
+    tick(2);
+    tick(1);
+    CHECK(world.headlights[0] == 0 && world.headlights[1] == kOn);
+
+    // A person or a wall in the middle: the same vehicle as before. FreeCam closes and opens: the same again.
+    world.inView = world.npcHandle;
+    tick(2);
+    CHECK(world.headlights[0] == 0 && world.headlights[1] == kOff);
+    tick(1);
+    session.Deactivate(&host, cfg);
+    tick(1);
+    CHECK(world.headlights[1] == kOff);
+    world.headlights[1] = 0;
+    CHECK(session.Activate(&host, cfg));
+    tick(1);
+    CHECK(world.headlights[1] == kOn && world.headlights[0] == 0);
+    tick(0);
+    CHECK(world.headlights[1] == 0);
+    const int calls = world.headlightCalls;
+    tick(0);
+    CHECK(world.headlightCalls == calls);
+}
+
 void TestCastLivesInPhotoMode() {
     FakePhotoImage img;
     CHECK(img.Install());
@@ -2175,20 +2439,132 @@ void TestCastLivesInPhotoMode() {
     CHECK(!session.Snapshot().active && world.spawned.size() == 1u && world.clearTasksCalls == 0);
     CHECK(session.Snapshot().cast.size() == 1u && session.Snapshot().character.pose == 1);
 
-    // A pose also starts while Photo Mode is open, without FreeCam.
+    // A pose also starts while Photo Mode is open, without FreeCam. The world runs via direct menu/user-pause latches
+    // (NEVER calling SET_GAME_PAUSED, which would freeze other script threads permanently after Photo Mode exits).
+    FakePauseImage pause;
+    pause.Lock() = 0x05u;
+    pause.Menus() = 1;
+    pause.UserPause() = 1u;
+    pause.PhotoState() = vc::rage::photo_pause::kPhotoStateOpen;
+    for (const uint32_t rva : { vc::rage::photo_pause::kSetterRva, vc::rage::photo_pause::kUserPauseSetRva,
+                                vc::rage::photo_pause::kClothesCheckRva }) {
+        pause.base[rva] ^= 0xFFu; // another build of the game
+        CHECK(!pause.Install() && !vc::rage::photo_pause::OpenMenuLock() && pause.Lock() == 0x05u);
+        pause.base[rva] ^= 0xFFu;
+    }
+    CHECK(pause.Install());
+    const auto syncPauseFlags = [&] {
+        pause.ApplyLatches();
+        world.pauseStateFlags = (pause.Menus() != 0 ? 0x80u : 0u) | ((pause.Lock() & 1u) != 0u ? 0x01u : 0u) |
+                                (pause.UserPause() != 0u ? 0x02u : 0u);
+    };
+    syncPauseFlags();
     CHECK(session.Studio().SetPose(0, 1) == nullptr);
     const int poses = world.scenarioCalls;
     img.EngineFrame();
     session.Tick(&host, vc::CamInput{}, cfg, 0.1f);
-    CHECK(world.scenarioCalls == poses + 1);
+    CHECK(world.scenarioCalls == poses + 1 && pause.Lock() == 0x05u);
+    const auto photo = [&](int ticks) {
+        for (int i = 0; i < ticks; ++i) {
+            img.EngineFrame();
+            session.Tick(&host, vc::CamInput{}, cfg, 0.1f);
+            syncPauseFlags();
+        }
+    };
+    photo(1);
+    CHECK(pause.Lock() == 0x04u && pause.UserPause() == 0u && world.gamePausedFalseCalls == 0 &&
+          world.gamePausedTrueCalls == 0 && pause.Clothes(true));
+    photo(25);
+    CHECK(pause.Lock() == 0x05u && pause.UserPause() == 1u && world.gamePausedFalseCalls == 0 &&
+          world.gamePausedTrueCalls == 0 && pause.Clothes(false));
 
-    // Photo Mode closes: 10 s later all of it is gone.
+    // Pose-to-pose switch in Photo Mode clears the previous pose on a running tick and starts the next on the following
+    // running tick (avoiding 10-14 s dance-exit stalls), still with zero SET_GAME_PAUSED calls.
+    world.scenarioLeavingTicks = 69;
+    const int clearsBeforeSwitch = world.clearTasksCalls;
+    const int posesBeforeSwitch = world.scenarioCalls;
+    CHECK(session.Studio().SetPose(0, 2) == nullptr);
+    photo(30);
+    CHECK(world.clearTasksCalls == clearsBeforeSwitch + 1 && world.scenarioCalls == posesBeforeSwitch + 1 &&
+          world.scenarioLeaving == 0 && pause.Lock() == 0x05u && pause.UserPause() == 1u &&
+          world.gamePausedTrueCalls == 0 && world.gamePausedFalseCalls == 0 && pause.Clothes(false));
+    world.scenarioLeavingTicks = 0;
+
+    // Even with Timestop + hardPause ON while Photo Mode is live, never call SET_GAME_PAUSED(true).
+    {
+        vc::SessionControls held{};
+        held.timePaused = true;
+        held.hardPause = true;
+        img.EngineFrame();
+        session.Tick(&host, vc::CamInput{}, cfg, held, 0.1f);
+        CHECK(world.gamePausedTrueCalls == 0);
+    }
+
+    // The character in a vehicle: the world must not run there, so nothing changes and the user learns why.
+    world.inVehicle = true;
+    photo(1);
+    const char* why = session.Studio().SetPose(0, 2);
+    CHECK(why && std::string_view(why) == "IN A VEHICLE: DO THIS BEFORE PHOTO MODE");
+    CHECK(session.Studio().SetFace(vc::StudioCast::kCharacter, 1) && session.Studio().Add(ped));
+    CHECK(session.Studio().Remove(0) == nullptr); // a change that is accepted does not open the locks either
+    photo(5);
+    CHECK(pause.Lock() == 0x05u && pause.UserPause() == 1u && world.gamePausedFalseCalls == 0 && session.Snapshot().cast.empty());
+    world.inVehicle = false;
+    photo(1);
+    CHECK(session.Studio().Add(ped) == nullptr);
+    photo(40);
+    world.spawned = { world.spawned.back() };
+    world.deleted.clear();
+
+    // Single Ctrl mid-pose returns from Photo Mode to Pause Menu: m_State drops to 0 immediately while Menus() stays 1
+    // and IsLive() stays true for 350 ms. CloseMenuLock must restore clothes & menu lock WITHOUT re-arming UserPause!
+    CHECK(session.Studio().SetPose(0, 1) == nullptr);
+    photo(2);
+    CHECK(pause.Lock() == 0x04u && pause.UserPause() == 0u && pause.Clothes(true));
+    pause.PhotoState() = 0u; // Pause Menu still open (Menus() == 1), Photo Mode exited
     img.SetDirActive(false);
+    session.Tick(&host, vc::CamInput{}, cfg, 0.1f);
+    CHECK(vc::rage::photo_cam::IsLive() && pause.Lock() == 0x05u && pause.UserPauseOn() == 0u &&
+          pause.UserPause() == 0u && pause.Clothes(false) && world.gamePausedTrueCalls == 0);
+    // OpenMenuLock also refuses when PhotoState != 2 even if Menus() == 1.
+    CHECK(!vc::rage::photo_pause::OpenMenuLock() && pause.Clothes(false));
+
+    // Photo Mode closes completely to gameplay (Menus() == 0): 10 s later all of it is gone.
+    pause.Menus() = 0;
+    pause.Lock() = 0x04u;
+    world.pauseStateFlags = 0u;
     Sleep(400); // the last Photo Mode frame gets old
     for (int i = 0; i < 90; ++i) session.Tick(&host, vc::CamInput{}, cfg, 0.1f);
+    CHECK(world.spawned.size() == 1u && pause.Lock() == 0x04u && world.gamePausedTrueCalls == 0 && pause.Clothes(false));
+    world.pauseStateFlags = 0x01u; // the menu on the way to Photo Mode: this time does not count
+    for (int i = 0; i < 300; ++i) session.Tick(&host, vc::CamInput{}, cfg, 0.1f);
     CHECK(world.spawned.size() == 1u);
+    world.pauseStateFlags = 0u;
+    const int clearsBeforeRelease = world.clearTasksCalls;
     for (int i = 0; i < 20; ++i) session.Tick(&host, vc::CamInput{}, cfg, 0.1f);
-    CHECK(world.spawned.empty() && world.deleted.size() == 1u && world.clearTasksCalls == 1);
+    CHECK(world.spawned.empty() && world.deleted.size() == 1u && world.clearTasksCalls == clearsBeforeRelease + 1);
+
+    // Uninstall while open restores clothes (0x34), menu lock (if Menus != 0), and user-pause latch (only if PhotoState == 2).
+    pause.Lock() = 0x05u;
+    pause.Menus() = 1;
+    pause.UserPause() = 1u;
+    pause.UserPauseOn() = 0u;
+    pause.UserPauseOff() = 0u;
+    pause.PhotoState() = vc::rage::photo_pause::kPhotoStateOpen;
+    CHECK(vc::rage::photo_pause::OpenMenuLock() && pause.Lock() == 0x04u && pause.UserPauseOff() == 1u && pause.Clothes(true));
+    vc::rage::photo_pause::Uninstall();
+    CHECK(pause.Clothes(false) && pause.Lock() == 0x05u && pause.UserPauseOn() == 1u && pause.UserPauseOff() == 0u &&
+          !vc::rage::photo_pause::OpenMenuLock());
+    CHECK(pause.Install());
+    pause.ApplyLatches();
+    pause.Lock() = 0x05u;
+    pause.Menus() = 1;
+    CHECK(vc::rage::photo_pause::OpenMenuLock() && pause.Lock() == 0x04u && pause.Clothes(true));
+    pause.ApplyLatches();
+    pause.PhotoState() = 0u;
+    pause.Menus() = 0;
+    vc::rage::photo_pause::Uninstall();
+    CHECK(pause.Clothes(false) && pause.Lock() == 0x04u && pause.UserPauseOn() == 0u);
 }
 
 void TestStageInCutscene() {
@@ -2230,7 +2606,7 @@ void TestStageInCutscene() {
     }
     const int lights = world.drawLightCalls;
     tick(20);
-    CHECK(session.Walls().Standing() == 6 && world.drawLightCalls >= lights + 40 && session.StageFrame().count == 0);
+    CHECK(session.Walls().Standing() == 6 && world.drawLightCalls >= lights + 40);
     CHECK(world.clock[0] == 0);
 
     // Played, not filmed: the character is the player again.
@@ -2249,6 +2625,10 @@ void TestStageInSession() {
     const vise_host_api_v1 host = MakeMockHost(world);
     const vc::Config cfg{};
     vc::RageCamSession session;
+    FakeWalls::world = &world;
+    FakeWalls::pending = false;
+    session.Walls().spawner = { &FakeWalls::Request, &FakeWalls::Poll };
+    session.Walls().painter = { &FakeWalls::Read, &FakeWalls::Write };
     vc::SessionControls ctrls{};
     const auto tick = [&](int n = 1) {
         for (int i = 0; i < n; ++i) session.Tick(&host, vc::CamInput{}, cfg, ctrls, 0.1f);
@@ -2262,48 +2642,59 @@ void TestStageInSession() {
     s6::stage::Request add{};
     add.value = s6::stage::PresetFromId("colour_box");
     CHECK(s6::stage::Apply(ctrls.stage, add, {}, subject));
+    ctrls.stage.elements[0].pos[0] = 100.0f; // away from the camera, which then sees the box from outside
+    ctrls.stage.elements[0].pos[1] = 90.0f;
 
-    // Nothing while the game is played, and nothing without the shader file.
-    ctrls.stageDrawn = true;
+    // Nothing while the game is played.
     tick(3);
-    CHECK(session.StageFrame().count == 0 && world.drawLightCalls == 0 && !dark());
+    CHECK(session.Walls().Standing() == 0 && world.drawLightCalls == 0 && !dark());
     CHECK(session.Activate(&host, cfg));
-    ctrls.stageDrawn = false;
-    tick(3);
-    CHECK(session.StageFrame().count == 0 && world.drawLightCalls == 0 && !dark());
 
-    // FreeCam: drawn from the rendered camera, lit, at midnight. The hour to show and to save stays the real one.
-    ctrls.stageDrawn = true;
-    tick();
-    CHECK(session.StageFrame().count == 1 && world.drawLightCalls > 0 && dark());
-    CHECK(Near(session.StageFrame().elements[0].place[0], ctrls.stage.elements[0].pos[0] - 80.0f));
-    CHECK(Near(session.StageFrame().camera[0][3], std::tan(vc::DegToRad(17.0f))));
+    // FreeCam: walls, lit, at midnight. The hour to show and to save stays the real one.
+    tick(20);
+    CHECK(session.Walls().Standing() == 6 && world.drawLightCalls > 0 && dark());
     CHECK(Near(vc::ShownTimeOfDay(ctrls, session.Snapshot()), 14.5f));
+    // The faces that the camera is behind are not shown.
+    const auto wanted = s6::stage::GamePanels(ctrls.stage, session.Snapshot().cam.pos);
+    const auto away = std::count_if(wanted.begin(), wanted.end(), [](const s6::stage::Panel& p) { return p.hidden; });
+    CHECK(away > 0 && std::count_if(world.props.begin(), world.props.end(), [](const MockWorld::Prop& p) { return !p.visible; }) == away);
 
-    // Hidden: no picture, no light, and the day is back at once.
+    // Hidden: no wall, no light, and the day is back at once.
     ctrls.stage.visible = false;
     int lights = world.drawLightCalls;
     tick();
-    CHECK(session.StageFrame().count == 0 && world.drawLightCalls == lights && world.clock[0] == 14 && world.clock[1] == 30);
+    CHECK(session.Walls().Standing() == 0 && world.drawLightCalls == lights && world.clock[0] == 14 && world.clock[1] == 30);
     ctrls.stage.visible = true;
-    tick();
-    CHECK(dark());
+    tick(20);
+    CHECK(session.Walls().Standing() == 6 && dark());
 
-    // FreeCam closes: no picture for the one who plays. Midnight waits 10 s for Photo Mode, which then shows it all.
+    // FreeCam closes: no light for the one who plays. The walls and midnight wait 10 s for Photo Mode, which lights again.
     session.Deactivate(&host, cfg);
     lights = world.drawLightCalls;
     tick(30);
-    CHECK(session.StageFrame().count == 0 && world.drawLightCalls == lights && dark());
+    CHECK(session.Walls().Standing() == 6 && world.drawLightCalls == lights && dark());
     img.SetRenderedDir(img.dir);
     img.EngineFrame();
     tick();
-    CHECK(session.StageFrame().count == 1 && world.drawLightCalls > lights && dark());
+    CHECK(world.drawLightCalls > lights && dark());
     img.SetDirActive(false);
     Sleep(400); // the last Photo Mode frame gets old
-    tick(90);
-    CHECK(session.StageFrame().count == 0 && dark());
+    tick();
+    lights = world.drawLightCalls;
+    tick(89);
+    CHECK(world.drawLightCalls == lights && dark());
     tick(20);
-    CHECK(world.clock[0] == 14 && world.clock[1] == 30);
+    CHECK(session.Walls().Standing() == 0 && world.clock[0] == 14 && world.clock[1] == 30);
+
+    // Deleting the last closed volume while a non-closed wall remains turns Dark World off and restores the clock.
+    CHECK(session.Activate(&host, cfg));
+    add.value = s6::stage::PresetFromId("led_wall");
+    CHECK(s6::stage::Apply(ctrls.stage, add, {}, subject));
+    tick(20);
+    CHECK(ctrls.stage.darkWorld && dark());
+    CHECK(s6::stage::Apply(ctrls.stage, { s6::stage::Op::Remove, 0 }, {}, subject) && !ctrls.stage.darkWorld);
+    tick(2);
+    CHECK(!dark() && world.clock[0] == 14 && world.clock[1] == 30);
 }
 
 void TestSessionDrivesNativePhotoCam() {
@@ -2808,13 +3199,13 @@ void TestDrawerState() {
     vm.playerVisible = false;
     vm.playerInvincible = true;
     vm.freezeNpcs = true;
+    vm.headlights = 2;
     vm.activePathIndex = 1;
     vm.pathLoop = true;
     vm.pathPlayerRelative = true;
     vm.shakeAmplitude = 0.3f;
     vm.shakeFrequency = 2.5f;
     vm.selectedLightIndex = 2;
-    vm.lightEnabled = true;
     vm.lightType = 1;
     vm.lightAttachMode = 2;
     vm.lightUseKelvin = false;
@@ -2851,7 +3242,8 @@ void TestDrawerState() {
     vm.characterFace = 2;
     vm.cast = { { "1. Lucia", 4, 0 }, { "2. DJ (loading)", 0, 5 } };
     vm.pathNames = { "Path A", "Path B" };
-    vm.lightNames = { "Key Light" };
+    vm.lightNames = { "Key Light", "Fill Light" };
+    vm.lightOn = { 1, 0 };
 
     const s6::drawer::State s = s6::drawer::FromViewModel(vm);
     CHECK(s.size == sizeof(s6::drawer::State));
@@ -2865,8 +3257,8 @@ void TestDrawerState() {
     CHECK(s.pathCount == 2 && std::string(s.pathNames[0]) == "Path A" &&
           std::string(s.pathNames[1]) == "Path B");
     CHECK(s.slotValid[1] == 1 && s.slotValid[0] == 0 && Near(s.slotFovDeg[4], 39.0f));
-    CHECK(s.lightCount == 1 && std::string(s.lightNames[0]) == "Key Light" &&
-          Near(s.lightG, 0.2f) && Near(s.lightOuterConeDeg, 40.0f));
+    CHECK(s.lightCount == 2 && std::string(s.lightNames[0]) == "Key Light" && s.lightOn[0] == 1 && s.lightOn[1] == 0 &&
+          s.headlights == 2 && Near(s.lightG, 0.2f) && Near(s.lightOuterConeDeg, 40.0f));
 
     s6::ui::RangefinderViewModel out{};
     s6::drawer::ToViewModel(s, out);
@@ -2881,7 +3273,7 @@ void TestDrawerState() {
           Near(out.puddles, vm.puddles));
     CHECK(out.activePathIndex == vm.activePathIndex && Near(out.shakeAmplitude, vm.shakeAmplitude) &&
           Near(out.shakeFrequency, vm.shakeFrequency));
-    CHECK(out.selectedLightIndex == vm.selectedLightIndex && out.lightEnabled == vm.lightEnabled &&
+    CHECK(out.selectedLightIndex == vm.selectedLightIndex && out.lightOn == vm.lightOn && out.headlights == vm.headlights &&
           out.lightType == vm.lightType && out.lightAttachMode == vm.lightAttachMode &&
           out.lightUseKelvin == vm.lightUseKelvin && Near(out.lightKelvin, vm.lightKelvin));
     CHECK(Near(out.lightRgb[0], vm.lightRgb[0]) && Near(out.lightRgb[1], vm.lightRgb[1]) &&
@@ -2948,6 +3340,12 @@ void TestDrawerState() {
     CHECK(s6::drawer::HasEdits(s, edited));
     edited = s;
     edited.mouseSens = 0.14f;
+    CHECK(s6::drawer::HasEdits(s, edited));
+    edited = s;
+    edited.headlights = 1;
+    CHECK(s6::drawer::HasEdits(s, edited));
+    edited = s;
+    edited.lightOn[1] = 1;
     CHECK(s6::drawer::HasEdits(s, edited));
     edited = s;
     edited.padDji = 1;
@@ -3254,6 +3652,121 @@ void TestKeyNames() {
 // The game's script thread keeps its id at TLS slot 0 + 0x1454. Slot 0 is this exe's TLS block, so a
 // large thread_local makes that offset exist.
 thread_local volatile uint8_t g_fakeTitleTls[0x2000];
+
+// What a creation reads of the game: the thread block, the script that runs, its heap, and the two helpers of a pin.
+struct FakeScriptGame {
+    alignas(16) uint8_t task[0x40]{};
+    uint64_t record = (0x7Full << 56u) | reinterpret_cast<uint64_t>(task);
+    std::vector<uint8_t> heap = std::vector<uint8_t>(0x1620u);
+    std::vector<uint8_t> script = std::vector<uint8_t>(0x350u);
+    uintptr_t thread[2] = { 0u, reinterpret_cast<uintptr_t>(script.data()) };
+    uint8_t* image = nullptr;
+    vise_host_api_v1 host{};
+    int asked = 0;
+
+    static vise_status_t VISE_CALL Invoke(void* ctx, uint64_t, vise_native_ctx_v1* call) {
+        auto& game = *static_cast<FakeScriptGame*>(ctx);
+        ++game.asked;
+        game.task[0x12] = 0u;
+        call->returns[0] = reinterpret_cast<uint64_t>(game.task);
+        call->return_count = 1u;
+        return VISE_OK;
+    }
+
+    FakeScriptGame() {
+        host.size = sizeof(host);
+        host.ctx = this;
+        host.invoke_native = &Invoke;
+        const uint64_t table = reinterpret_cast<uint64_t>(&record);
+        const uint32_t shape[2] = { 1u, 8u };
+        std::memcpy(heap.data() + 0x1610, &table, sizeof(table));
+        std::memcpy(heap.data() + 0x1618, shape, sizeof(shape));
+        // The first bytes are the game's own; then: handle = record 0 (pin) or 0 (unpin), and back.
+        const uint8_t pin[] = { 0x41, 0x57, 0x41, 0x56, 0x41, 0x54, 0x56, 0x57, 0x53, 0x48, 0x83, 0xEC, 0x38, 0x48, 0x89, 0xD7,
+                                0xC7, 0x01, 0x02, 0x00, 0x00, 0x80, 0x48, 0x83, 0xC4, 0x38, 0x5B, 0x5F, 0x5E, 0x41, 0x5C, 0x41,
+                                0x5E, 0x41, 0x5F, 0xC3 };
+        const uint8_t unpin[] = { 0x41, 0x57, 0x41, 0x56, 0x41, 0x54, 0x56, 0x57, 0x53, 0x48, 0x83, 0xEC, 0x28, 0x83, 0x39, 0x00,
+                                  0x48, 0x89, 0xCE, 0xC7, 0x01, 0x00, 0x00, 0x00, 0x00, 0x48, 0x83, 0xC4, 0x28, 0x5B, 0x5F, 0x5E,
+                                  0x41, 0x5C, 0x41, 0x5E, 0x41, 0x5F, 0xC3 };
+        image = static_cast<uint8_t*>(VirtualAlloc(nullptr, 0x04000000u, MEM_RESERVE, PAGE_EXECUTE_READWRITE));
+        for (const uint32_t rva : { 0x0381A110u, 0x0205D410u }) {
+            (void)VirtualAlloc(image + rva, 0x40u, MEM_COMMIT, PAGE_EXECUTE_READWRITE);
+        }
+        std::memcpy(image + 0x0381A110u, pin, sizeof(pin));
+        std::memcpy(image + 0x0205D410u, unpin, sizeof(unpin));
+    }
+    ~FakeScriptGame() {
+        Block()[0] = Block()[1] = 0u;
+        VirtualFree(image, 0, MEM_RELEASE);
+    }
+    FakeScriptGame(const FakeScriptGame&) = delete;
+    FakeScriptGame& operator=(const FakeScriptGame&) = delete;
+
+    static uintptr_t* Block() {
+        return reinterpret_cast<uintptr_t*>(reinterpret_cast<uint8_t**>(__readgsqword(0x58u))[_tls_index] + 0x1470u);
+    }
+    static bool BlockIsOurs() {
+        const auto* at = reinterpret_cast<const volatile uint8_t*>(Block());
+        return at >= g_fakeTitleTls && at + 16 <= g_fakeTitleTls + sizeof(g_fakeTitleTls);
+    }
+
+    // The game runs a script. Every script has the same heap address here: the game gives the place of a dead one again.
+    void Run(uint32_t id, double nowSec, bool hasPed = true, bool hasObject = true) {
+        std::memcpy(script.data() + 0x348, &id, sizeof(id));
+        Block()[0] = reinterpret_cast<uintptr_t>(heap.data());
+        Block()[1] = reinterpret_cast<uintptr_t>(thread);
+        vc::rage::ped_spawn::Step(&host, { Block()[1], hasPed ? 11u : 0u, reinterpret_cast<uintptr_t>(image),
+                                           hasObject ? 12u : 0u, nowSec, hasPed, hasObject });
+    }
+};
+
+void TestCreationOutlivesScripts() {
+    namespace ps = vc::rage::ped_spawn;
+    FakeScriptGame game;
+    CHECK(FakeScriptGame::BlockIsOurs());
+    if (!FakeScriptGame::BlockIsOurs()) {
+        return;
+    }
+    // Only the main script of the game asks, and only it takes the answer.
+    game.Run(7u, 0.0);
+    CHECK(ps::RequestObject(1u, { 1.0f, 2.0f, 3.0f }));
+    game.Run(33u, 0.1);
+    CHECK(game.asked == 0 && ps::PollObject() == ps::State::Waiting);
+    game.Run(7u, 0.12);
+    CHECK(game.asked == 1);
+    game.task[0x12] = 5u;
+    game.Run(33u, 0.13);
+    CHECK(ps::PollObject() == ps::State::Waiting);
+    game.Run(7u, 0.14);
+    CHECK(ps::PollObject() == ps::State::Ready && ps::PollObject() == ps::State::Idle);
+
+    // Without it another script asks. When that one ends, the next one must not take the answer: it asks again.
+    CHECK(ps::RequestObject(1u, {}));
+    game.Run(40u, 10.0);
+    CHECK(game.asked == 2);
+    game.task[0x12] = 5u;
+    game.Run(41u, 10.1);
+    game.Run(41u, 12.0);
+    CHECK(game.asked == 2 && ps::PollObject() == ps::State::Waiting);
+    game.Run(41u, 13.2);
+    game.Run(41u, 13.3);
+    CHECK(game.asked == 3 && ps::PollObject() == ps::State::Waiting);
+    game.task[0x12] = 5u;
+    game.Run(41u, 13.4);
+    CHECK(ps::PollObject() == ps::State::Ready && !ps::Waiting());
+
+    // A lower-ID ped-only script must not starve object creation on a higher-ID script that supports objects.
+    game.Run(2u, 13.5, true, false);
+    CHECK(ps::RequestObject(1u, {}));
+    game.Run(2u, 13.6, true, false);
+    CHECK(game.asked == 3 && ps::PollObject() == ps::State::Waiting);
+    game.Run(41u, 13.7, true, true);
+    CHECK(game.asked == 4);
+    game.task[0x12] = 5u;
+    game.Run(41u, 13.8, true, true);
+    CHECK(ps::PollObject() == ps::State::Ready && !ps::Waiting());
+}
+
 int g_fakeViseCalls = 0;
 int g_photoTicks = 0;
 const vise_host_api_v1* g_photoTickHost = nullptr;
@@ -3427,7 +3940,9 @@ int main() {
     TestShadowLight();
     TestStageInCutscene();
     TestPoseInHeldTime();
+    TestHeadlights();
     TestPedTaskMemory();
+    TestCreationOutlivesScripts();
     TestClosestPedAndStudioLightAbis();
     TestNativePhotoModeSupport();
     TestPhotoCamPoseEncoding();

@@ -18,6 +18,9 @@ namespace vc::rage::material {
 struct Glow {
     float rgb[3]{ 1.0f, 1.0f, 1.0f }; // linear
     float power = 1.0f;               // 100 = vivid at night, 3 000 = nearly white
+    float gloss = 0.0f;               // -1 = matt
+    float facing = 0.0f;              // how fast the light fades to the side, 0 = as bright from everywhere
+    float marks = 0.0f;               // -1 = a lamp leaves no bright point, needs the matt surface too
 
     bool operator==(const Glow&) const = default;
 };
@@ -56,5 +59,8 @@ inline constexpr std::array<uint8_t, 22> kSetVarBytes = { 0x41, 0x54, 0x56, 0x57
                                                           0x00, 0x48, 0x8B, 0x01, 0x48, 0x89 };
 inline constexpr uint32_t kColour = 0x7AB0FD74u; // name unknown
 inline constexpr uint32_t kPower = 0x5EEBED48u;  // joaat("emissiveMultiplier")
+inline constexpr uint32_t kGloss = 0xBEF7962Du;  // name unknown, 2 in le_screen_blank_16x9
+inline constexpr uint32_t kFacing = 0x7FBC292Cu; // name unknown, 1.5 in le_screen_blank_16x9
+inline constexpr uint32_t kMarks = 0xB5FE3ACBu;  // name unknown, 0 in le_screen_blank_16x9
 
 } // namespace vc::rage::material

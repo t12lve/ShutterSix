@@ -883,8 +883,9 @@ def manage_stage(
 ) -> dict[str, Any]:
     """ShutterSix Stage: walls, LED walls, studio coves, hollow volumes and lamps around a subject (8 at most).
     Real objects of the game, no flicker, in cutscenes too:
-      obsidian_box: absolute black room (2 to 15 m) that no lamp can light. It blocks the sun, the sky and the street lights, so
-        only the lights inside count (backlight, manage_studio_lights). Keep the camera inside.
+      black_box: absolute black room (2 to 15 m) that no lamp can light. It blocks the sun, the sky and the street lights, so
+        only the lights inside count (backlight, manage_studio_lights). From outside a closed room or volume, faces facing away
+        hide so you see inside. obsidian_box is the same.
       real_box: the same room in concrete. led_wall: a matrix of LEDs. light_wall: one even sheet of light.
         By day the sun washes these two out: brightness 1.0, or dark_world on.
       led_rectangle (round LEDs, 2:1), led_square (even sheet), led_ring (circles of round LEDs): one panel behind the head.
@@ -897,14 +898,18 @@ def manage_stage(
         line_up makes its light come from where the camera is: frame the light, line_up, then go back to the picture.
         light_on=False keeps the object only, for your own lamps (manage_studio_lights with cast_shadows=True).
       backlight: two lamps behind and above the subject, nothing in the picture but their light (silhouettes, rim light).
-    The other presets are drawn over the picture by ReShade.
+      plain_wall, studio_cove, colour_box, tunnel, cylinder, dome: walls and volumes made of sheets of light in the game.
+        All light sheets (plain_wall, light_wall, studio_cove, colour_box, tunnel, cylinder, dome) take the colour and
+        brightness of the first one in the list.
     add places a preset around 'character', 'vehicle' or a cast number and gives it a size. fit does it again, line_up puts the
     element in front of the camera, move works as the camera sees it, restore gives back the values of the preset.
     update changes the element `index`: size, hue 0-360, saturation and brightness 0-1, light_on, intensity, range_m 1-50.
     intensity 0-50000: at midnight 500 = dim, 5000 = lights a face, 20000 and more = hard backlight.
     In a cutscene, 'character' is the person nearest to the middle of the picture.
     update also sets visible (whole stage) and dark_world (midnight while the stage is on screen; the real hour comes back).
-    The stage shows only while FreeCam or native Photo Mode is open, and covers the menus of the game."""
+    Adding a closed volume (black_box, real_box, colour_box, cylinder, dome) turns dark_world on; deleting the last closed
+    volume turns dark_world off.
+    The stage shows only while FreeCam or native Photo Mode is open."""
     args: dict[str, Any] = {"action": action}
     if action in ("add", "fit", "line_up"):
         args["around"] = around
@@ -932,8 +937,11 @@ def set_actor_and_hotsampling(
     hotsample_width: int | None = None,
     hotsample_height: int | None = None,
     restore_native_resolution: bool = False,
+    headlights: Literal["game", "on", "off"] | None = None,
 ) -> dict[str, Any]:
-    """Controls actor visibility/invulnerability/NPC freeze/repositioning AND dynamic borderless Hotsampling."""
+    """Controls actor visibility/invulnerability/NPC freeze/repositioning AND dynamic borderless Hotsampling.
+    headlights: of the vehicle in the middle of the picture, else the player's own or last one. 'on' and 'off' force
+    them, 'game' gives them back."""
     out: dict[str, Any] = {}
     actor_args: dict[str, Any] = {}
     if player_visible is not None:
@@ -942,6 +950,8 @@ def set_actor_and_hotsampling(
         actor_args["player_invincible"] = player_invincible
     if freeze_npcs is not None:
         actor_args["freeze_npcs"] = freeze_npcs
+    if headlights is not None:
+        actor_args["headlights"] = headlights
     if nudge_player_xyz_heading is not None and len(nudge_player_xyz_heading) >= 4:
         actor_args["nudge_player"] = {
             "dx": float(nudge_player_xyz_heading[0]),

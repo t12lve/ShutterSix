@@ -21,6 +21,7 @@ constexpr uint64_t kCreatePedOutfitVariant = 0x84FAC91ED5FE7B56ull;
 constexpr uint64_t kCreateObjectNoOffset = 0xB5D931480F975EE7ull;
 constexpr int32_t kNoOutfit = -15793149; // the value that the game's scripts pass
 constexpr uint8_t kTaskFinished = 5u;
+constexpr double kScriptGoneSec = 3.0;
 constexpr int kTlsSlots = 128;
 
 // Task pin helpers of build 1.0.2.1, with the bytes they start with.
@@ -43,12 +44,16 @@ struct Creation {
     float headingRad = 0.0f;
     alignas(16) std::array<uint32_t, 4> pin{}; // the game's holder: word 0 is the strong handle
     uintptr_t heapOwner = 0u;                  // heap that holds the pin
+    uint32_t scriptId = 0u;                    // script of that heap: the game gives the place of a dead one to the next
+    double scriptSeenSec = 0.0;
     vise::NativeHandle ped{};
 };
 
 std::mutex g_mutex;
 Creation g_ped;
 Creation g_object;
+OldestScript g_oldestPed;
+OldestScript g_oldestObject;
 bool g_off = false; // after a fault
 std::atomic<bool> g_waiting{ false };
 std::atomic<const char*> g_error{ "" };
@@ -89,6 +94,12 @@ uintptr_t HeapOwnerOf(uintptr_t scriptThread) noexcept {
     return 0u;
 }
 
+uint32_t ScriptIdOf(uintptr_t scriptThread) noexcept {
+    uintptr_t script = 0u;
+    uint32_t id = 0u;
+    return Read(scriptThread + 8u, script) && Read(script + 0x348u, id) ? id : 0u;
+}
+
 template <std::size_t N>
 bool StartsWith(uintptr_t addr, const std::array<uint8_t, N>& bytes) noexcept {
     return Readable(addr, N) && std::memcmp(reinterpret_cast<const void*>(addr), bytes.data(), N) == 0;
@@ -98,6 +109,8 @@ struct StepContext {
     const vise_host_api_v1* host;
     const Script* script;
     Creation* creation;
+    uint32_t scriptId;
+    bool scriptStays;
     bool started = false; // the game was asked: a fault from here on turns creation off
 };
 
@@ -149,7 +162,7 @@ void StepThunk(void* user) {
 
     if (c.phase == Phase::Queued) {
         const uint32_t token = c.object ? ctx.script->objectTaskToken : ctx.script->pedTaskToken;
-        if (token == 0u) {
+        if (token == 0u || !ctx.scriptStays) {
             return;
         }
         const uintptr_t pin = ctx.script->imageBase + kPinRva;
@@ -175,13 +188,20 @@ void StepThunk(void* user) {
             return;
         }
         c.heapOwner = owner;
+        c.scriptId = ctx.scriptId;
+        c.scriptSeenSec = ctx.script->nowSec;
         c.phase = Phase::Creating;
         return;
     }
 
-    if (owner != c.heapOwner) {
-        return; // the pin belongs to another script heap
+    if (owner != c.heapOwner || ctx.scriptId != c.scriptId) { // the pin belongs to another script heap
+        if (ctx.script->nowSec - c.scriptSeenSec > kScriptGoneSec) { // that is gone, with the answer
+            c.pin = {};
+            c.phase = Phase::Queued;
+        }
+        return;
     }
+    c.scriptSeenSec = ctx.script->nowSec;
     uint8_t taskStatus = 0u;
     vise::NativeHandle ped{};
     if (!ReadTask(StrongTarget(owner, c.pin[0]), taskStatus, ped) || taskStatus < kTaskFinished) {
@@ -260,6 +280,9 @@ void Step(const vise_host_api_v1* host, const Script& script) noexcept {
     if (!host) {
         return;
     }
+    const uint32_t id = ScriptIdOf(script.thread);
+    const bool pedStays = id != 0u && script.hasPed && g_oldestPed.Is(id, script.nowSec);
+    const bool objStays = id != 0u && script.hasObject && g_oldestObject.Is(id, script.nowSec);
     for (Creation* c : { &g_ped, &g_object }) {
         if (!Busy(*c)) {
             continue;
@@ -268,7 +291,7 @@ void Step(const vise_host_api_v1* host, const Script& script) noexcept {
             Finish(*c, "creation is off until restart");
             continue;
         }
-        StepContext ctx{ host, &script, c };
+        StepContext ctx{ host, &script, c, id, c->object ? objStays : pedStays };
         if (InvokeGuarded(StepThunk, &ctx).faulted && ctx.started) {
             // The game's own state is unknown now: never ask again in this session.
             g_off = true;

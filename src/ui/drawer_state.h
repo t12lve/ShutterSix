@@ -55,6 +55,7 @@ namespace s6::drawer {
     X(int32_t, playerVisible, playerVisible)              \
     X(int32_t, playerInvincible, playerInvincible)        \
     X(int32_t, freezeNpcs, freezeNpcs)                    \
+    X(int32_t, headlights, headlights)                    \
     X(int32_t, activePathIndex, activePathIndex)          \
     X(int32_t, pathLoop, pathLoop)                        \
     X(int32_t, pathPlayerRelative, pathPlayerRelative)    \
@@ -67,7 +68,6 @@ namespace s6::drawer {
     X(float, shotDurationSec, shotDurationSec)            \
     X(int32_t, shotEase, shotEase)                        \
     X(int32_t, selectedLightIndex, selectedLightIndex)    \
-    X(int32_t, lightEnabled, lightEnabled)                \
     X(int32_t, lightType, lightType)                      \
     X(int32_t, lightAttachMode, lightAttachMode)          \
     X(int32_t, lightUseKelvin, lightUseKelvin)            \
@@ -113,6 +113,9 @@ struct State {
     char pathNames[kMaxNames][kNameLen]{};
     char lightNames[kMaxNames][kNameLen]{};
     char sceneNames[kMaxNames][kNameLen]{};
+    // Edited by the drawer: the switch of each row of the light list, also of a light that is not selected.
+    // The row number is the index of the light.
+    int32_t lightOn[kMaxNames]{};
     int32_t characterPose = 0;
     int32_t characterFace = 0;
     int32_t castCount = 0;
@@ -145,7 +148,6 @@ enum class Cmd : int32_t {
     LightDelete,   // i
     LightSave,
     LightLoad,
-    ActorNudge,    // f[0..3]
     ReleaseWorld,
     ShotSetStart,
     ShotSetEnd,
@@ -206,6 +208,9 @@ inline State FromViewModel(const s6::ui::RangefinderViewModel& vm) {
     CopyNames(vm.pathNames, s.pathNames, s.pathCount);
     CopyNames(vm.lightNames, s.lightNames, s.lightCount);
     CopyNames(vm.sceneNames, s.sceneNames, s.sceneCount);
+    for (int32_t i = 0; i < s.lightCount && i < static_cast<int32_t>(vm.lightOn.size()); ++i) {
+        s.lightOn[i] = vm.lightOn[static_cast<size_t>(i)];
+    }
     s.characterPose = vm.characterPose;
     s.characterFace = vm.characterFace;
     s.castCount = (std::min)(static_cast<int32_t>(vm.cast.size()), kMaxCastRows);
@@ -242,6 +247,7 @@ inline void ToViewModel(const State& s, s6::ui::RangefinderViewModel& vm) {
     vm.pathNames.assign(s.pathNames, s.pathNames + std::clamp(s.pathCount, 0, kMaxNames));
     vm.lightNames.assign(s.lightNames, s.lightNames + std::clamp(s.lightCount, 0, kMaxNames));
     vm.sceneNames.assign(s.sceneNames, s.sceneNames + std::clamp(s.sceneCount, 0, kMaxNames));
+    vm.lightOn.assign(s.lightOn, s.lightOn + std::clamp(s.lightCount, 0, kMaxNames));
     vm.characterPose = s.characterPose;
     vm.characterFace = s.characterFace;
     vm.cast.clear();
@@ -255,7 +261,7 @@ inline bool HasEdits(const State& a, const State& b) {
 #define X(type, name, member) if (a.name != b.name) return true;
     S6_DRAWER_FIELDS(X)
 #undef X
-    return !(a.stage == b.stage);
+    return !(a.stage == b.stage) || !std::equal(a.lightOn, a.lightOn + kMaxNames, b.lightOn);
 }
 
 } // namespace s6::drawer

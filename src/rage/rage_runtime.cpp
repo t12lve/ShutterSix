@@ -11,6 +11,7 @@
 #include "shadow_light.h"
 #include "ped_spawn.h"
 #include "photo_cam.h"
+#include "photo_pause.h"
 #include "time_fold.h"
 #include "script_scheduler.h"
 
@@ -846,16 +847,15 @@ uint8_t LookupProgramTaskFlagsLocked(uintptr_t prog, uint32_t rangeCount) noexce
 }
 
 // Ped and object creation need the token of the script that runs now. Scanned only while a creation waits.
-void StepPedSpawn(void* scriptThread, uintptr_t program, uint32_t rangeCount) noexcept {
-    if (!ped_spawn::Waiting()) {
-        return;
-    }
+void StepPedSpawn(void* scriptThread, uintptr_t program, uint32_t rangeCount, bool hasPed, bool hasObj) noexcept {
     ScanProgramTaskFlagsContext scan{ program, rangeCount, 0u };
-    if (InvokeGuarded(ScanProgramTaskFlagsThunk, &scan).faulted) {
+    if (ped_spawn::Waiting() && InvokeGuarded(ScanProgramTaskFlagsThunk, &scan).faulted) {
         return;
     }
+    const auto now = std::chrono::steady_clock::now().time_since_epoch();
     ped_spawn::Step(&g_hostApi, { reinterpret_cast<uintptr_t>(scriptThread), scan.pedToken,
-                                  static_cast<uintptr_t>(g_bridge.imageBase), scan.objectToken });
+                                  static_cast<uintptr_t>(g_bridge.imageBase), scan.objectToken,
+                                  std::chrono::duration<double>(now).count(), hasPed, hasObj });
 }
 
 // ------------------------- Native invoker & standalone vise_host_api_v1
@@ -995,8 +995,8 @@ void ScriptTickDetour(void* scriptThread) {
                             }
                             const double dtSec = g_bridge.scheduler.CommitDispatch(now);
                             inTick = true;
-                            if (vmRunning && hasPed) {
-                                StepPedSpawn(scriptThread, probe.program, probe.rangeCount);
+                            if (vmRunning && (hasPed || hasObj)) {
+                                StepPedSpawn(scriptThread, probe.program, probe.rangeCount, hasPed, hasObj);
                             }
                             g_bridge.onTick(&g_hostApi, static_cast<float>(dtSec));
                             inTick = false;
@@ -1057,6 +1057,7 @@ void BootstrapWorker() {
             // Optional: without it, only the native Photo Mode camera stays out of reach.
             (void)photo_cam::Install(imageBase);
             (void)time_fold::Install(imageBase);
+            (void)photo_pause::Install(imageBase);
             (void)material::Install(imageBase);
             (void)shadow_light::Install(imageBase);
 
@@ -1280,6 +1281,7 @@ void ShutdownForProcessExit() noexcept {
     const ScriptHookLock hookLock(500u);
     g_bridge.scriptHook.RestoreBytesForProcessExit();
     photo_cam::Uninstall();
+    photo_pause::Uninstall();
 }
 
 } // namespace vc::rage

@@ -21,15 +21,34 @@ struct ImFont;
 
 namespace s6::ui {
 
+// By task, in the order of the two rows of tabs.
 enum class DrawerTab : uint8_t {
-    Optics  = 0,
-    Color   = 1,
-    Capture = 2,
-    Rig     = 3,
-    Scene   = 4,
-    Stage   = 5, // absent without ShutterSix_Stage.fxh
-    Keys    = 6,
+    Camera,
+    Studio,
+    People,
+    World,
+    Motion,
+    Look,
+    Capture,
+    Keys,
 };
+
+// A row was deleted and is still in the list: the game answers a few frames later, then the rows below move up.
+struct ListRemoval {
+    int row = -1;       // -1 = none waiting
+    int count = 0;      // rows when the button was pressed
+    int selected = 0;   // selected row at that moment
+    double until = 0.0; // the game refused
+
+    bool Pending() const noexcept { return row >= 0; }
+};
+
+// The selected row after `removed` left a list that now has `count` rows: the same thing when it is still there, else its
+// neighbour. -1 = the list is empty (or, for people, the character).
+constexpr int SelectionAfterRemove(int selected, int removed, int count) noexcept {
+    if (selected > removed) --selected;
+    return selected < count - 1 ? selected : count - 1;
+}
 
 struct CameraSlotUi {
     bool valid = false;
@@ -191,8 +210,7 @@ struct RangefinderViewModel {
     int characterFace = 0; // s6::world::kFaces
     std::vector<CastMemberUi> cast;
 
-    // ShutterSix Stage, the optional walls and volumes
-    bool stageAvailable = false; // ShutterSix_Stage.fxh is compiled: ReShade module only
+    // ShutterSix Stage: walls and lights around a subject
     s6::stage::Stage stage;
 
     // Video shot
@@ -208,10 +226,10 @@ struct RangefinderViewModel {
 
     // Custom Studio Lights
     std::vector<std::string> lightNames;
+    std::vector<int32_t> lightOn; // 1 = that light is on, in the order of lightNames
     int selectedLightIndex = -1;
     bool dimAmbient = false;
     float ambientDimAmount = 0.5f;
-    bool lightEnabled = true;
     int lightType = 0;       // 0=Point, 1=Spot
     int lightAttachMode = 0; // 0=World, 1=CameraRelative, 2=SubjectRelative
     bool lightUseKelvin = true;
@@ -227,6 +245,9 @@ struct RangefinderViewModel {
     bool playerVisible = true;
     bool playerInvincible = false;
     bool freezeNpcs = false;
+
+    // Headlights of the vehicle in view, else of the player's: 0 = as the game wants, 1 = on, 2 = off
+    int headlights = 0;
 
     // Optional hotkey labels shown in footer/header hints
     std::string runtimeLabel = "STANDALONE";
@@ -245,6 +266,7 @@ enum class StudioOp : int32_t {
     Remove,
     Clear,
     Stage,      // value = s6::world::kSituations
+    Everyone,   // the pose and the expression of the actor go to all. New values go last: the number crosses DLLs
 };
 
 struct RangefinderCallbacks {
@@ -316,7 +338,6 @@ struct RangefinderCallbacks {
     std::function<void()> onLightLoadRig;
 
     // Actor reposition
-    std::function<void(float dx, float dy, float dz, float dHeadingDeg)> onActorNudge;
 
     // Lifecycle / IPC flush
     std::function<void()> onStateDirty;
@@ -324,7 +345,7 @@ struct RangefinderCallbacks {
 };
 
 struct RangefinderUiState {
-    DrawerTab activeTab = DrawerTab::Optics;
+    DrawerTab activeTab = DrawerTab::Camera;
     int selectedHotsamplePreset = 4; // 4 = 4K
     int customW = 3840;
     int customH = 2160;
@@ -343,6 +364,9 @@ struct RangefinderUiState {
     int stageAround = s6::stage::kAroundCharacter;
     int stageCountSeen = 0;
     bool stagePickNew = false;              // Add was pressed: select the element once it is in the list
+    ListRemoval elementRemoval;
+    ListRemoval lightRemoval;
+    ListRemoval personRemoval;
     std::vector<s6::keys::Row> keyRows;
     bool keysLoaded = false;
     int keyListening = -1;                  // row waiting for a key, -1 = none

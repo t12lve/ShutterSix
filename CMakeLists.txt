@@ -129,6 +129,7 @@ add_library(ShutterSix SHARED
     src/rage/inline_hook.cpp
     src/rage/script_scheduler.h
     src/rage/photo_cam.h
+    src/rage/photo_pause.h
     src/rage/time_fold.h
     src/rage/rage_runtime.h
     src/rage/photo_cam.cpp

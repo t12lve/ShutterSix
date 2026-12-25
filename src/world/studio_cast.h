@@ -25,6 +25,7 @@ public:
         vise::NativeHandle character{};
         bool inVehicle = false;
         bool cutscene = false;
+        bool stuck = false;    // the world cannot run for a change: native Photo Mode with the character in a vehicle
         bool open = false;     // FreeCam or native Photo Mode
         bool running = true;   // the world moves, so animations advance
         float dt = 0.0f;
@@ -48,6 +49,7 @@ public:
     // Each returns nullptr when accepted, else the reason in a few words for a toast.
     const char* SetPose(int actor, int pose) noexcept;
     const char* SetFace(int actor, int face) noexcept;
+    const char* CopyToEveryone(int actor) noexcept;
     const char* TurnTo(int actor, float headingRad) noexcept;
     const char* Move(int actor, const vise::Vec3& by, float turnRad) noexcept;
     // Model, place, pose and face. The ped stands on the ground there, at most 2 m higher or lower.
@@ -57,8 +59,8 @@ public:
     void Clear() noexcept;
     void RepeatPose() noexcept; // something moved the character, which stopped its pose
 
-    // One script tick. true = a change needs the world to run for a moment, even while time is held.
-    bool Step(const vise_host_api_v1* host, const Env& env);
+    // One script tick. Seconds that the world must run for a change to show, also while time is held. 0 = no change.
+    float Step(const vise_host_api_v1* host, const Env& env);
 
     const Actor& Character() const noexcept { return character_.view; }
     std::vector<Actor> Cast() const;
@@ -81,6 +83,8 @@ private:
         bool fromAbove = false;
         bool modelHeld = false; // we asked the game to keep the model in memory
         int posePlaying = 0; // what the ped does, view.pose is what the user wants
+        float poseWaitSec = 0.0f; // > 0: that pose has not begun yet
+        bool poseClearing = false; // cleared the old pose on a running tick; start the new one on the next running tick
         float phaseSec = 0.0f;
         const s6::world::FaceClip* clip = nullptr; // nullptr = we leave the face alone
         bool faceDirty = false;
@@ -90,9 +94,9 @@ private:
 
     Slot* Find(int actor) noexcept;
     const char* Refusal(int actor) noexcept;
-    bool StepSlot(const vise_host_api_v1* host, const Env& env, Slot& slot);
+    float StepSlot(const vise_host_api_v1* host, const Env& env, Slot& slot);
     bool StepFace(const vise_host_api_v1* host, const Env& env, Slot& slot);
-    bool StepCast(const vise_host_api_v1* host, const Env& env);
+    float StepCast(const vise_host_api_v1* host, const Env& env);
     void StepOrphan(const vise_host_api_v1* host);
     void Abandon(Slot& slot) noexcept;                        // the creation goes on without us
     void Drop(const vise_host_api_v1* host, Slot& slot);      // deletes the ped, lets the model go

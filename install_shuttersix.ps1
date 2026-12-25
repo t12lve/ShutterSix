@@ -10,7 +10,6 @@
       - ShutterSix.asi          -> <GameDir>\mods\ (VODKA) or <GameDir>\plugins\ (VISE)
       - ShutterSix_Pipe.addon64 -> <GameDir>\ (when ReShade detected or requested)
       - ShutterSix_Optics.fx    -> <GameDir>\reshade-shaders\Shaders\
-      - ShutterSix_Stage.fxh    -> <GameDir>\reshade-shaders\Shaders\ (default ON, -SkipStage)
       - Starter LUTs (5 .cube)  -> %LOCALAPPDATA%\ShutterSix\luts\starter\
       - ShutterSixPLUS (40)     -> %LOCALAPPDATA%\ShutterSix\luts\ShutterSixPLUS\ (default ON)
 #>
@@ -21,7 +20,6 @@ param(
     [string]$Mode = "Auto",
     [switch]$SkipShutterSixPlus,
     [switch]$SkipReShadePipe,
-    [switch]$SkipStage,
     [switch]$SkipReShadeRuntime,
     [switch]$Uninstall,
     [switch]$DryRun
@@ -340,11 +338,6 @@ $shaderSrc = Resolve-SourceFile @(
     (Join-Path $scriptRoot "reshade-shaders\Shaders\ShutterSix_Optics.fx"),
     (Join-Path $scriptRoot "ShutterSix_Optics.fx")
 )
-$stageFxSrc = Resolve-SourceFile @(
-    (Join-Path $scriptRoot "shaders\ShutterSix_Stage.fxh"),
-    (Join-Path $scriptRoot "reshade-shaders\Shaders\ShutterSix_Stage.fxh"),
-    (Join-Path $scriptRoot "ShutterSix_Stage.fxh")
-)
 $starterSrc = Resolve-SourceDir @(
     (Join-Path $scriptRoot "assets\luts\starter"),
     (Join-Path $scriptRoot "luts\starter")
@@ -432,17 +425,11 @@ if ($SkipReShadePipe) {
     } else {
         Write-Row "ShutterSix_Optics.fx" "PENDING" "(not present in package)"
     }
+}
 
-    if ($SkipStage) {
-        # Over a version that had it: the drawer shows the Stage tab as long as this file is there.
-        $removedStage = Remove-PathSafe -Path $stageFxDst -IsDryRun:$DryRun
-        Write-Row "ShutterSix_Stage.fxh" ($(if ($removedStage) { "REMOVE" } else { "SKIP" })) "(-SkipStage)"
-    } elseif ($stageFxSrc) {
-        Copy-FileSafe -Source $stageFxSrc -Destination $stageFxDst -IsDryRun:$DryRun
-        Write-Row "ShutterSix_Stage.fxh" ($(if ($DryRun) { "WOULD COPY" } else { "INSTALL" })) $stageFxDst
-    } else {
-        Write-Row "ShutterSix_Stage.fxh" "PENDING" "(not present in package)"
-    }
+# A shader file of an older version, no longer used
+if (Remove-PathSafe -Path $stageFxDst -IsDryRun:$DryRun) {
+    Write-Row "ShutterSix_Stage.fxh" "REMOVE" $stageFxDst
 }
 
 # 3. Starter LUTs (always installed)

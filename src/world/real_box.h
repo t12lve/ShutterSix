@@ -19,6 +19,7 @@ class RealBox {
 public:
     struct Env {
         bool open = false; // FreeCam or native Photo Mode
+        bool running = true; // no menu holds the world
         float dt = 0.0f;
         vise::Vec3 park{}; // free place in the sky, near the character: a new wall appears there
     };

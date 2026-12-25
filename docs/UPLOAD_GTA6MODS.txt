@@ -163,8 +163,8 @@ GitHub (code source, releases & guide) : https://github.com/t12lve/ShutterSix
 --------------------------------------------------------------------------------
 Prends 6 à 8 vraies captures en jeu avec ShutterSix (export PNG / converties en JPG/WebP <= 2 Mo) :
 1. Hero shot : un plan ciné Vice/Leonida au coucher du soleil (85 mm + LUT Vice_Sunset_Hues + DoF 6 lames) — c'est ta vignette !
-2. Le tiroir Rangefinder ouvert sur l'onglet Optics (montre le rail 12-600 mm + sliders joystick)
-3. L'onglet Color ouvert sur le Studio DLSS 5 (filtre + 1/2/3 passes + liste des 45 LUTs)
+2. Le tiroir Rangefinder ouvert sur l'onglet Camera (montre le rail 12-600 mm + sliders joystick)
+3. L'onglet Look ouvert sur le Studio DLSS 5 (filtre + 1/2/3 passes + liste des 45 LUTs)
 4. Un avant/après LUT ou DLSS 5 (ex: Natural Faithful vs Photoreal 2-Pass Mix)
 5. Un exemple de carte de profondeur (_depth.tif) + masque cutout (_mask.png) côte à côte
 6. Un portrait 85-135 mm avec éclairage studio custom (Spot Kelvin chaud) de nuit

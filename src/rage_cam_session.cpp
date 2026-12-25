@@ -7,6 +7,7 @@
 #include "optics/photo_studio_presets.h"
 #include "rage/photo_cam.h"
 #include "rage/shadow_light.h"
+#include "rage/photo_pause.h"
 #include "rage/time_fold.h"
 
 #include <algorithm>
@@ -411,6 +412,7 @@ vise::NativeHandle PersonInView(const vise_host_api_v1* host, const CamState& ca
 // The game gives one closest ped per point, so probe a grid of points around the player.
 constexpr int kNpcProbes = 25;
 constexpr float kSettleSec = 2.0f; // time a new pose or expression needs to show
+constexpr uint32_t kScriptLock = 0x02u; // _GET_PAUSE_STATE_FLAGS: SET_GAME_PAUSED holds the world
 vise::NativeHandle ProbeNpc(const vise_host_api_v1* host, const float center[3], int probe) noexcept {
     if (probe == 0) {
         return TryGetClosestPed(host, center, 35.0f);
@@ -621,6 +623,11 @@ bool RageCamSession::Activate(const vise_host_api_v1* host, const Config& cfg) n
     // Snapshot pause ownership before taking over so we never unpause native Photo Mode on exit.
     enteredPauseFlags_ = InvokeGetPauseStateFlags(host);
     pauseStateFlags_ = enteredPauseFlags_;
+    if (appliedPaused_ && appliedHardPause_) { // our own hold: StepTimeAndPause takes the one that lets the camera move
+        InvokeSetGamePaused(host, false);
+        appliedPaused_ = false;
+        enteredPauseFlags_ &= ~kScriptLock;
+    }
     InvokeSetThisScriptCanBePaused(host, false);
     scriptPauseImmuneApplied_ = true;
 
@@ -686,6 +693,7 @@ bool RageCamSession::Activate(const vise_host_api_v1* host, const Config& cfg) n
 }
 
 void RageCamSession::Deactivate(const vise_host_api_v1* host, const Config& cfg) noexcept {
+    StepPhotoLocks(false);
     CancelTeleport(host, cfg);
     RestoreHiddenMaskEntities(host);
 
@@ -1184,10 +1192,23 @@ void RageCamSession::ApplyTimeScale(const vise_host_api_v1* host, float scale, b
     (void)vise::game::World(host).set_time_scale(scale, force);
 }
 
+// The native Photo Mode holds the world. Lets it run for a moment, then holds it again as the game left it.
+// Never calls SET_GAME_PAUSED(true) here (which freezes other script threads that Photo Mode exit never unpauses).
+void RageCamSession::StepPhotoLocks(bool release) noexcept {
+    const bool photo = rage::photo_cam::IsLive() && rage::photo_pause::IsPhotoModeOpen();
+    if (photoReleased_ && !(release && photo)) {
+        rage::photo_pause::CloseMenuLock();
+        photoReleased_ = false;
+    } else if (!photoReleased_ && release && photo && rage::photo_pause::OpenMenuLock()) {
+        photoReleased_ = true;
+    }
+}
+
 void RageCamSession::StepTimeAndPause(const vise_host_api_v1* host, const SessionControls& controls) noexcept {
     if (!host) {
         return;
     }
+    StepPhotoLocks(settleSec_ > 0.0f && !inVehicle_); // in a vehicle the game stops for good
     if (frameSkipRemaining_ > 0 || settleSec_ > 0.0f) {
         // Temporarily unpause for one tick only if we own the pause (never unpause native Photo Mode).
         if (appliedPaused_ && enteredPauseFlags_ == 0u) {
@@ -1206,9 +1227,11 @@ void RageCamSession::StepTimeAndPause(const vise_host_api_v1* host, const Sessio
     }
 
     if (controls.timePaused) {
-        // In cutscenes, avoid SET_GAME_PAUSED (can halt the script tick loop): always use the
-        // script-safe 0.0001x time-scale hold instead.
-        const bool useHardPauseNow = controls.hardPause && !cutscenePlaying_ && !cutsceneAutoPaused_;
+        // In cutscenes or native Photo Mode, avoid SET_GAME_PAUSED (can halt script ticks or leave scripts frozen
+        // after Photo Mode exit): always use the script-safe 0.0001x time-scale hold instead. The same for our
+        // scripted camera: behind SET_GAME_PAUSED the picture stays where it was while the camera moves.
+        const bool useHardPauseNow =
+            controls.hardPause && !cutscenePlaying_ && !cutsceneAutoPaused_ && !active_ && !rage::photo_cam::IsLive();
         if (useHardPauseNow) {
             if (!appliedPaused_ || !appliedHardPause_) {
                 InvokeSetGamePaused(host, true);
@@ -1403,6 +1426,59 @@ void RageCamSession::StepActors(const vise_host_api_v1* host, const SessionContr
     }
 }
 
+// The vehicle in the middle of the picture when the user asks, else the same one as before, else the one that the character
+// drives or drove last. The game puts the state back on some events, so it is checked at each tick.
+void RageCamSession::StepHeadlights(const vise_host_api_v1* host, int wanted, bool open) noexcept {
+    constexpr float kReachM = 100.0f;
+    constexpr int32_t kWorldAndVehicles = 1 | 2; // people do not hide the vehicle behind them
+    constexpr int32_t kOff = 1; // for the game: 0 = as it wants
+    constexpr int32_t kOn = 2;
+    if (wanted == 0 && headlightsAsked_ == 0) {
+        return;
+    }
+    const vise::game::NativeInvoker inv(host);
+    const auto there = [&](vise::NativeHandle car) { return car.valid() && vise::game::Entity(host, car).exists(); };
+    const auto set = [&](vise::NativeHandle car, int32_t state) {
+        (void)inv.invoke_void(vise::natives::VEHICLE::_SET_HEADLIGHT_STATE_OF_VEHICLE, car, state, int32_t{ 0 }, int32_t{ 0 });
+    };
+    vise::NativeHandle car = headlightCar_;
+    if (open && wanted != 0 && (wanted != headlightsAsked_ || !there(car))) {
+        const float yaw = s6::optics::DegToRad(cam_.yaw);
+        const float pitch = s6::optics::DegToRad(cam_.pitch);
+        const vise::Vec3 from = ToVise(cam_.pos);
+        const vise::Vec3 to{ from.x - kReachM * std::sin(yaw) * std::cos(pitch),
+                             from.y + kReachM * std::cos(yaw) * std::cos(pitch), from.z + kReachM * std::sin(pitch) };
+        const auto hit = vise::game::World(host).raycast(from, to, kWorldAndVehicles);
+        if (hit && there(hit->entity) && inv.call<bool>(vise::natives::ENTITY::IS_ENTITY_A_VEHICLE, hit->entity)) {
+            car = hit->entity;
+        } else if (!there(car)) {
+            car = vise::game::Player::local(host).current_vehicle(true).handle();
+        }
+    }
+    if (headlightsHeld_ && (!open || wanted == 0 || !SameHandle(car, headlightCar_))) {
+        if (there(headlightCar_)) {
+            set(headlightCar_, headlightsBefore_);
+        }
+        headlightsHeld_ = false;
+    }
+    if (open || wanted == 0) {
+        headlightsAsked_ = wanted;
+        headlightCar_ = wanted == 0 ? vise::NativeHandle{} : car;
+    }
+    if (!open || wanted == 0 || !there(car)) {
+        return;
+    }
+    const int32_t now = inv.call<int32_t>(vise::natives::VEHICLE::_GET_HEADLIGHT_STATE, car);
+    if (!headlightsHeld_) {
+        headlightsHeld_ = true;
+        headlightsBefore_ = now;
+    }
+    const int32_t state = wanted == 1 ? kOn : kOff;
+    if (now != state) {
+        set(car, state);
+    }
+}
+
 void RageCamSession::RenderStudioLights(const vise_host_api_v1* host, const SessionControls& controls) noexcept {
     if (!host || controls.activeRig.lights.empty()) {
         return;
@@ -1482,9 +1558,10 @@ void RageCamSession::StepStage(const vise_host_api_v1* host, const SessionContro
     constexpr float kDarkLingerSec = 10.0f;
     const s6::stage::Stage& stage = controls.stage;
     const bool open = active_ || rage::photo_cam::IsLive();
-    const std::vector<s6::stage::Panel> panels = s6::stage::GamePanels(stage);
+    const std::vector<s6::stage::Panel> panels = s6::stage::GamePanels(stage, cam_.pos);
     RealBox::Env env{};
     env.open = open;
+    env.running = pauseStateFlags_ == 0u;
     env.dt = dt;
     // In a cutscene the character of the player can be far from the set.
     const float* middle = cutscenePlaying_ ? cam_.pos : playerPos_;
@@ -1495,31 +1572,13 @@ void RageCamSession::StepStage(const vise_host_api_v1* host, const SessionContro
     }
     bool shown = false;
     for (int i = 0; stage.visible && i < stage.count; ++i) {
-        const s6::stage::Element& e = stage.elements[static_cast<size_t>(i)];
-        shown = shown || controls.stageDrawn || (e.enabled && !s6::stage::IsDrawn(s6::stage::ShapeOf(e)));
+        shown = shown || stage.elements[static_cast<size_t>(i)].enabled;
     }
-    darkSec_ = !(shown && stage.darkWorld) ? 0.0f : (open ? kDarkLingerSec : (std::max)(darkSec_ - dt, 0.0f));
+    darkSec_ = !(shown && stage.darkWorld) ? 0.0f : (open ? kDarkLingerSec : (std::max)(darkSec_ - (env.running ? dt : 0.0f), 0.0f));
     darkWorld_ = darkSec_ > 0.0f;
 
-    stageFrame_ = {};
     if (!shown || !open) {
         return;
-    }
-    vise::Vec3 pos{}, rotRad{};
-    float fov = 0.0f, nearClip = 0.0f;
-    bool hasPos = false, hasRot = false, hasFov = false, hasNear = false;
-    (void)TryReadFinalRenderedCam(host, pos, rotRad, fov, nearClip, hasPos, hasRot, hasFov, hasNear);
-    if (controls.stageDrawn && hasPos && hasRot && hasFov) { // else no picture is better than a wrong one
-        s6::stage::Camera cam{};
-        cam.pos[0] = pos.x;
-        cam.pos[1] = pos.y;
-        cam.pos[2] = pos.z;
-        cam.pitchDeg = RadToDeg(rotRad.x);
-        cam.rollDeg = RadToDeg(rotRad.y);
-        cam.yawDeg = RadToDeg(rotRad.z);
-        cam.vFovDeg = fov;
-        cam.nearClip = hasNear ? nearClip : cam_.nearClip;
-        stageFrame_ = s6::stage::BuildFrame(stage, cam);
     }
     constexpr uint32_t kMaskLamps = 0x10000u; // far from the numbers of the Rig
     s6::lights::StudioLight lamp{};
@@ -1530,9 +1589,7 @@ void RageCamSession::StepStage(const vise_host_api_v1* host, const SessionContro
             (void)DrawWithShadows(lamp, s6::lights::ResolveLightTransform(lamp, nullptr, nullptr, nullptr, 0.0f),
                                   kMaskLamps + static_cast<uint32_t>(i));
         }
-        if (controls.stageDrawn || !s6::stage::IsDrawn(s6::stage::ShapeOf(e))) {
-            s6::stage::LightNodes(e, cascadeScratch_);
-        }
+        s6::stage::LightNodes(e, cascadeScratch_);
     }
     for (const auto& node : cascadeScratch_) {
         InvokeDrawLightWithRange(host, node.pos, node.rgb, node.range, node.intensity);
@@ -1666,13 +1723,17 @@ void RageCamSession::Tick(const vise_host_api_v1* host,
         env.character = playerValid_ ? ped.handle() : vise::NativeHandle{};
         env.inVehicle = inVehicle_;
         env.cutscene = cutscenePlaying_;
+        env.stuck = inVehicle_ && rage::photo_cam::IsLive();
         env.open = active_ || rage::photo_cam::IsLive();
-        env.running = !appliedPaused_ && pauseStateFlags_ == 0u;
+        constexpr uint32_t kMenuShown = 0x80u; // stays while the world runs behind an open Photo Mode
+        env.running = photoReleased_ ? (pauseStateFlags_ & ~kMenuShown) == 0u : !appliedPaused_ && pauseStateFlags_ == 0u;
         env.dt = dt;
-        if (studio_.Step(host, env) && controls.timePaused) {
-            settleSec_ = kSettleSec;
+        const float seconds = studio_.Step(host, env);
+        if (controls.timePaused || rage::photo_cam::IsLive()) {
+            settleSec_ = (std::max)(settleSec_, seconds);
         }
     }
+    StepHeadlights(host, controls.headlights, active_ || rage::photo_cam::IsLive());
     StepMaskResponder(host, controls);
     RenderStudioLights(host, controls);
 

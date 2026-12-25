@@ -16,6 +16,7 @@ using vise::game::NativeInvoker;
 using SpawnState = rage::ped_spawn::State;
 
 constexpr float kTimeoutSec = 10.0f;
+constexpr float kLoadSec = 60.0f; // seen in the game: over 10 s on a busy computer, just after the start
 constexpr float kFindRadiusM = 2.5f; // the game puts the foot of a model on the spot, its origin can be higher
 constexpr float kParkStepM = 8.0f; // more than a wall
 constexpr int kParkPlaces = 8;
@@ -65,7 +66,7 @@ bool RealBox::Step(const vise_host_api_v1* host, const Env& env, const std::vect
     const NativeInvoker inv(host);
     ++tick_;
     paintRefused_ = paintRefused_ && env.open;
-    closedSec_ = env.open ? 0.0f : closedSec_ + env.dt;
+    closedSec_ = env.open ? 0.0f : closedSec_ + (env.running ? env.dt : 0.0f); // the way to Photo Mode goes through a menu
     const std::size_t count = closedSec_ > StudioCast::kLingerSec ? 0u : wanted.size();
     gaveUp_ = gaveUp_ && count != 0u;
 
@@ -95,11 +96,16 @@ bool RealBox::Step(const vise_host_api_v1* host, const Env& env, const std::vect
         s6::stage::Panel at = wanted[i];
         std::copy(std::begin(wall.at.glow), std::end(wall.at.glow), at.glow); // a colour is not a move
         at.power = wall.at.power;
+        at.hidden = wall.at.hidden;
         if (!wall.placed || !(wall.at == at)) {
             Place(inv, wall.object, at);
             wall.at = at;
             wall.placed = true;
             changed = true;
+        }
+        if (wall.at.hidden != wanted[i].hidden) { // seen at once, even while time is held
+            (void)inv.invoke_void(N::ENTITY::SET_ENTITY_VISIBLE, wall.object, !wanted[i].hidden);
+            wall.at.hidden = wanted[i].hidden;
         }
         if (wanted[i].lamps) {
             SetLamps(inv, wall.object, wanted[i]);
@@ -127,12 +133,6 @@ void RealBox::StepPaint(const s6::stage::Panel& wanted, const Wall& wall, float 
     if (wanted.power <= 0.0f || paintRefused_) {
         return;
     }
-    rage::material::Glow glow{};
-    std::copy(std::begin(wanted.glow), std::end(wanted.glow), glow.rgb);
-    glow.power = wanted.power;
-    rage::material::Look look{};
-    look.fill(glow);
-
     auto paint = std::find_if(paints_.begin(), paints_.end(), [&](const Paint& p) { return p.model == wanted.model; });
     if (paint == paints_.end()) {
         Paint fresh{ wanted.model };
@@ -149,6 +149,16 @@ void RealBox::StepPaint(const s6::stage::Panel& wanted, const Wall& wall, float 
         paint = paints_.end() - 1;
     }
     unpaintedSec_ = 0.0f;
+    rage::material::Look look = paint->was;
+    for (rage::material::Glow& glow : look) {
+        std::copy(std::begin(wanted.glow), std::end(wanted.glow), glow.rgb);
+        glow.power = wanted.power;
+        if (wanted.model == s6::stage::kLightModel) { // else the lamps show as points on it, and its sides are darker
+            glow.gloss = -1.0f;
+            glow.marks = -1.0f;
+            glow.facing = 0.0f;
+        }
+    }
     // One write serves every wall of the model. With two colours for one model, the first of the list wins.
     if (paint->ours && (paint->now == look || paint->tick == tick_)) {
         paint->tick = tick_;
@@ -217,7 +227,7 @@ bool RealBox::StepCreation(const vise_host_api_v1* host, const Env& env, const s
     }
     if (!inv.call<bool>(N::STREAMING::HAS_MODEL_LOADED, next)) {
         (void)inv.invoke_void(N::STREAMING::REQUEST_MODEL, next);
-        if (creationSec_ > kTimeoutSec) {
+        if (creationSec_ > kLoadSec) {
             Fail("WALLS NOT LOADED");
         }
         return false;

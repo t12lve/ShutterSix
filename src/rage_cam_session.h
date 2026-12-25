@@ -64,6 +64,9 @@ struct SessionControls {
     bool playerInvincible = false;
     bool freezeNpcs = false;
 
+    // Headlights of one vehicle: 0 = as the game wants, 1 = on, 2 = off. See StepHeadlights for which one
+    int headlights = 0;
+
     // Cutout mask request from IPC
     uint32_t maskTarget = static_cast<uint32_t>(s6::ipc::MaskTarget::None);
     uint32_t maskPhase = static_cast<uint32_t>(s6::ipc::MaskPhase::Idle);
@@ -77,7 +80,6 @@ struct SessionControls {
 
     // ShutterSix Stage
     s6::stage::Stage stage{};
-    bool stageDrawn = false; // the ReShade module draws it. Without it only what is made of objects and lamps exists
 };
 
 struct SessionSnapshot {
@@ -203,8 +205,6 @@ public:
 
     // Who a stage element goes around (s6::stage::Request::around). false = not there.
     bool StageSubject(const vise_host_api_v1* host, int around, s6::stage::Subject& out) const noexcept;
-    // What the ReShade module draws. count = 0 while neither FreeCam nor native Photo Mode is open.
-    const s6::stage::Frame& StageFrame() const noexcept { return stageFrame_; }
 
 private:
     struct PendingTeleport {
@@ -228,10 +228,12 @@ private:
     void ApplyOpticsNatives(const vise_host_api_v1* host, const SessionControls& controls) noexcept;
     void ApplyTimeScale(const vise_host_api_v1* host, float scale, bool force) noexcept;
     void StepTimeAndPause(const vise_host_api_v1* host, const SessionControls& controls) noexcept;
+    void StepPhotoLocks(bool release) noexcept;
     void StepPhotoFilter(const vise_host_api_v1* host, const SessionControls& controls) noexcept;
     void ClearPhotoFilter(const vise_host_api_v1* host) noexcept;
     void StepAtmosphere(const vise_host_api_v1* host, const SessionControls& controls) noexcept;
     void StepActors(const vise_host_api_v1* host, const SessionControls& controls) noexcept;
+    void StepHeadlights(const vise_host_api_v1* host, int wanted, bool open) noexcept;
     void RenderStudioLights(const vise_host_api_v1* host, const SessionControls& controls) noexcept;
     void StepStage(const vise_host_api_v1* host, const SessionControls& controls, float dt) noexcept;
     void StepMaskResponder(const vise_host_api_v1* host, const SessionControls& controls) noexcept;
@@ -266,9 +268,9 @@ private:
     bool appliedHardPause_ = true;
     int frameSkipRemaining_ = 0;
     float settleSec_ = 0.0f;  // held time runs this long after a pose changed, else nobody would see it
+    bool photoReleased_ = false;       // the same in the native Photo Mode: we opened the locks of the game
     StudioCast studio_{};
     RealBox realBox_{};
-    s6::stage::Frame stageFrame_{};
     bool darkWorld_ = false; // the stage holds midnight
     float darkSec_ = 0.0f;   // it holds this long after the view closed: FreeCam closes before Photo Mode opens
     float appliedTimeScale_ = 1.0f;
@@ -292,6 +294,11 @@ private:
     bool appliedFreezeNpcs_ = false;
     int npcProbe_ = 0;
     std::vector<vise::NativeHandle> frozenNpcs_;
+
+    vise::NativeHandle headlightCar_{}; // kept while the view is closed: Photo Mode opens after FreeCam closed
+    int headlightsAsked_ = 0;
+    int headlightsBefore_ = 0;          // state that the game had, given back
+    bool headlightsHeld_ = false;
 
     // 2-frame differential cutout mask state & safety auto-restore counter.
     std::vector<vise::NativeHandle> hiddenMaskEntities_;

@@ -209,27 +209,6 @@ sampler S6_BackBufferLinear
 };
 
 // ============================================================================
-// ShutterSix Stage (optional file)
-// ============================================================================
-
-#if exists "ShutterSix_Stage.fxh"
-    #include "ShutterSix_Stage.fxh"
-#endif
-
-#ifdef S6_STAGE
-// One depth for the depth of field, with the stage in it. Without elements, the game's own: same image as before.
-sampler S6_SceneDepthSampler { Texture = S6_DepthTex; };
-
-float S6_SceneDepth(float2 uv)
-{
-    float depth = S6_StageCount > 0 ? tex2Dlod(S6_SceneDepthSampler, float4(uv, 0.0, 0.0)).x : ReShade::GetLinearizedDepth(uv);
-    return depth;
-}
-#else
-    #define S6_SceneDepth ReShade::GetLinearizedDepth
-#endif
-
-// ============================================================================
 // Helper Functions
 // ============================================================================
 
@@ -336,9 +315,9 @@ float S6_ComputeCoC(float depth, float focusDist, float aperture, float maxBlur)
 // 6-blade hexagonal ShutterSix iris gather filter
 float3 S6_ApplyHexDof(float2 uv, float2 vpos, float3 centerColor)
 {
-    float depth = S6_SceneDepth(uv);
+    float depth = ReShade::GetLinearizedDepth(uv);
     float focusDist = S6_DofUseClickFocus
-        ? S6_SceneDepth(saturate(S6_DofFocusPoint))
+        ? ReShade::GetLinearizedDepth(saturate(S6_DofFocusPoint))
         : S6_DofFocusDist;
     focusDist = max(focusDist, 0.001);
 
@@ -385,7 +364,7 @@ float3 S6_ApplyHexDof(float2 uv, float2 vpos, float3 centerColor)
                 float2 dir = lerp(v0, v1, t);
                 float2 sampleUV = saturate(uv + dir * texel * radiusPx);
 
-                float sampleDepth = S6_SceneDepth(sampleUV);
+                float sampleDepth = ReShade::GetLinearizedDepth(sampleUV);
                 float sampleCoC = S6_ComputeCoC(sampleDepth, focusDist, S6_DofAperture, S6_DofMaxBlur);
 
                 // Prevent sharp foreground leaking onto blurred background and prevent sharp subject
@@ -538,34 +517,15 @@ technique ShutterSix_Optics <
     ui_tooltip = "Optical fisheye, 6-blade hexagonal DoF, dynamic 3D .cube LUT, film grain, and cos^4 vignette.";
 >
 {
-#ifdef S6_STAGE
-    pass
-    {
-        VertexShader          = PostProcessVS;
-        PixelShader           = PS_S6StageColor;
-        BlendEnable           = true;
-        SrcBlend              = SRCALPHA;
-        DestBlend             = INVSRCALPHA;
-        RenderTargetWriteMask = 7;
-    }
-    pass
-    {
-        VertexShader = PostProcessVS;
-        PixelShader  = PS_S6StageDepth;
-        RenderTarget = S6_DepthTex;
-    }
-#endif
     pass
     {
         VertexShader = PostProcessVS;
         PixelShader  = PS_ShutterSixOptics;
     }
-#ifndef S6_STAGE
     pass
     {
         VertexShader = PostProcessVS;
         PixelShader  = PS_ExportDepth;
         RenderTarget = S6_DepthTex;
     }
-#endif
 }

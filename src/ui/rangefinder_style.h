@@ -11,6 +11,8 @@
 #include <imgui.h>
 
 #include <cstdint>
+#include <string>
+#include <vector>
 
 namespace s6::ui {
 
@@ -82,5 +84,25 @@ bool AccentButton(const char* label, const ImVec2& size = ImVec2(0.0f, 0.0f));
 
 // Subtle hairline segmented toggle button (used for compact boolean toggles / presets).
 bool ToggleChip(const char* label, bool active, const ImVec2& size = ImVec2(0.0f, 0.0f));
+
+// Two clicks: the first one shows `ask`, the second one within 5 s returns true. A click elsewhere cancels.
+bool ConfirmButton(const char* id, const char* label, const char* ask, const ImVec2& size);
+
+// One thing in a list.
+struct ListRow {
+    std::string name;
+    int on = -1;           // 1 = on, 0 = off, -1 = no switch
+    bool removable = true; // false = no delete button
+};
+
+// The row whose name, switch or delete button was clicked, -1 = none.
+struct ListClick {
+    int select = -1;
+    int toggle = -1;
+    int remove = -1;
+};
+
+// One row for each thing, 6 in sight, then it scrolls. Rows with the same name get a number. `empty` says how to add.
+ListClick DrawList(const char* id, const std::vector<ListRow>& rows, int selected, const char* empty, float scale);
 
 } // namespace s6::ui
