@@ -783,7 +783,8 @@ void TestScenes(const std::filesystem::path& tempDir) {
     s.rig.lights = { lamp, follow };
     s.playerPose = "arms_crossed";
     s.playerFace = "smile";
-    s.cast = { { "dj", { 11.0f, 20.0f, 5.0f }, 0.5f, "dance_techno", "excited" } };
+    s.playerMarks = { "black_eye", "mud" };
+    s.cast = { { "dj", { 11.0f, 20.0f, 5.0f }, 0.5f, "dance_techno", "excited", { "soot" } } };
     s.stage.count = 1;
     s.stage.elements[0].pos[0] = 10.0f; s.stage.elements[0].pos[1] = 18.0f; s.stage.elements[0].pos[2] = 4.0f;
     s.stage.elements[0].headingDeg = 180.0f; s.stage.elements[0].hue = 210.0f; s.stage.darkWorld = true;
@@ -809,6 +810,8 @@ void TestScenes(const std::filesystem::path& tempDir) {
     Expect(r.playerPose == "arms_crossed" && r.playerFace == "smile" && r.cast.size() == 1 && r.cast[0].model == "dj" &&
                Near(r.cast[0].pos[0], 11.0f) && Near(r.cast[0].headingRad, 0.5f) && r.cast[0].pose == "dance_techno" &&
                r.cast[0].face == "excited", "scenes.roundtrip_cast");
+    Expect(r.playerMarks == s.playerMarks && r.cast.size() == 1 && r.cast[0].marks == s.cast[0].marks && loaded[1].playerMarks.empty(),
+           "scenes.roundtrip_marks");
     Expect(r.stage.count == 1 && r.stage.darkWorld && Near(r.stage.elements[0].pos[1], 18.0f) &&
                Near(r.stage.elements[0].hue, 210.0f) && loaded.size() == 2 && loaded[1].stage.count == 0, "scenes.roundtrip_stage");
     Expect(loaded.size() == 2 && !loaded[1].hasPlayer && loaded[1].weather == "game" && loaded[1].wetness < 0.0f,

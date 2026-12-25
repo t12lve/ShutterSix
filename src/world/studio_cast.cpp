@@ -19,6 +19,8 @@ using s6::world::kFaces;
 using s6::world::kPoses;
 
 constexpr uint64_t kStartScenarioInPlace = 0xEDD6EAB0ADB4ABC9ull; // 8 cells. The 9-cell variant crashes the game.
+constexpr uint64_t kApplyDamagePack = 0x7734F6C0B9206E78ull;
+constexpr uint64_t kClearDamagePack = 0xD34A375954DCB0DAull;
 constexpr float kFileTimeoutSec = 5.0f;
 constexpr float kCreateTimeoutSec = 10.0f;
 constexpr float kShowSec = 2.0f;       // a change shows after that. A new ped can come out invisible: shown again as long
@@ -132,6 +134,18 @@ const char* StudioCast::SetFace(int actor, int face) noexcept {
     return nullptr;
 }
 
+const char* StudioCast::SetMarks(int actor, uint32_t marks) noexcept {
+    if (const char* why = Refusal(actor)) {
+        return why;
+    }
+    if ((marks & ~s6::world::kAllMarks) != 0u) {
+        return "UNKNOWN";
+    }
+    Find(actor)->view.marks = marks;
+    closedSec_ = 0.0f;
+    return nullptr;
+}
+
 const char* StudioCast::CopyToEveryone(int actor) noexcept {
     const Slot* from = Find(actor);
     if (!from) {
@@ -139,6 +153,7 @@ const char* StudioCast::CopyToEveryone(int actor) noexcept {
     }
     const int pose = from->view.pose;
     const int face = from->view.face;
+    const uint32_t marks = from->view.marks;
     const int count = static_cast<int>(std::count_if(cast_.begin(), cast_.end(),
                                                      [](const Slot& s) { return s.phase != Phase::Leaving; }));
     const char* refused = nullptr; // one refusal, as the character in a vehicle, must not stop the others
@@ -148,6 +163,7 @@ const char* StudioCast::CopyToEveryone(int actor) noexcept {
         }
         if (const char* why = SetPose(i, pose)) refused = why;
         if (const char* why = SetFace(i, face)) refused = why;
+        if (const char* why = SetMarks(i, marks)) refused = why;
     }
     return refused;
 }
@@ -291,6 +307,7 @@ float StudioCast::Step(const vise_host_api_v1* host, const Env& env) {
             (void)inv.invoke_void(N::TASK::TASK_CLEAR_LOOK_AT, character_.view.ped);
         }
         StopPose(inv, character_.view.ped, character_.posePlaying);
+        StepMarks(host, character_, 0u);
         character_ = {};
         character_.view.ped = env.character;
         if (env.character.valid()) {
@@ -373,6 +390,7 @@ float StudioCast::StepSlot(const vise_host_api_v1* host, const Env& env, Slot& s
         seconds = kShowSec;
     }
     seconds = (std::max)(seconds, StepLookAt(host, env, slot));
+    StepMarks(host, slot, slot.view.marks);
     return StepFace(host, env, slot) ? (std::max)(seconds, kShowSec) : seconds;
 }
 
@@ -404,6 +422,23 @@ float StudioCast::StepLookAt(const vise_host_api_v1* host, const Env& env, Slot&
         return slot.lookSettleSec;
     }
     return 0.0f;
+}
+
+// A mark shows and goes at once, also while time is held or in native Photo Mode.
+void StudioCast::StepMarks(const vise_host_api_v1* host, Slot& slot, uint32_t wanted) noexcept {
+    const NativeInvoker inv(host);
+    for (std::size_t i = 0; i < s6::world::kMarks.size(); ++i) {
+        const uint32_t bit = 1u << i;
+        if (((slot.marksOn ^ wanted) & bit) == 0u) {
+            continue;
+        }
+        if (wanted & bit) {
+            (void)inv.invoke_void(kApplyDamagePack, slot.view.ped, s6::world::kMarks[i].pack, 1.0f, 1.0f);
+        } else {
+            (void)inv.invoke_void(kClearDamagePack, slot.view.ped, s6::world::kMarks[i].pack, false);
+        }
+    }
+    slot.marksOn = wanted;
 }
 
 bool StudioCast::StepFace(const vise_host_api_v1* host, const Env& env, Slot& slot) {
@@ -554,6 +589,7 @@ void StudioCast::Release(const vise_host_api_v1* host) {
             (void)inv.invoke_void(N::TASK::TASK_CLEAR_LOOK_AT, character_.view.ped);
         }
         StopPose(inv, character_.view.ped, character_.posePlaying);
+        StepMarks(host, character_, 0u);
         const s6::world::FaceClip& neutral = kFaces[0].male;
         if (character_.clip && inv.call<bool>(N::STREAMING::HAS_ANIM_DICT_LOADED, PhotoJoaat32(neutral.dict))) {
             (void)inv.invoke_void(N::PED::PLAY_FACIAL_ANIM, character_.view.ped, PhotoJoaat32(neutral.name),

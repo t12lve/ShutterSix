@@ -803,7 +803,7 @@ def manage_scenes(
     here: bool = True,
     situation: Literal["duo_selfie", "photo_shoot", "beach_day", "street_crew", "club_night", "police_stop"] | None = None,
 ) -> dict[str, Any]:
-    """Saves and loads whole scenes: camera, time, weather, headlights, filter, LUT, lens, lights, pose, expression and cast.
+    """Saves and loads whole scenes: camera, time, weather, headlights, filter, LUT, lens, lights, pose, expression, face marks and cast.
     load with here=True rebuilds the scene around the character, here=False at the place where it was saved.
     load_studio takes only the walls and the lights of the scene and puts them around the character: a studio to use again.
     action='stage' sets up a ready-made situation around the character. It replaces the current cast and lights."""
@@ -818,6 +818,7 @@ def direct_cast(
     actor: int = -1,
     pose: str | None = None,
     face: str | None = None,
+    marks: list[str] | None = None,
     turn_to_camera: bool = False,
     look_at_camera: bool | None = None,
     move_right_m: float = 0.0,
@@ -830,7 +831,8 @@ def direct_cast(
     show_catalog: bool = False,
 ) -> dict[str, Any]:
     """Poses, facial expressions and extra people (8 at most). actor=-1 is the player character, 0.. a member of `cast`.
-    show_catalog=True returns every pose, face and ped model name; 'none' stops a pose or an expression.
+    show_catalog=True returns every pose, face, mark and ped model name; 'none' stops a pose or an expression.
+    marks puts wounds and dirt of the game on the face, several at once (["black_eye", "mud"]). It is the whole set: [] cleans.
     look_at_camera=True turns the actor's head and eyes toward the current camera position; False clears look-at.
     add_ped puts someone 2.5 m in front of the camera, or beside the character with at_camera=False.
     Moves are in metres as the camera sees them. All of it ends 10 s after FreeCam and Photo Mode are both closed."""
@@ -839,6 +841,8 @@ def direct_cast(
         args["pose"] = pose
     if face is not None:
         args["face"] = face
+    if marks is not None:
+        args["marks"] = list(marks)
     if turn_to_camera:
         args["turn_to_camera"] = True
     if look_at_camera is not None:

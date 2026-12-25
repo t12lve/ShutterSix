@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
-// Poses and expressions of the character, and the peds that ShutterSix adds for a picture.
+// Poses, expressions and face marks of the character, and the peds that ShutterSix adds for a picture.
 // They live while FreeCam or native Photo Mode is open, plus kLingerSec: opening Photo Mode closes FreeCam.
 // Only peds created here are ever deleted.
 
@@ -79,6 +79,7 @@ public:
         uint64_t model = 0u;
         int pose = 0; // s6::world::kPoses
         int face = 0; // s6::world::kFaces
+        uint32_t marks = 0u; // s6::world::kMarks, one bit for each
         vise::Vec3 pos{};         // cast only: the session knows where the character stands
         float headingRad = 0.0f;
     };
@@ -86,12 +87,13 @@ public:
     // Each returns nullptr when accepted, else the reason in a few words for a toast.
     const char* SetPose(int actor, int pose) noexcept;
     const char* SetFace(int actor, int face) noexcept;
+    const char* SetMarks(int actor, uint32_t marks) noexcept; // the whole set, 0 = clean
     const char* CopyToEveryone(int actor) noexcept;
     const char* TurnTo(int actor, float headingRad) noexcept;
     const char* SetLookAtCamera(int actor, const vise::Vec3& target) noexcept;
     const char* ClearLookAt(int actor) noexcept;
     const char* Move(int actor, const vise::Vec3& by, float turnRad) noexcept;
-    // Model, place, pose and face. The ped stands on the ground there, at most 2 m higher or lower.
+    // Model, place, pose, face and marks. The ped stands on the ground there, at most 2 m higher or lower.
     // fromAbove: whatever the height, for a place in front of the camera.
     const char* Add(const Actor& wanted, bool fromAbove = false);
     const char* Remove(int actor) noexcept;
@@ -129,6 +131,7 @@ private:
         bool faceDirty = false;
         bool clipPlaying = false;
         float clipSec = 0.0f; // since the clip started, or since we asked for its file
+        uint32_t marksOn = 0u; // on the ped now: what the game itself put there is not ours to clean
         bool lookAtActive = false;
         bool lookDirty = false;
         vise::Vec3 lookTarget{};
@@ -139,6 +142,7 @@ private:
     const char* Refusal(int actor) noexcept;
     float StepSlot(const vise_host_api_v1* host, const Env& env, Slot& slot);
     float StepLookAt(const vise_host_api_v1* host, const Env& env, Slot& slot) noexcept;
+    static void StepMarks(const vise_host_api_v1* host, Slot& slot, uint32_t wanted) noexcept;
     bool StepFace(const vise_host_api_v1* host, const Env& env, Slot& slot);
     float StepCast(const vise_host_api_v1* host, const Env& env);
     void StepOrphan(const vise_host_api_v1* host);

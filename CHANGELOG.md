@@ -4,6 +4,11 @@ All notable changes to **ShutterSix** (GPL-3.0-or-later fork of [PEVsufferer/Vic
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- **`Face Marks` in the `People` Tab (`src/world/pose_catalog.h`, `src/world/studio_cast.{h,cpp}`):** ten wounds and dirt effects of the game on the face of the character and of added people: `Black Eye`, `Beaten Up`, `Nosebleed`, `Blood: Forehead`, `Scratches`, `Cut: Brow`, `Cut: Nose`, `Covered in Blood`, `Mud` and `Soot`. Several can be on at once, and `None` cleans the face. They show at once, also with `Timestop` or `Hard Pause`. They leave with the poses, 10 seconds after FreeCam and Photo Mode are closed. `Saved Scenes` keep them (`"marks"`, scenes without this field load clean), and `Apply to Everyone` copies them. Over MCP: `direct_cast(marks=["black_eye", "mud"])`, and `marks=[]` cleans.
+
 ## [0.10.0] - 2026-12-25
 
 ### Added

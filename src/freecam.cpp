@@ -1225,6 +1225,10 @@ void PlayFace(int actor, int face) {
     PushStudio([=](StudioCast& studio) { return studio.SetFace(actor, face); });
 }
 
+void SetFaceMarks(int actor, uint32_t marks) {
+    PushStudio([=](StudioCast& studio) { return studio.SetMarks(actor, marks); });
+}
+
 void CopyPoseToEveryone(int actor) {
     // Read on the script thread: the pose that a click just before asked for is there.
     PushStudio([=](StudioCast& studio) { return studio.CopyToEveryone(actor); });
@@ -1406,13 +1410,14 @@ static s6::world::Scene CaptureScene() {
     s.playerHeadingRad = snap.playerHeadingRad;
     s.playerPose = s6::world::kPoses[static_cast<size_t>(snap.character.pose)].id;
     s.playerFace = s6::world::kFaces[static_cast<size_t>(snap.character.face)].id;
+    s.playerMarks = s6::world::MarkIds(snap.character.marks);
     for (const StudioCast::Actor& a : snap.cast) {
         const auto model = std::find_if(s6::world::kPedModels.begin(), s6::world::kPedModels.end(),
                                         [&](const s6::world::PedModel& m) { return m.model == a.model; });
         if (model != s6::world::kPedModels.end()) {
             s.cast.push_back({ model->id, { a.pos.x, a.pos.y, a.pos.z }, a.headingRad,
                                s6::world::kPoses[static_cast<size_t>(a.pose)].id,
-                               s6::world::kFaces[static_cast<size_t>(a.face)].id });
+                               s6::world::kFaces[static_cast<size_t>(a.face)].id, s6::world::MarkIds(a.marks) });
         }
     }
     s.camera = CameraNode(snap);
@@ -1471,17 +1476,18 @@ bool SaveScene(const std::string& name) {
 static bool ApplyCast(const s6::world::Scene& s) {
     const int pose = s6::world::FindPose(s.playerPose);
     const int face = s6::world::FindFace(s.playerFace);
-    bool known = pose >= 0 && face >= 0;
+    uint32_t marks = 0u;
+    bool known = s6::world::FindMarks(s.playerMarks, marks) && pose >= 0 && face >= 0;
     std::vector<StudioCast::Actor> cast;
     for (const s6::world::SceneActor& a : s.cast) {
         const int model = s6::world::FindPedModel(a.model);
         const int actorPose = s6::world::FindPose(a.pose);
         const int actorFace = s6::world::FindFace(a.face);
-        known = known && model >= 0 && actorPose >= 0 && actorFace >= 0;
+        StudioCast::Actor actor{};
+        known = s6::world::FindMarks(a.marks, actor.marks) && known && model >= 0 && actorPose >= 0 && actorFace >= 0;
         if (model < 0) {
             continue;
         }
-        StudioCast::Actor actor{};
         actor.model = s6::world::kPedModels[static_cast<size_t>(model)].model;
         actor.pose = (std::max)(actorPose, 0);
         actor.face = (std::max)(actorFace, 0);
@@ -1493,6 +1499,7 @@ static bool ApplyCast(const s6::world::Scene& s) {
         studio.Clear();
         const char* refused = studio.SetPose(StudioCast::kCharacter, (std::max)(pose, 0));
         if (const char* why = studio.SetFace(StudioCast::kCharacter, (std::max)(face, 0))) refused = why;
+        if (const char* why = studio.SetMarks(StudioCast::kCharacter, marks)) refused = why;
         for (const StudioCast::Actor& actor : cast) {
             if (const char* why = studio.Add(actor)) refused = why;
         }

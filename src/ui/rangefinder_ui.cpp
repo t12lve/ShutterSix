@@ -1151,6 +1151,30 @@ bool PickFrom(const char* id, const Table& table, int& index) {
     return picked;
 }
 
+// Several marks at once: the list stays open, and None cleans the face.
+bool PickMarks(uint32_t& marks) {
+    using s6::world::kMarks;
+    std::string preview;
+    int count = 0;
+    for (std::size_t i = 0; i < kMarks.size(); ++i) {
+        if (marks & (1u << i)) {
+            preview += (count++ ? ", " : "") + std::string(kMarks[i].label);
+        }
+    }
+    if (count == 0) preview = "None";
+    if (count > 2) preview = std::to_string(count) + " Marks";
+    const uint32_t before = marks;
+    ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
+    if (ImGui::BeginCombo("##studio_marks", preview.c_str(), ImGuiComboFlags_HeightLarge)) {
+        if (ImGui::Selectable("None", marks == 0u)) marks = 0u;
+        for (std::size_t i = 0; i < kMarks.size(); ++i) {
+            if (ImGui::Selectable(kMarks[i].label, (marks & (1u << i)) != 0u, ImGuiSelectableFlags_NoAutoClosePopups)) marks ^= 1u << i;
+        }
+        ImGui::EndCombo();
+    }
+    return marks != before;
+}
+
 void RenderPeopleTab(RangefinderViewModel& vm,
                      const RangefinderCallbacks& cb,
                      RangefinderUiState& state,
@@ -1211,6 +1235,9 @@ void RenderPeopleTab(RangefinderViewModel& vm,
     if (PickFrom("##studio_pose", s6::world::kPoses, pose)) studio(StudioOp::Pose, actor, pose);
     ImGui::TextUnformatted("Expression");
     if (PickFrom("##studio_face", s6::world::kFaces, face)) studio(StudioOp::Face, actor, face);
+    uint32_t marks = actor < 0 ? vm.characterMarks : vm.cast[static_cast<std::size_t>(actor)].marks;
+    ImGui::TextUnformatted("Face Marks");
+    if (PickMarks(marks)) studio(StudioOp::Marks, actor, static_cast<int>(marks));
     if (ImGui::Button("Left", ImVec2(quarterW, 0.0f))) studio(StudioOp::Move, actor, 0, -0.25f);
     ImGui::SameLine();
     if (ImGui::Button("Right", ImVec2(quarterW, 0.0f))) studio(StudioOp::Move, actor, 0, 0.25f);
@@ -1230,7 +1257,7 @@ void RenderPeopleTab(RangefinderViewModel& vm,
     if (ImGui::IsItemHovered()) ImGui::SetTooltip("Stops looking at the camera and returns the gaze to normal.");
     ImGui::BeginDisabled(castCount == 0);
     if (ImGui::Button("Apply to Everyone", ImVec2(availW, 0.0f))) studio(StudioOp::Everyone, actor);
-    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Everyone takes the pose and the expression of the selected person.");
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Everyone takes the pose, the expression and the face marks of the selected person.");
     if (ConfirmButton("cast_clear", "Clear Cast", "Clear for Good?", ImVec2(availW, 0.0f))) studio(StudioOp::Clear, -1);
     ImGui::EndDisabled();
     ImGui::PushStyleColor(ImGuiCol_Text, Palette::kInkMuted);

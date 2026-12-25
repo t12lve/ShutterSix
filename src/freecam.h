@@ -140,6 +140,7 @@ void RepositionPlayer(float x, float y, float z, float headingDeg);
 
 // Poses and expressions. actor: StudioCast::kCharacter, or the number of a ped in SessionSnapshot::cast.
 void PlayPose(int actor, int pose); // s6::world::kPoses, 0 stops it
+void SetFaceMarks(int actor, uint32_t marks); // s6::world::kMarks, one bit for each, 0 = clean
 void PlayFace(int actor, int face); // s6::world::kFaces, 0 gives the face back to the game
 void CopyPoseToEveryone(int actor); // the pose and the expression of that actor, for the character and the whole cast
 void TurnToCamera(int actor);

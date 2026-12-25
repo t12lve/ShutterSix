@@ -211,6 +211,7 @@ json CastJson(const vc::SessionSnapshot& snap) {
             { "heading_deg", vc::WrapDeg(vc::RadToDeg(a.headingRad)) },
             { "pose", s6::world::kPoses[static_cast<size_t>(a.pose)].id },
             { "face", s6::world::kFaces[static_cast<size_t>(a.face)].id },
+            { "marks", s6::world::MarkIds(a.marks) },
         });
     }
     return cast;
@@ -287,6 +288,7 @@ json BuildStateJson() {
             { "headlights", s6::world::HeadlightsId(ctrl.headlights) },
             { "pose", s6::world::kPoses[static_cast<size_t>(snap.character.pose)].id },
             { "face", s6::world::kFaces[static_cast<size_t>(snap.character.face)].id },
+            { "marks", s6::world::MarkIds(snap.character.marks) },
         } },
         { "cast", CastJson(snap) },
         { "time", {
@@ -1061,6 +1063,10 @@ json HandleDollyPath(const json& args) {
 
 json HandleSetActor(const json& args) {
     // Read first: a wrong word must not leave the other settings half applied.
+    uint32_t marks = 0u;
+    if (args.contains("marks") && !s6::world::FindMarks(args["marks"].get<std::vector<std::string>>(), marks)) {
+        throw std::runtime_error("unknown mark");
+    }
     if (args.contains("headlights")) {
         const auto state = args["headlights"].is_string()
             ? s6::world::FindHeadlights(args["headlights"].get<std::string>())
@@ -1121,6 +1127,9 @@ json HandleSetActor(const json& args) {
         if (face < 0) throw std::runtime_error("unknown face");
         vc::FreeCam::PlayFace(actor, face);
     }
+    if (args.contains("marks")) {
+        vc::FreeCam::SetFaceMarks(actor, marks);
+    }
     if (args.contains("move") && args["move"].is_object()) {
         const json& m = args["move"];
         vc::FreeCam::MoveActor(actor, m.value("right_m", 0.0f), m.value("away_m", 0.0f), m.value("turn_deg", 0.0f));
@@ -1140,6 +1149,7 @@ json HandleSetActor(const json& args) {
     if (args.value("catalog", false)) {
         out["poses"] = CatalogIds(s6::world::kPoses);
         out["faces"] = CatalogIds(s6::world::kFaces);
+        out["marks"] = CatalogIds(s6::world::kMarks);
         out["ped_models"] = CatalogIds(s6::world::kPedModels);
     }
     return out;

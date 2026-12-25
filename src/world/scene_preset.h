@@ -34,13 +34,14 @@ inline std::optional<int> FindHeadlights(std::string_view name) noexcept {
     return std::nullopt;
 }
 
-// A ped of the studio. The names are those of the MCP commands (kPedModels, kPoses, kFaces).
+// A ped of the studio. The names are those of the MCP commands (kPedModels, kPoses, kFaces, kMarks).
 struct SceneActor {
     std::string model;
     float pos[3]{};
     float headingRad = 0.0f;
     std::string pose = "none";
     std::string face = "none";
+    std::vector<std::string> marks;
 };
 
 struct Scene {
@@ -52,6 +53,7 @@ struct Scene {
     float playerHeadingRad = 0.0f;
     std::string playerPose = "none";
     std::string playerFace = "none";
+    std::vector<std::string> playerMarks;
     std::vector<SceneActor> cast;
 
     s6::paths::PathNode camera{}; // position, angles and FOV only

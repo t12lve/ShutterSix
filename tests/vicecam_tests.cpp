@@ -531,6 +531,8 @@ struct MockWorld {
     bool scenarioActive = true;
     int scenarioCalls = 0;
     uint32_t scenarioCells = 0u;
+    std::vector<uint32_t> damagePacks; // on any ped
+    int damageCalls = 0;
     int clearTasksCalls = 0;
     bool filesLoaded = true; // models and animation files
     int faceCalls = 0;
@@ -696,6 +698,13 @@ vise_status_t VISE_CALL MockInvokeNative(void* user, uint64_t hash, vise_native_
                 p.lampPower = std::bit_cast<float>(static_cast<uint32_t>(ctx->args[2]));
             }
         }
+        return VISE_OK;
+    }
+    if (hash == 0x7734F6C0B9206E78ull || hash == 0xD34A375954DCB0DAull) { // APPLY_PED_DAMAGE_PACK, and the one that clears it
+        ++m->damageCalls;
+        const uint32_t pack = static_cast<uint32_t>(ctx->args[2]);
+        if (hash == 0x7734F6C0B9206E78ull) m->damagePacks.push_back(pack);
+        else std::erase(m->damagePacks, pack);
         return VISE_OK;
     }
     if (hash == 0xEDD6EAB0ADB4ABC9ull) { // TASK_START_SCENARIO_IN_PLACE_HASH
@@ -1374,6 +1383,34 @@ void TestStudioCast() {
     CHECK(studio.TakeNotice() != nullptr && studio.TakeNotice() == nullptr && studio.Character().face == 0);
     world.filesLoaded = true;
 
+    // Marks on the face: each goes on once, also while time is held, and only what we put there is cleaned.
+    uint32_t marks = 0u;
+    CHECK(W::FindMarks({ "black_eye", "mud" }, marks) && W::MarkIds(marks) == (std::vector<std::string>{ "black_eye", "mud" }));
+    uint32_t some = 0u;
+    CHECK(!W::FindMarks({ "mud", "nope" }, some) && W::MarkIds(some) == std::vector<std::string>{ "mud" });
+    const uint32_t mud = some;
+    CHECK(studio.SetMarks(kMe, W::kAllMarks + 1u) != nullptr && studio.SetMarks(0, mud) != nullptr);
+    env.running = false;
+    CHECK(studio.SetMarks(kMe, marks) == nullptr);
+    (void)studio.Step(&host, env);
+    (void)studio.Step(&host, env);
+    CHECK(world.damageCalls == 2 && world.damagePacks == (std::vector<uint32_t>{ 0xB297C3A6u, 0x3FA888ECu }));
+    CHECK(studio.SetMarks(kMe, mud) == nullptr);
+    (void)studio.Step(&host, env);
+    CHECK(world.damageCalls == 3 && world.damagePacks == std::vector<uint32_t>{ 0x3FA888ECu });
+    env.running = true;
+    env.open = false;
+    for (int i = 0; i < 105; ++i) (void)studio.Step(&host, env);
+    CHECK(world.damagePacks.empty() && studio.Character().marks == 0u); // closed for 10 s
+    env.open = true;
+    CHECK(studio.SetMarks(kMe, mud) == nullptr);
+    (void)studio.Step(&host, env);
+    env.character.lo += 1u; // the player switched to the other character
+    (void)studio.Step(&host, env);
+    CHECK(world.damagePacks.empty() && studio.Character().marks == 0u);
+    env.character = world.pedHandle;
+    (void)studio.Step(&host, env);
+
     // Peds: at most 8, one creation at a time, and nothing but ours is ever deleted.
     world.npcExists = true;
     vc::StudioCast::Actor ped{};
@@ -1439,6 +1476,7 @@ void TestStudioCast() {
     // A scene asks for model, place, pose and expression at once. The new cast fits although the old one still leaves.
     ped.pose = crossed;
     ped.face = smile;
+    ped.marks = mud;
     ped.pos.z = world.groundZResult + 0.4f;
     for (int round = 0; round < 2; ++round) {
         studio.Clear();
@@ -1449,7 +1487,8 @@ void TestStudioCast() {
         poses = world.scenarioCalls;
         for (int i = 0; i < 40; ++i) (void)studio.Step(&host, env);
         CHECK(studio.Cast().size() == 8u && world.spawned.size() == 8u && world.scenarioCalls == poses + 8);
-        CHECK(studio.Cast()[7].pose == crossed && studio.Cast()[7].face == smile);
+        CHECK(studio.Cast()[7].pose == crossed && studio.Cast()[7].face == smile && studio.Cast()[7].marks == mud);
+        CHECK(world.damagePacks.size() == 8u * static_cast<size_t>(round + 1)); // a deleted ped takes its marks along
     }
     CHECK(Near(FakeSpawner::lastPos.z, world.groundZResult)); // the feet on the ground, not where the camera was
     studio.Clear();

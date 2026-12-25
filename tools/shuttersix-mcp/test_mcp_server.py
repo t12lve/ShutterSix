@@ -183,6 +183,10 @@ class TestShutterSixMcp(unittest.TestCase):
             ("set_actor", {"actor": 2, "pose": "phone", "face": "smile",
                            "move": {"right_m": 0.5, "away_m": 0.0, "turn_deg": 0.0}}),
         )
+        server.direct_cast(actor=1, marks=["black_eye", "mud"])
+        self.assertEqual(self.fake.calls[-1], ("set_actor", {"actor": 1, "marks": ["black_eye", "mud"]}))
+        server.direct_cast(marks=[])  # an empty list cleans the face
+        self.assertEqual(self.fake.calls[-1], ("set_actor", {"actor": -1, "marks": []}))
         server.direct_cast(actor=-1, look_at_camera=True)
         self.assertEqual(self.fake.calls[-1], ("set_actor", {"actor": -1, "look_at_camera": True}))
         server.direct_cast(actor=0, look_at_camera=False)

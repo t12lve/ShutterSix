@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
-// Poses and facial expressions, all from the game's own files. Each entry was tried in game.
+// Poses, facial expressions and marks on the face, all from the game's own files. Each entry was tried in game.
 // The ids go into scene files and MCP commands: never rename or reuse one.
 // Scenario names: shyncf-source/gta6-runtime-hashes. Facial clip names: Florinida Research Library.
 
 #include <array>
+#include <cstdint>
+#include <string>
 #include <string_view>
+#include <vector>
 
 namespace s6::world {
 
@@ -84,6 +87,27 @@ inline constexpr std::array<Face, 14> kFaces = {{
     { "Eyes Closed",   "eyes_closed", { kMaleMoods, "gm_sleeping_base_01", 12.5f },     { kMaleMoods, "gm_sleeping_base_01", 12.5f } },
 }};
 
+// Wounds and dirt of the game, by the code of its damage pack. Several can be on at once.
+struct Mark {
+    const char* label;
+    const char* id;
+    std::uint32_t pack;
+};
+
+inline constexpr std::array<Mark, 10> kMarks = {{ // a set of marks is one bit for each
+    { "Black Eye",        "black_eye",      0xB297C3A6u },
+    { "Beaten Up",        "beaten",         0x2222B503u },
+    { "Nosebleed",        "nosebleed",      0x8D3EDA83u },
+    { "Blood: Forehead",  "forehead_blood", 0x4085675Fu },
+    { "Scratches",        "scratches",      0xC151A17Eu },
+    { "Cut: Brow",        "brow_cut",       0xD3ED6CB2u },
+    { "Cut: Nose",        "nose_cut",       0x9CBAFDCCu },
+    { "Covered in Blood", "blood_heavy",    0x854DA60Eu },
+    { "Mud",              "mud",            0x3FA888ECu },
+    { "Soot",             "soot",           0x44FEF28Fu },
+}};
+inline constexpr std::uint32_t kAllMarks = (1u << kMarks.size()) - 1u;
+
 inline constexpr int kPoseCount = static_cast<int>(kPoses.size());
 inline constexpr int kFaceCount = static_cast<int>(kFaces.size());
 
@@ -98,5 +122,25 @@ constexpr int FindById(const Table& table, std::string_view id) noexcept { // -1
 }
 inline constexpr int FindPose(std::string_view id) noexcept { return FindById(kPoses, id); }
 inline constexpr int FindFace(std::string_view id) noexcept { return FindById(kFaces, id); }
+
+inline std::vector<std::string> MarkIds(std::uint32_t marks) {
+    std::vector<std::string> ids;
+    for (std::size_t i = 0; i < kMarks.size(); ++i) {
+        if (marks & (1u << i)) ids.push_back(kMarks[i].id);
+    }
+    return ids;
+}
+
+// false: an id is unknown, and is left out.
+inline bool FindMarks(const std::vector<std::string>& ids, std::uint32_t& marks) noexcept {
+    marks = 0u;
+    bool known = true;
+    for (const std::string& id : ids) {
+        const int i = FindById(kMarks, id);
+        known = known && i >= 0;
+        marks |= i >= 0 ? 1u << i : 0u;
+    }
+    return known;
+}
 
 } // namespace s6::world

@@ -156,9 +156,10 @@ void SyncVmFromRuntime(const Config& config) {
     g_vm.sceneNames = FreeCam::SceneNames();
     g_vm.characterPose = snap.character.pose;
     g_vm.characterFace = snap.character.face;
+    g_vm.characterMarks = snap.character.marks;
     g_vm.cast.clear();
     for (const StudioCast::Actor& a : snap.cast) {
-        s6::ui::CastMemberUi member{ std::to_string(g_vm.cast.size() + 1), a.pose, a.face };
+        s6::ui::CastMemberUi member{ std::to_string(g_vm.cast.size() + 1), a.pose, a.face, a.marks };
         for (const s6::world::PedModel& m : s6::world::kPedModels) {
             if (m.model == a.model) {
                 member.name += std::string(". ") + m.label;
@@ -470,6 +471,7 @@ s6::ui::RangefinderCallbacks MakeCallbacks() {
             case StudioOp::Stage: (void)FreeCam::StageSituation(value); break;
             case StudioOp::Everyone: FreeCam::CopyPoseToEveryone(actor); break;
             case StudioOp::LookAtCamera: FreeCam::LookAtCamera(actor, value != 0); break;
+            case StudioOp::Marks: FreeCam::SetFaceMarks(actor, static_cast<uint32_t>(value)); break;
         }
     };
 
