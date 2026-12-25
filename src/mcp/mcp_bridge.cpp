@@ -885,7 +885,7 @@ void ApplyLightFields(s6::lights::StudioLight& l, const json& args) {
         l.rgb[1] = std::clamp(args["rgb"][1].get<float>(), 0.0f, 1.0f);
         l.rgb[2] = std::clamp(args["rgb"][2].get<float>(), 0.0f, 1.0f);
     }
-    if (args.contains("intensity") && args["intensity"].is_number()) l.intensity = std::clamp(args["intensity"].get<float>(), 0.0f, 50.0f);
+    if (args.contains("intensity") && args["intensity"].is_number()) l.intensity = std::clamp(args["intensity"].get<float>(), 0.0f, s6::lights::kMaxIntensity);
     if (args.contains("range") && args["range"].is_number()) l.range = std::clamp(args["range"].get<float>(), 0.5f, 120.0f);
     if (args.contains("inner_cone_deg") && args["inner_cone_deg"].is_number()) l.innerConeDeg = std::clamp(args["inner_cone_deg"].get<float>(), 1.0f, 85.0f);
     if (args.contains("outer_cone_deg") && args["outer_cone_deg"].is_number()) l.outerConeDeg = std::clamp(args["outer_cone_deg"].get<float>(), l.innerConeDeg, 89.5f);
@@ -1189,6 +1189,7 @@ json HandleStage(const json& args) {
             e.lightOn = args.value("light_on", e.lightOn);
             e.intensity = args.value("intensity", e.intensity);
             e.range = args.value("range_m", e.range);
+            e.tiltDeg = args.value("tilt_deg", e.tiltDeg);
             stage.elements[static_cast<size_t>(request.index)] = s6::stage::Sanitize(e);
         });
         if (!found && args.contains("index")) throw std::runtime_error("no element with this index");
@@ -1233,6 +1234,7 @@ json HandleStage(const json& args) {
             { "width_m", e.size[0] }, { "depth_m", e.size[1] }, { "height_m", e.size[2] },
             { "hue", e.hue }, { "saturation", e.saturation }, { "brightness", e.brightness },
             { "light_on", e.lightOn }, { "intensity", e.intensity }, { "range_m", e.range },
+            { "tilt_deg", e.tiltDeg },
         });
     }
     json presets = json::array();

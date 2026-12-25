@@ -77,7 +77,7 @@ struct SessionControls {
 
     // ShutterSix Stage
     s6::stage::Stage stage{};
-    bool stageDrawn = false; // the ReShade module draws it. Without it only a Real Box exists
+    bool stageDrawn = false; // the ReShade module draws it. Without it only what is made of objects and lamps exists
 };
 
 struct SessionSnapshot {

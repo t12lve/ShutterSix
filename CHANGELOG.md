@@ -4,6 +4,26 @@ All notable changes to **ShutterSix** (GPL-3.0-or-later fork of [PEVsufferer/Vic
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- **`Obsidian Box` in the Stage:** a room of 2 to 15 m whose six walls are an absolute black object of the game. It blocks the sun, the sky and the street lights, and no lamp lights its walls. Keep one light on: without any, the automatic exposure of the game turns the black into a dark grey after a few seconds.
+- **`Light Wall` in the Stage:** one even sheet of light behind the subject, for silhouettes.
+- **`Backlight` in the Stage:** two lamps behind and above the subject. Only their light shows in the picture.
+- **`LED Rectangle`, `LED Square` and `LED Ring` in the Stage:** one real LED panel of the game behind the head of the subject, up to 4 m wide, with a lamp behind it. Hue, saturation, brightness, intensity and range as for the lit walls. Each kind has its own colour, shared by all the panels of that kind.
+- **`Shadow Blinds`, `Shadow Window` and `Shadow Leaves` in the Stage:** a mask for light (a cucoloris): a real object of the game between the subject and a lamp of its own, which throws the pattern on the face and on the wall behind. Width up to 8 m, `Tilt`, height, distance, hue, saturation and intensity of the lamp. With `Light Off` only the object stays, for a `Rig` spot with `Cast Shadows`. The blinds also block a lamp of the native Photo Mode, but no clear pattern was obtained with it yet.
+- **`Light Tubes` in the Stage:** two real fluorescent tubes of the game, 1.33 m, with their own colour and intensity. Two of them can have two colours. Their size is fixed: the game does not scale their light.
+- **The Stage in Cutscenes:** the boxes, the lit walls, `Backlight`, the LED panels, the masks and the tubes are now allowed there, around the person nearest to the middle of the picture. `Obsidian Box`, `LED Wall`, `Backlight` and `Shadow Blinds` were tried in the short scene that plays after loading. The other elements and the cutscenes of a mission were not tried.
+
+### Changed
+- **`LED Wall` Is Now Made of Real Panels of the Game (`src/rage/material.{h,cpp}`, `src/world/real_box.{h,cpp}`):** ReShade no longer draws it, so it does not flicker around hair, mouths and chins with DLSS frame generation. Measured on the frames on screen at x4: 0.0 to 1.0 pixel of 10,000 per frame, 4.5 to 7.6 before. All LED Walls share one colour. By day, raise `Brightness` to 100 % or turn `Dark World` on. A scene saved with an older version gets the new wall: lower its `Brightness` to about 55 % if its colour looks washed out.
+- **Light Intensity Goes Up to 50,000 (was 20):** for studio lights and for the Stage, also over MCP. At night 500 is dim, 5,000 lights a face, 20,000 and more is a hard backlight.
+
+### Fixed
+- **`Cast Shadows` Did Nothing (`src/rage/shadow_light.{h,cpp}`):** a studio light with this box ticked now casts real shadows, of people and of objects. A spot with shadows is one true beam: it is not as strong at the same number, so set its `Intensity` again (about 5,000 at 3 m by night). Lights without shadows are unchanged. Saved scenes with `Cast Shadows` ticked now show these shadows.
+- **All Lamps Went Out for One Frame, Several Times a Minute (`src/rage/script_scheduler.h`):** ShutterSix skipped a frame of the game when it came less than 8.3 ms after the one before, which happens after a slow frame. Measured with time held: 10 dark frames in 245 seconds before, none in 110 seconds now. This was in every version so far.
+- **Holes in a `Real Box` Added or Resized in the Native Photo Mode (`src/rage/material.cpp`):** the paused game used the size that the wall had before scaling, and hid the wall when that small box left the picture.
+
 ## [0.9.0] - 2026-12-24
 
 ### Added

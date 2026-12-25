@@ -32,7 +32,12 @@ constexpr float kMaxBackgroundM = 20.0f;
 constexpr float kCoveRadiusM = 1.5f; // largest curve of a cove
 constexpr float kRealSideFreeM = 2.7f;   // around the subject in a Real Box: room for lights and the camera
 constexpr float kRealTopFreeM = 2.2f;
-constexpr float kCameraFreeM = 0.7f;     // from the camera to a wall of a Real Box
+constexpr float kCameraFreeM = 0.7f;     // from the camera to a wall of a room
+constexpr float kBacklightUpM = 0.3f;    // above the head of the subject
+constexpr float kHeadDownM = 0.15f;      // from the top of the subject to the middle of its head
+constexpr float kMaskFreeM = 0.9f;       // from the subject to a mask
+constexpr float kMaskSideDeg = 55.0f;    // from the camera to the light of a mask: its edge stays out of a portrait
+constexpr float kBeamSlope = 0.15f;      // the beam of a mask goes down
 
 constexpr Element Make(std::uint8_t preset, bool lightOn, float width, float depth, float height, float hue,
                        float saturation, float brightness, float intensity) {
@@ -51,7 +56,7 @@ constexpr Element Make(std::uint8_t preset, bool lightOn, float width, float dep
 
 constexpr Preset kPresets[] = {
     { "Plain Wall", "plain_wall", Shape::Wall, Make(0, false, 6.0f, 0.2f, 3.5f, 0.0f, 0.0f, 0.5f, kFullGlow) },
-    { "LED Wall", "led_wall", Shape::Wall, Make(1, true, 6.0f, 0.2f, 3.5f, 285.0f, 0.9f, 0.8f, kFullGlow) },
+    { "LED Wall", "led_wall", Shape::LedWall, Make(1, true, 6.0f, 0.2f, 3.5f, 285.0f, 0.9f, 0.55f, 2000.0f) },
     { "Studio Cove", "studio_cove", Shape::Cove, Make(2, false, 8.0f, 6.0f, 4.0f, 0.0f, 0.0f, 0.75f, kFullGlow) },
     { "Black Box", "black_box", Shape::Box, Make(3, false, 5.0f, 5.0f, 3.5f, 0.0f, 0.0f, 0.0f, kFullGlow) },
     { "Colour Box", "colour_box", Shape::Box, Make(4, true, 5.0f, 5.0f, 3.5f, 335.0f, 0.75f, 0.6f, 5.0f) },
@@ -59,6 +64,16 @@ constexpr Preset kPresets[] = {
     { "Cylinder", "cylinder", Shape::Cylinder, Make(6, true, 6.0f, 6.0f, 4.0f, 28.0f, 0.85f, 0.6f, 6.0f) },
     { "Dome", "dome", Shape::Dome, Make(7, true, 8.0f, 8.0f, 4.5f, 230.0f, 0.7f, 0.55f, 6.0f) },
     { "Real Box", "real_box", Shape::RealBox, Make(8, false, 6.0f, 6.0f, 4.0f, 0.0f, 0.0f, 0.5f, kFullGlow) },
+    { "Obsidian Box", "obsidian_box", Shape::ObsidianBox, Make(9, false, 6.0f, 6.0f, 4.0f, 0.0f, 0.0f, 0.0f, 2000.0f) },
+    { "Light Wall", "light_wall", Shape::LightWall, Make(10, true, 6.0f, 0.2f, 3.5f, 0.0f, 0.0f, 0.65f, 10000.0f) },
+    { "Backlight", "backlight", Shape::Backlight, Make(11, true, 1.2f, 0.2f, 2.2f, 30.0f, 0.15f, 1.0f, 20000.0f) },
+    { "LED Rectangle", "led_rectangle", Shape::LedRectangle, Make(12, true, 2.0f, 0.2f, 1.75f, 0.0f, 0.0f, 0.45f, 5000.0f) },
+    { "LED Square", "led_square", Shape::LedSquare, Make(13, true, 1.5f, 0.2f, 1.75f, 0.0f, 0.0f, 0.45f, 5000.0f) },
+    { "LED Ring", "led_ring", Shape::LedRing, Make(14, true, 2.0f, 0.2f, 1.75f, 0.0f, 0.0f, 0.45f, 5000.0f) },
+    { "Shadow Blinds", "shadow_blinds", Shape::ShadowBlinds, Make(15, true, 1.8f, 1.8f, 1.9f, 30.0f, 0.3f, 0.5f, 3000.0f) },
+    { "Shadow Window", "shadow_window", Shape::ShadowWindow, Make(16, true, 1.2f, 1.8f, 1.9f, 30.0f, 0.3f, 0.5f, 3000.0f) },
+    { "Shadow Leaves", "shadow_leaves", Shape::ShadowLeaves, Make(17, true, 2.4f, 1.8f, 1.9f, 30.0f, 0.3f, 0.5f, 3000.0f) },
+    { "Light Tubes", "light_tubes", Shape::LightTubes, Make(18, true, 1.331f, 0.2f, 1.75f, 0.0f, 0.0f, 0.45f, 5000.0f) },
 };
 constexpr int kPresetCount = static_cast<int>(std::size(kPresets));
 
@@ -97,6 +112,20 @@ void Footprint(const Subject& subject, float headingDeg, float& width, float& de
     const float s = std::fabs(std::sin(turn));
     width = c * w + s * d;
     depth = s * w + c * d;
+}
+
+// A mask between the subject and its lamp. `headingDeg` = from the subject to the lamp. Returns how far it stands.
+float PlaceMask(Element& e, float headingDeg, const Subject& subject) noexcept {
+    float width = 0.0f;
+    float depth = 0.0f;
+    Footprint(subject, headingDeg, width, depth);
+    const float away = 0.5f * depth + kMaskFreeM;
+    const Axes axes = AxesOf(headingDeg);
+    e.headingDeg = std::remainder(headingDeg, 360.0f);
+    e.pos[0] = Finite(subject.pos[0], 0.0f) + away * axes.away[0];
+    e.pos[1] = Finite(subject.pos[1], 0.0f) + away * axes.away[1];
+    e.pos[2] = Finite(subject.pos[2], 0.0f);
+    return away;
 }
 
 struct Point {
@@ -199,7 +228,7 @@ Shape ShapeOf(const Element& e) noexcept {
 }
 
 bool IsBackground(Shape shape) noexcept {
-    return shape == Shape::Wall || shape == Shape::Cove;
+    return shape == Shape::Wall || shape == Shape::Cove || IsLitWall(shape);
 }
 
 float CoveRadius(const Element& e) noexcept {
@@ -209,11 +238,14 @@ float CoveRadius(const Element& e) noexcept {
 Element Sanitize(Element e) noexcept {
     if (e.preset >= kPresetCount) e.preset = 0;
     const Element& def = kPresets[e.preset].element;
-    const bool real = ShapeOf(e) == Shape::RealBox;
+    const bool real = IsRoom(ShapeOf(e));
     for (int i = 0; i < 3; ++i) {
         e.pos[i] = Finite(e.pos[i], 0.0f);
         e.size[i] = InRange(e.size[i], real ? kMinRealBoxM : kMinSizeM, real ? kMaxRealBoxM : kMaxSizeM, def.size[i]);
     }
+    if (IsLedPanel(ShapeOf(e))) e.size[0] = (std::min)(e.size[0], kMaxLedPanelM);
+    if (ShapeOf(e) == Shape::LightTubes) e.size[0] = LedPanelOf(Shape::LightTubes).wide; // its tubes do not grow with it
+    if (IsMask(ShapeOf(e))) e.size[0] = (std::min)(e.size[0], kMaxMaskM);
     e.headingDeg = Finite(e.headingDeg, 0.0f);
     e.hue = std::fmod(Finite(e.hue, def.hue), 360.0f);
     if (e.hue < 0.0f) e.hue += 360.0f;
@@ -222,6 +254,7 @@ Element Sanitize(Element e) noexcept {
     e.brightness = InRange(e.brightness, 0.0f, 1.0f, def.brightness);
     e.intensity = InRange(e.intensity, 0.0f, kMaxIntensity, def.intensity);
     e.range = InRange(e.range, 1.0f, 50.0f, def.range);
+    e.tiltDeg = InRange(e.tiltDeg, -90.0f, 90.0f, 0.0f);
     return e;
 }
 
@@ -245,6 +278,13 @@ void FitAround(Element& e, const Camera& camera, const Subject& subject) noexcep
     float depth = 0.0f;
     Footprint(subject, yaw, width, depth);
     const float tall = InRange(subject.size[2], 0.0f, kMaxSizeM, Subject{}.size[2]);
+    if (IsMask(shape)) {
+        e.size[2] = tall - kHeadDownM + kBeamSlope * PlaceMask(e, yaw + 180.0f + kMaskSideDeg, subject);
+        const Mask mask = MaskOf(shape);
+        if (shape == Shape::ShadowWindow) e.size[2] += 0.25f * mask.high / mask.wide * e.size[0];
+        e = Sanitize(e);
+        return;
+    }
     float shift = 0.0f; // of the element away from the subject
     float shiftRight = 0.0f;
 
@@ -276,7 +316,7 @@ void FitAround(Element& e, const Camera& camera, const Subject& subject) noexcep
         } else {
             shift = 0.5f * depth + gap;
         }
-    } else if (shape == Shape::RealBox) {
+    } else if (IsRoom(shape)) {
         // Each side at the largest of: free space of the subject, camera. `toCamera` = right, away and up.
         const float dx = Finite(camera.pos[0], 0.0f) - Finite(subject.pos[0], 0.0f);
         const float dy = Finite(camera.pos[1], 0.0f) - Finite(subject.pos[1], 0.0f);
@@ -294,6 +334,12 @@ void FitAround(Element& e, const Camera& camera, const Subject& subject) noexcep
         fit(0.5f * width, toCamera[0], e.size[0], shiftRight);
         fit(0.5f * depth, toCamera[1], e.size[1], shift);
         e.size[2] = (std::max)(tall + kRealTopFreeM, toCamera[2] + kCameraFreeM);
+    } else if (shape == Shape::Backlight) {
+        shift = 0.5f * depth + kBehindM;
+        e.size[2] = tall + kBacklightUpM;
+    } else if (IsLedPanel(shape)) {
+        shift = 0.5f * depth + kBehindM;
+        e.size[2] = tall - kHeadDownM;
     } else {
         // The free space is a box. A cylinder and a dome are sized to hold its corners.
         const float spread = shape == Shape::Cylinder ? std::sqrt(2.0f) : shape == Shape::Dome ? std::sqrt(3.0f) : 1.0f;
@@ -321,7 +367,7 @@ bool Apply(Stage& stage, const Request& request, const Camera& camera, const Sub
         FitAround(e, camera, subject);
         stage.elements[static_cast<std::size_t>(count)] = e;
         stage.count = count + 1;
-        stage.darkWorld = stage.darkWorld || ShapeOf(e) == Shape::RealBox;
+        stage.darkWorld = stage.darkWorld || IsRoom(ShapeOf(e));
         return true;
     }
     if (request.index < 0 || request.index >= count) return false;
@@ -335,6 +381,10 @@ bool Apply(Stage& stage, const Request& request, const Camera& camera, const Sub
             stage.count = count - 1;
             return true;
         case Op::LineUp: {
+            if (IsMask(ShapeOf(e))) {
+                (void)PlaceMask(e, Finite(camera.yawDeg, 0.0f) + 180.0f, subject);
+                break;
+            }
             const Axes axes = AxesOf(camera.yawDeg);
             const float camX = Finite(camera.pos[0], 0.0f);
             const float camY = Finite(camera.pos[1], 0.0f);
@@ -395,7 +445,18 @@ void LightNodes(const Element& element, std::vector<s6::lights::SpotCascadeNode>
 
     Nodes nodes;
     const Shape shape = ShapeOf(e);
-    if (shape == Shape::Wall) {
+    if (IsMask(shape) || shape == Shape::LightTubes) return;
+    if (shape == Shape::Backlight) {
+        nodes.Add(-0.5f * e.size[0], 0.0f, e.size[2]);
+        nodes.Add(0.5f * e.size[0], 0.0f, e.size[2]);
+    } else if (IsLedPanel(shape)) {
+        // Behind the body, as for a lit wall: in front of it the lamp leaves a round spot.
+        nodes.Add(0.0f, kLightGapM + kLedPanelBackM * e.size[0] / LedPanelOf(shape).wide, e.size[2]);
+    } else if (IsLitWall(shape)) {
+        // Behind the panels, where the lamp leaves no spot on them. These lamps go through objects. The body of a panel
+        // grows with its scale: seen in the game, 15 cm is enough for a wall of 8 m and not for one of 12 m.
+        WallNodes(nodes, e.size[0], kLightGapM * (1.0f + e.size[0] / 6.0f), 0.0f, e.size[2]);
+    } else if (shape == Shape::Wall) {
         WallNodes(nodes, e.size[0], -kLightGapM, 0.0f, e.size[2]);
     } else if (shape == Shape::Cove) {
         // Only the flat part of the wall, above the curve.
@@ -420,30 +481,144 @@ void LightNodes(const Element& element, std::vector<s6::lights::SpotCascadeNode>
     }
 }
 
-std::vector<Panel> RealBoxPanels(const Stage& stage) {
+bool MaskLight(const Element& element, s6::lights::StudioLight& out) noexcept {
+    const Element e = Sanitize(element);
+    const Shape shape = ShapeOf(e);
+    if (!IsMask(shape) || !e.enabled || !e.lightOn || e.intensity <= 0.0f) return false;
+    const Mask mask = MaskOf(shape);
+    const Axes axes = AxesOf(e.headingDeg);
+    out = {};
+    out.type = s6::lights::LightType::Spot;
+    out.castShadows = true;
+    out.pos[0] = e.pos[0] + e.size[1] * axes.away[0];
+    out.pos[1] = e.pos[1] + e.size[1] * axes.away[1];
+    out.pos[2] = e.pos[2] + e.size[2] + e.size[1] * kBeamSlope;
+    out.dirYawDeg = e.headingDeg + 180.0f;
+    out.dirPitchDeg = -RadToDeg(std::atan(kBeamSlope));
+    out.useKelvin = false;
+    HueToLinearRgb(e.hue, e.saturation, out.rgb);
+    out.intensity = e.intensity;
+    out.range = e.range;
+    const float half = 0.5f * e.size[0] * (std::min)(1.0f, mask.high / mask.wide);
+    out.outerConeDeg = std::clamp(RadToDeg(std::atan2(half, e.size[1])), 2.0f, 80.0f);
+    out.innerConeDeg = 0.8f * out.outerConeDeg;
+    return true;
+}
+
+float PanelPower(float brightness) noexcept {
+    const float b = InRange(brightness, 0.0f, 1.0f, 0.0f);
+    return b <= 0.0f ? 0.0f : std::pow(10.0f, 4.0f * b);
+}
+
+std::vector<Panel> GamePanels(const Stage& stage) {
     constexpr float kOverlapM = 0.25f; // of two walls at a corner
     constexpr float kSinkM = 1.0f;     // the walls go into the ground, which is never flat
     constexpr float kFloorUpM = 0.02f; // the floor covers the ground
+    constexpr float kBlackUpM = 0.08f; // seen in the game: rough asphalt still comes through a black floor at 5 cm
     constexpr float kHalfTurn = 3.14159265f;
+    constexpr float kQuarterTurn = 0.5f * kHalfTurn;
     std::vector<Panel> out;
     for (int i = 0; stage.visible && i < Count(stage); ++i) {
         const Element e = Sanitize(stage.elements[static_cast<std::size_t>(i)]);
-        if (!e.enabled || ShapeOf(e) != Shape::RealBox) continue;
-        // One scale for the six: the panel is square and the game scales it evenly.
-        const float side = (std::max)({ e.size[0], e.size[1], e.size[2] + kSinkM }) + 2.0f * kOverlapM;
+        const Shape shape = ShapeOf(e);
+        if (!e.enabled) continue;
         const Axes axes = AxesOf(e.headingDeg);
         const float yaw = DegToRad(e.headingDeg);
-        const auto add = [&](float right, float away, float up, float pitch, float turn) {
-            out.push_back({ { e.pos[0] + right * axes.right[0] + away * axes.away[0],
-                              e.pos[1] + right * axes.right[1] + away * axes.away[1], e.pos[2] + up },
-                            pitch, yaw + turn, side / kPanelM });
+        const float w = e.size[0];
+        const float d = e.size[1];
+        const float h = e.size[2];
+        // right, away and up from the middle of the base
+        const auto add = [&](std::uint64_t model, float right, float away, float up, float pitch, float turn, float scale) {
+            Panel p{};
+            p.model = model;
+            p.pos[0] = e.pos[0] + right * axes.right[0] + away * axes.away[0];
+            p.pos[1] = e.pos[1] + right * axes.right[1] + away * axes.away[1];
+            p.pos[2] = e.pos[2] + up;
+            p.pitchRad = pitch;
+            p.yawRad = yaw + turn;
+            p.scale = scale;
+            out.push_back(p);
         };
-        add(0.0f, -0.5f * e.size[1], -kSinkM, 0.0f, 0.0f);
-        add(0.0f, 0.5f * e.size[1], -kSinkM, 0.0f, kHalfTurn);
-        add(-0.5f * e.size[0], 0.0f, -kSinkM, 0.0f, -0.5f * kHalfTurn);
-        add(0.5f * e.size[0], 0.0f, -kSinkM, 0.0f, 0.5f * kHalfTurn);
-        add(0.0f, -0.5f * side, e.size[2], -0.5f * kHalfTurn, 0.0f);
-        add(0.0f, 0.5f * side, kFloorUpM, 0.5f * kHalfTurn, 0.0f);
+        const auto shine = [&] { // the last one
+            HueToLinearRgb(e.hue, e.saturation, out.back().glow);
+            out.back().power = (std::max)(PanelPower(e.brightness), 1e-3f); // 0 would leave it as it was
+        };
+        if (shape == Shape::RealBox) {
+            // One scale for the six: the panel is square and the game scales it evenly.
+            const float side = (std::max)({ w, d, h + kSinkM }) + 2.0f * kOverlapM;
+            const float scale = side / kPanelM;
+            add(kConcreteModel, 0.0f, -0.5f * d, -kSinkM, 0.0f, 0.0f, scale);
+            add(kConcreteModel, 0.0f, 0.5f * d, -kSinkM, 0.0f, kHalfTurn, scale);
+            add(kConcreteModel, -0.5f * w, 0.0f, -kSinkM, 0.0f, -kQuarterTurn, scale);
+            add(kConcreteModel, 0.5f * w, 0.0f, -kSinkM, 0.0f, kQuarterTurn, scale);
+            add(kConcreteModel, 0.0f, -0.5f * side, h, -kQuarterTurn, 0.0f, scale);
+            add(kConcreteModel, 0.0f, 0.5f * side, kFloorUpM, kQuarterTurn, 0.0f, scale);
+        } else if (shape == Shape::ObsidianBox) {
+            // The smallest half ellipse that holds the corners of a rectangle, and a little more
+            const auto scaleFor = [](float wide, float high) {
+                return 1.06f * std::hypot(0.5f * wide / kDoorHalfM, high / kDoorHighM);
+            };
+            // The door has its origin at one end of its foot, not in the middle. `x`, `y` = where that middle must be, on
+            // the axes right and away, and (cx, cy) the axis of the foot.
+            const auto door = [&](float x, float y, float up, float cx, float cy, float pitch, float turn, float scale) {
+                const float half = (kDoorX + kDoorHalfM) * scale;
+                add(kObsidianModel, x - cx * half, y - cy * half, up, pitch, turn, scale);
+            };
+            const auto wall = [&](float x, float y, float wide, float turn) {
+                const float scale = scaleFor(wide, h + kSinkM);
+                door(x, y, -kSinkM - kDoorZ * scale, std::cos(turn), std::sin(turn), 0.0f, turn, scale);
+            };
+            wall(0.0f, -0.5f * d, w, 0.0f);
+            wall(0.0f, 0.5f * d, w, kHalfTurn);
+            wall(-0.5f * w, 0.0f, d, -kQuarterTurn);
+            wall(0.5f * w, 0.0f, d, kQuarterTurn);
+            const float flat = scaleFor(w, d);
+            const float foot = 0.5f * d + kDoorZ * flat;
+            door(0.0f, -foot, h, 1.0f, 0.0f, -kQuarterTurn, 0.0f, flat);
+            door(0.0f, foot, kBlackUpM, 1.0f, 0.0f, kQuarterTurn, 0.0f, flat);
+            out.back().solid = true; // else the shoes sink into the black
+        } else if (IsLitWall(shape)) {
+            constexpr float kTileM = 2.0f; // about: a real wall is made of cabinets, and the LEDs stay small
+            constexpr int kMaxAcross = 5;
+            constexpr int kMaxDown = 5;
+            constexpr float kLap = 0.99f;    // a row covers the edge of the one below, else the joint shows
+            constexpr float kStepM = 0.004f; // which stands a little behind
+            const bool led = shape == Shape::LedWall;
+            const float ratio = led ? 1.0f : kLightHighM / kLightWideM;
+            const int columns = led ? std::clamp(static_cast<int>(std::lround(w / kTileM)), 1, kMaxAcross) : 1;
+            // A narrow tower gets wider rather than many objects.
+            const float wide = (std::max)(w / static_cast<float>(columns), h / (kLap * ratio * static_cast<float>(kMaxDown)));
+            const float high = wide * ratio;
+            const float pitch = led ? high : kLap * high; // the joint of the LEDs is one more dark line of their grid
+            const int rows = std::clamp(static_cast<int>(std::ceil(h / pitch - 1e-3f)), 1, kMaxDown);
+            for (int row = 0; row < rows; ++row) {
+                for (int column = 0; column < columns; ++column) {
+                    add(led ? kLedModel : kLightModel,
+                        wide * (static_cast<float>(column) + 0.5f - 0.5f * static_cast<float>(columns)),
+                        led ? 0.0f : kStepM * static_cast<float>(row), h - 0.5f * high - pitch * static_cast<float>(row),
+                        kQuarterTurn, 0.0f, wide / (led ? kLedM : kLightWideM));
+                    shine();
+                }
+            }
+        } else if (IsLedPanel(shape)) {
+            const LedPanel panel = LedPanelOf(shape);
+            add(panel.model, 0.0f, 0.0f, h, kQuarterTurn, 0.0f, w / panel.wide);
+            shine();
+            if (shape == Shape::LightTubes) {
+                out.back().lamps = true;
+                out.back().power = e.lightOn ? 1e-3f * e.intensity : 0.0f; // seen in the game: 5 lights the ground well
+            }
+        } else if (IsMask(shape)) {
+            // It turns around its middle, not around the origin of the model.
+            const Mask mask = MaskOf(shape);
+            const float scale = w / mask.wide;
+            const float tilt = DegToRad(e.tiltDeg);
+            const float c = std::cos(tilt) * scale;
+            const float s = std::sin(tilt) * scale;
+            add(mask.model, -(c * mask.middle[0] + s * mask.middle[2]), -scale * mask.middle[1],
+                h - (c * mask.middle[2] - s * mask.middle[0]), 0.0f, 0.0f, scale);
+            out.back().rollRad = tilt;
+        }
     }
     return out;
 }
@@ -466,6 +641,7 @@ std::string ToJsonText(const Stage& stage) {
             {"brightness", e.brightness},
             {"intensity", e.intensity},
             {"range", e.range},
+            {"tilt", e.tiltDeg},
         });
     }
     return json{{"visible", stage.visible}, {"darkWorld", stage.darkWorld}, {"elements", std::move(elements)}}.dump();
@@ -505,6 +681,7 @@ Stage FromJsonText(const std::string& text) {
         e.brightness = Number(j, "brightness", e.brightness);
         e.intensity = Number(j, "intensity", e.intensity);
         e.range = Number(j, "range", e.range);
+        e.tiltDeg = Number(j, "tilt", e.tiltDeg);
         stage.elements[static_cast<std::size_t>(stage.count++)] = Sanitize(e);
     }
     return stage;
@@ -533,12 +710,12 @@ Frame BuildFrame(const Stage& stage, const Camera& camera) noexcept {
 
     for (int i = 0; i < Count(stage); ++i) {
         const Element e = Sanitize(stage.elements[static_cast<std::size_t>(i)]);
-        if (!e.enabled || ShapeOf(e) == Shape::RealBox) continue;
+        if (!e.enabled || !IsDrawn(ShapeOf(e))) continue;
         GpuElement& gpu = frame.elements[frame.count++];
         float rgb[3]{};
         HueToLinearRgb(e.hue, e.saturation, rgb);
         const float matte = std::pow(e.brightness, 2.2f);
-        const float glow = e.lightOn ? e.intensity / kFullGlow : 0.0f;
+        const float glow = e.lightOn ? (std::min)(e.intensity, kMaxDrawnGlow) / kFullGlow : 0.0f;
         for (int c = 0; c < 3; ++c) {
             gpu.place[c] = e.pos[c] - camera.pos[c];
             gpu.colour[c] = rgb[c] * matte;

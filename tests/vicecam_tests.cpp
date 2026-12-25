@@ -16,6 +16,7 @@
 #include "rage/photo_cam.h"
 #include "rage/rage_runtime.h"
 #include "rage/script_scheduler.h"
+#include "rage/shadow_light.h"
 #include "rage/time_fold.h"
 #include "rage/vise_sdk.h"
 #include "rage_cam_session.h"
@@ -33,6 +34,8 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <optional>
+#include <utility>
 #include <vector>
 
 VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info);
@@ -293,6 +296,33 @@ void TestScriptTickSchedulerAndPin() {
     CHECK(sched.richPin.Observe(t0 + std::chrono::milliseconds(5), interval, 0x1234u, true) ==
           vc::rage::RichThreadPin::Gate::Proceed);
 
+    // One tick per frame, the short frame after a slow one too: without a tick, our lamps go out for that frame, and
+    // two may draw them twice. The script passes once per frame while time is held, more often otherwise.
+    for (const int passes : { 1, 3 }) {
+        vc::rage::ScriptTickScheduler frames;
+        frames.Reset(vc::rage::ScriptTickScheduler::kRuntimeInterval);
+        int ticks = 0;
+        const auto call = [&](int ms, uintptr_t thread) { // same order as ScriptTickDetour
+            const Clock::time_point now = t0 + std::chrono::milliseconds(ms);
+            const bool due = !frames.initializedClock || now >= frames.nextTick;
+            if (frames.richPin.Observe(now, frames.tickInterval, thread, due) == vc::rage::RichThreadPin::Gate::Proceed && due) {
+                const auto decision = frames.Evaluate(now, true, true, true, true);
+                frames.richPin.NoteProbed(now, thread, true);
+                if (vc::rage::IsDispatchDecision(decision)) {
+                    (void)frames.CommitDispatch(now);
+                    ++ticks;
+                }
+            }
+        };
+        for (const int start : { 0, 16, 41, 49, 65 }) { // 25 ms, then 8 ms
+            for (int pass = 0; pass < passes; ++pass) {
+                call(start + pass, 0x1234u);
+            }
+            call(start + 5, 0x5678u); // another script of the same frame
+        }
+        CHECK(ticks == 5);
+    }
+
     // ProgramTaskFlagsCache maps (program, rangeCount) accurately and invalidates when rangeCount changes.
     vc::rage::ProgramTaskFlagsCache<4> cache;
     int scans = 0;
@@ -453,6 +483,7 @@ struct MockWorld {
     int loadSceneStops = 0;
     vise::NativeHandle npcHandle{ 0xEEE555ULL, 0xFFF666ULL };
     bool npcExists = false;
+    std::optional<vise::Vec3> npcPos; // else with the player
     bool npcFrozen = false;
     bool npcVisible = true;
     int closestPedCalls = 0;
@@ -496,8 +527,12 @@ struct MockWorld {
         vise::Vec3 pos{};
         vise::Vec3 rot{};
         float scale = 1.0f;
+        float seenAtScale = 1.0f; // when it last moved: a paused game looks at the size only then
         bool solid = true;
         int owner = 0;
+        uint64_t model = 0u; // 0 = any
+        int32_t lamp[3]{ -1, -1, -1 };
+        float lampPower = -1.0f;
     };
     std::vector<Prop> props; // objects, ours and those of the game
     int script = 0;          // our tick runs in one script of the game, then in another
@@ -560,7 +595,8 @@ vise_status_t VISE_CALL MockInvokeNative(void* user, uint64_t hash, vise_native_
         const float radius = std::bit_cast<float>(static_cast<uint32_t>(ctx->args[2]));
         ctx->return_count = 2u;
         for (const MockWorld::Prop& p : m->props) {
-            if (std::hypot(p.pos.x - at.x, p.pos.y - at.y, p.pos.z - at.z) <= radius) {
+            if (std::hypot(p.pos.x - at.x, p.pos.y - at.y, p.pos.z - at.z) <= radius &&
+                (p.model == 0u || p.model == ctx->args[3])) {
                 ctx->returns[0] = p.handle.lo;
                 ctx->returns[1] = p.handle.hi;
             }
@@ -582,13 +618,24 @@ vise_status_t VISE_CALL MockInvokeNative(void* user, uint64_t hash, vise_native_
         return VISE_OK;
     }
     if (hash == N::ENTITY::SET_ENTITY_COORDS_NO_OFFSET || hash == N::ENTITY::SET_ENTITY_ROTATION ||
-        hash == N::OBJECT::_SET_OBJECT_SCALE || hash == N::ENTITY::SET_ENTITY_COLLISION) {
+        hash == N::OBJECT::_SET_OBJECT_SCALE || hash == N::ENTITY::SET_ENTITY_COLLISION ||
+        hash == N::GRAPHICS::_SET_LIGHTS_COLOR_FOR_ENTITY || hash == N::GRAPHICS::_SET_LIGHTS_INTENSITY_FOR_ENTITY) {
         for (MockWorld::Prop& p : m->props) {
             if (p.handle.lo != ctx->args[0] || p.handle.hi != ctx->args[1]) continue;
-            if (hash == N::ENTITY::SET_ENTITY_COORDS_NO_OFFSET && ctx->arg_count == 8u) p.pos = UnpackVec3Args(ctx->args + 2);
+            if (hash == N::ENTITY::SET_ENTITY_COORDS_NO_OFFSET && ctx->arg_count == 8u) {
+                const vise::Vec3 to = UnpackVec3Args(ctx->args + 2);
+                if (to.x != p.pos.x || to.y != p.pos.y || to.z != p.pos.z) p.seenAtScale = p.scale;
+                p.pos = to;
+            }
             if (hash == N::ENTITY::SET_ENTITY_ROTATION && ctx->args[4] == 2u) p.rot = UnpackVec3Args(ctx->args + 2);
             if (hash == N::OBJECT::_SET_OBJECT_SCALE) p.scale = std::bit_cast<float>(static_cast<uint32_t>(ctx->args[2]));
             if (hash == N::ENTITY::SET_ENTITY_COLLISION) p.solid = ctx->args[2] != 0u;
+            for (int i = 0; hash == N::GRAPHICS::_SET_LIGHTS_COLOR_FOR_ENTITY && i < 3; ++i) {
+                p.lamp[i] = static_cast<int32_t>(ctx->args[2 + i]);
+            }
+            if (hash == N::GRAPHICS::_SET_LIGHTS_INTENSITY_FOR_ENTITY) {
+                p.lampPower = std::bit_cast<float>(static_cast<uint32_t>(ctx->args[2]));
+            }
         }
         return VISE_OK;
     }
@@ -640,7 +687,8 @@ vise_status_t VISE_CALL MockInvokeNative(void* user, uint64_t hash, vise_native_
     if (hash == N::ENTITY::GET_ENTITY_COORDS) {
         const vise::NativeHandle h{ ctx->args[0], ctx->args[1] };
         const bool isVeh = (h.lo == m->vehHandle.lo && h.hi == m->vehHandle.hi);
-        PackVec3Returns(ctx, isVeh ? m->vehPos : m->pedPos);
+        const bool isNpc = (h.lo == m->npcHandle.lo && h.hi == m->npcHandle.hi);
+        PackVec3Returns(ctx, isVeh ? m->vehPos : isNpc ? m->npcPos.value_or(m->pedPos) : m->pedPos);
         return VISE_OK;
     }
     if (hash == N::ENTITY::FREEZE_ENTITY_POSITION) {
@@ -1346,10 +1394,26 @@ struct FakeWalls {
     static inline bool answers = true;
     static inline int requests = 0;
     static inline vise::Vec3 at{};
+    static inline uint64_t model = 0u;
+    // The material of the LED model: every object shares it. The game drops it with the last object.
+    static inline vc::rage::material::Look material{};
+    static inline int writes = 0;
+    static inline bool drawn = true;
 
-    static bool Request(uint64_t model, const vise::Vec3& pos) noexcept {
-        if (pending || model != vc::RealBox::kWallModel) return false;
+    static bool Read(const vise::NativeHandle&, vc::rage::material::Look& out) noexcept {
+        if (drawn) out = material;
+        return drawn;
+    }
+    static bool Write(const vise::NativeHandle&, const vc::rage::material::Look& look) noexcept {
+        ++writes;
+        material = look;
+        return true;
+    }
+
+    static bool Request(uint64_t wanted, const vise::Vec3& pos) noexcept {
+        if (pending || wanted == 0u) return false;
         pending = true;
+        model = wanted;
         ++requests;
         at = pos;
         return true;
@@ -1361,6 +1425,7 @@ struct FakeWalls {
         pending = false;
         world->props.push_back({ { 0x5000u + static_cast<uint64_t>(requests), 2u }, at });
         world->props.back().owner = world->script;
+        world->props.back().model = model;
         return State::Ready;
     }
 };
@@ -1391,7 +1456,7 @@ void TestRealBoxWalls() {
     env.park = { 0.0f, 40.0f, 70.0f };
     const auto run = [&](int ticks) {
         bool changed = false;
-        for (int i = 0; i < ticks; ++i) changed = box.Step(&host, env, s6::stage::RealBoxPanels(stage));
+        for (int i = 0; i < ticks; ++i) changed = box.Step(&host, env, s6::stage::GamePanels(stage));
         return changed;
     };
 
@@ -1401,13 +1466,13 @@ void TestRealBoxWalls() {
     env.open = true;
     CHECK(!run(20) && box.Standing() == 6 && world.props.size() == 7u);
     const auto inPlace = [&] {
-        const auto wanted = s6::stage::RealBoxPanels(stage);
+        const auto wanted = s6::stage::GamePanels(stage);
         bool same = world.props.size() == wanted.size() + 1u;
         for (size_t i = 0; same && i < wanted.size(); ++i) {
             const MockWorld::Prop& p = world.props[i + 1u];
             same = Near(p.pos.x, wanted[i].pos[0]) && Near(p.pos.y, wanted[i].pos[1]) && Near(p.pos.z, wanted[i].pos[2]) &&
-                   Near(p.rot.x, wanted[i].pitchRad) && Near(p.rot.z, wanted[i].yawRad) && Near(p.scale, wanted[i].scale) &&
-                   !p.solid;
+                   Near(p.rot.x, wanted[i].pitchRad) && Near(p.rot.y, wanted[i].rollRad) && Near(p.rot.z, wanted[i].yawRad) && Near(p.scale, wanted[i].scale) &&
+                   Near(p.seenAtScale, p.scale) && p.model == wanted[i].model && p.solid == wanted[i].solid;
         }
         return same;
     };
@@ -1417,6 +1482,8 @@ void TestRealBoxWalls() {
     stage.elements[0].size[0] = 9.0f;
     stage.elements[0].headingDeg = 40.0f;
     CHECK(run(1) && inPlace() && !run(1) && FakeWalls::requests == 6);
+    stage.elements[0].size[2] = 13.0f; // the four sides get a new scale and stay where they are
+    CHECK(run(1) && inPlace());
 
     // The game removes a wall: it comes back.
     world.props.erase(world.props.begin() + 3);
@@ -1440,16 +1507,8 @@ void TestRealBoxWalls() {
     CHECK(!FakeWalls::pending && box.Standing() == 0 && world.props.size() == 1u);
     CHECK(box.TakeNotice() == nullptr);
 
-    // A cutscene removes them at once.
-    stage.visible = true;
-    (void)run(20);
-    CHECK(box.Standing() == 6);
-    env.cutscene = true;
-    (void)run(1);
-    CHECK(box.Standing() == 0 && world.props.size() == 1u);
-    env.cutscene = false;
-
     // The game never answers: say so once and stop asking the world to run.
+    stage.visible = true;
     FakeWalls::answers = false;
     CHECK(run(50));
     CHECK(!run(60) && box.TakeNotice() != nullptr);
@@ -1461,6 +1520,270 @@ void TestRealBoxWalls() {
     stage.visible = true;
     (void)run(20);
     CHECK(box.Standing() == 6);
+
+    // Concrete becomes obsidian: no wall of the old model stays.
+    stage.elements[0].preset = static_cast<std::uint8_t>(s6::stage::PresetFromId("obsidian_box"));
+    (void)run(30);
+    CHECK(box.Standing() == 6 && inPlace());
+
+    // An LED wall next to it. Its colour is written once for all its panels, and moves nothing.
+    FakeWalls::material.fill({ { 1.0f, 1.0f, 1.0f }, 1.0f });
+    FakeWalls::material[1].power = 628.0f;
+    const vc::rage::material::Look before = FakeWalls::material;
+    box.painter = { &FakeWalls::Read, &FakeWalls::Write };
+    const auto addLed = [&] {
+        s6::stage::Request r{};
+        r.value = s6::stage::PresetFromId("led_wall");
+        return s6::stage::Apply(stage, r, {}, {});
+    };
+    CHECK(addLed());
+    FakeWalls::writes = 0;
+    (void)run(200);
+    const size_t panels = s6::stage::GamePanels(stage).size();
+    CHECK(panels > 7u && static_cast<size_t>(box.Standing()) == panels && inPlace() && FakeWalls::writes == 1);
+    s6::stage::Element& led = stage.elements[1];
+    CHECK(Near(FakeWalls::material[0].power, s6::stage::PanelPower(led.brightness)));
+    led.hue = 120.0f;
+    led.saturation = 1.0f;
+    CHECK(!run(1) && FakeWalls::writes == 2 && Near(FakeWalls::material[0].rgb[1], 1.0f) && Near(FakeWalls::material[0].rgb[0], 0.0f));
+
+    // Two colours for one model: the first one stays, nothing blinks.
+    CHECK(addLed());
+    stage.elements[2].hue = 0.0f;
+    (void)run(200);
+    CHECK(FakeWalls::writes == 2 && Near(FakeWalls::material[0].rgb[1], 1.0f));
+
+    // A ring is another model: it gets a colour of its own, once.
+    s6::stage::Request ring{};
+    ring.value = s6::stage::PresetFromId("led_ring");
+    CHECK(s6::stage::Apply(stage, ring, {}, {}));
+    (void)run(50);
+    CHECK(FakeWalls::writes == 3 && Near(FakeWalls::material[0].rgb[1], 1.0f) && Near(FakeWalls::material[0].rgb[0], 1.0f));
+    CHECK(s6::stage::Apply(stage, { s6::stage::Op::Remove, 3 }, {}, {}));
+    (void)run(5);
+
+    // Two frames of tubes: each has its own colour, in whole numbers, and no material is touched.
+    s6::stage::Request tubes{};
+    tubes.value = s6::stage::PresetFromId("light_tubes");
+    CHECK(s6::stage::Apply(stage, tubes, {}, {}) && s6::stage::Apply(stage, tubes, {}, {}));
+    const size_t lit = static_cast<size_t>(stage.count) - 1u;
+    const int painted = FakeWalls::writes;
+    stage.elements[lit].hue = 30.0f; // orange = 255, 128, 0
+    stage.elements[lit].saturation = 1.0f;
+    stage.elements[lit].intensity = 5000.0f;
+    stage.elements[lit - 1u].lightOn = false;
+    (void)run(50);
+    const MockWorld::Prop& orange = world.props.back();
+    const MockWorld::Prop& off = world.props[world.props.size() - 2u];
+    CHECK(orange.lamp[0] == 255 && std::abs(orange.lamp[1] - 128) <= 3 && orange.lamp[2] == 0 && Near(orange.lampPower, 5.0f));
+    CHECK(off.lamp[0] == 255 && off.lamp[2] == 255 && off.lampPower == 0.0f && FakeWalls::writes == painted && inPlace());
+    CHECK(s6::stage::Apply(stage, { s6::stage::Op::Remove, static_cast<int>(lit) }, {}, {}));
+    CHECK(s6::stage::Apply(stage, { s6::stage::Op::Remove, static_cast<int>(lit) - 1 }, {}, {}));
+    (void)run(5);
+
+    // The black box goes: the LEDs stay where they are. Then they go too, and the game gets its material back.
+    CHECK(s6::stage::Apply(stage, { s6::stage::Op::Remove, 0 }, {}, {}));
+    const int requests = FakeWalls::requests;
+    (void)run(5);
+    CHECK(inPlace() && FakeWalls::requests == requests);
+    stage.visible = false;
+    (void)run(2);
+    CHECK(box.Standing() == 0 && FakeWalls::material == before);
+
+    // No colour to be had: one message, and the wall stands.
+    vc::RealBox other;
+    other.spawner = box.spawner;
+    other.painter = box.painter;
+    FakeWalls::drawn = false;
+    stage.visible = true;
+    int notices = 0;
+    for (int i = 0; i < 300; ++i) {
+        (void)other.Step(&host, env, s6::stage::GamePanels(stage));
+        notices += other.TakeNotice() != nullptr ? 1 : 0;
+    }
+    CHECK(notices == 1 && static_cast<size_t>(other.Standing()) == s6::stage::GamePanels(stage).size());
+    FakeWalls::drawn = true;
+}
+
+// The memory of an object as build 1.0.2.1 lays it out, in a fake image of the game.
+struct FakeMaterial {
+    uint8_t* base = static_cast<uint8_t*>(VirtualAlloc(nullptr, vc::rage::kExpectedImageSize, MEM_RESERVE, PAGE_READWRITE));
+    // object, drawData, drawable, group, shader list, shader, effect, layout, entries, facts, buffers, numbers
+    uintptr_t vtable[2]{}, shaders[1]{}, buffers[2]{};
+    uint8_t object[0x100]{}, drawData[0x40]{}, drawable[0x40]{}, group[0x40]{}, shader[0x40]{}, effect[0xD20]{},
+        layout[0x80]{}, entries[0x40]{}, facts[0x100]{}, numbers[0x40]{}, model[0x60]{}, pool[0x10]{}, records[3 * 0x50]{};
+
+    template <typename T>
+    static void Put(uint8_t* at, T value) { std::memcpy(at, &value, sizeof(value)); }
+    static uintptr_t Addr(const void* p) { return reinterpret_cast<uintptr_t>(p); }
+    static uintptr_t Find(const vise::NativeHandle* h) { return h->lo == 7u ? Addr(self->object) : 0u; }
+    static bool IsKind(uintptr_t, uint32_t) { return true; }
+    static void SetVar(uintptr_t to, uint8_t handle, const void* from, size_t bytes) {
+        CHECK(to == Addr(self->shader) && handle >= 1u);
+        std::memcpy(self->numbers + (handle == 2u ? 16 : 0), from, bytes); // the second variable is the power
+    }
+    static inline FakeMaterial* self = nullptr;
+
+    static void Jump(uint8_t* at, uintptr_t target) { // jmp [rip+n], which leaves the bytes that follow alone
+        const uint8_t code[] = { 0xFFu, 0x25u, 0x7Au, 0u, 0u, 0u };
+        std::memcpy(at, code, sizeof(code));
+        Put(at + 0x80, target);
+    }
+    FakeMaterial() {
+        namespace mt = vc::rage::material;
+        self = this;
+        for (const uint32_t rva : { mt::kFindEntityRva, mt::kSetVarRva, 0x004372D0u, mt::kBoundsPoolRva }) {
+            (void)VirtualAlloc(base + rva, 0x100u, MEM_COMMIT, PAGE_EXECUTE_READWRITE);
+        }
+        // As in the game: calls 0x4372D0, then asks the object for its kind, and gives it back.
+        const uint8_t rest[] = { 0x89u, 0xC6u, 0x48u, 0x8Bu, 0x00u, 0xBAu, 0x14u, 0x96u, 0x38u, 0xB1u, 0x48u, 0x89u, 0xF1u, 0xFFu,
+                                 0x50u, 0x08u, 0x84u, 0xC0u, 0x74u, 0x09u, 0x48u, 0x89u, 0xF0u, 0x48u, 0x83u, 0xC4u, 0x20u, 0x5Eu,
+                                 0xC3u, 0x31u, 0xC0u, 0x48u, 0x83u, 0xC4u, 0x20u, 0x5Eu, 0xC3u };
+        std::memcpy(base + mt::kFindEntityRva, mt::kFindEntityBytes.data(), mt::kFindEntityBytes.size());
+        std::memcpy(base + mt::kFindEntityRva + mt::kFindEntityBytes.size(), rest, sizeof(rest));
+        Jump(base + 0x004372D0u, reinterpret_cast<uintptr_t>(&Find));
+        Jump(base + mt::kSetVarRva, reinterpret_cast<uintptr_t>(&SetVar));
+        std::memcpy(base + mt::kSetVarRva + mt::kSetVarBody, mt::kSetVarBytes.data(), mt::kSetVarBytes.size());
+
+        vtable[1] = reinterpret_cast<uintptr_t>(&IsKind);
+        shaders[0] = Addr(shader);
+        buffers[1] = Addr(numbers);
+        Put(object, Addr(vtable));
+        Put(object + 0x28, Addr(drawData));
+        Put(drawData + 0x08, Addr(drawable));
+        Put(drawable + 0x10, Addr(group));
+        Put(group, Addr(base) + mt::kShaderGroupVtableRva);
+        Put(group + 0x10, Addr(shaders));
+        Put(group + 0x18, uint16_t{ 1 });
+        Put(shader, Addr(effect));
+        Put(shader + 0x08, Addr(buffers));
+        Put(effect, Addr(layout));
+        Put(effect + 0xC88, Addr(facts));
+        layout[4] = 3u;
+        Put(layout + 0x50, Addr(entries));
+        // The colour, the power, and a texture that must be left alone. Two textures come first in the facts.
+        Put(facts, uint16_t{ 2 });
+        const uint32_t names[] = { mt::kColour, mt::kPower, mt::kPower };
+        const uint8_t types[] = { 11u, 9u, 9u };
+        for (int i = 0; i < 3; ++i) {
+            uint8_t* e = entries + i * 16;
+            Put(e + 4, names[i]);
+            Put(e + 8, uint16_t{ 1 });
+            Put(e + 10, static_cast<uint16_t>(i));
+            e[12] = i == 2 ? 0u : 3u;
+            uint8_t* f = facts + (2 + i) * 24;
+            f[8] = types[i];
+            Put(f + 12, static_cast<uint16_t>(16 * i));
+        }
+        const float was[] = { 0.25f, 0.5f, 0.75f, 0.0f, 628.0f };
+        std::memcpy(numbers, was, sizeof(was));
+
+        // The model: middle and radius, then the two corners, each with a distance. The second record is the object's.
+        Put(object + 0x20, Addr(model));
+        const float box[] = { 0.5f, 0.0f, 1.0f, 3.0f, -1.0f, -2.0f, 0.0f, 100.0f, 2.0f, 2.0f, 2.0f, 5.0f };
+        std::memcpy(model + 0x20, box, sizeof(box));
+        Put(base + mt::kBoundsPoolRva, Addr(pool));
+        Put(pool, Addr(records));
+        Put(pool + 0x08, mt::kBoundsStride);
+        Put(pool + 0x0C, uint32_t{ 3 });
+        for (int i = 0; i < 3; ++i) {
+            uint8_t* r = records + i * 0x50;
+            Put(r, Addr(base) + mt::kBoundsVtableRva);
+            Put(r + 0x08, i == 1 ? Addr(object) : Addr(drawable));
+            for (int n = 0; n < 12; ++n) Put(r + 0x20 + n * 4, 7.0f);
+        }
+    }
+    float Bound(int record, int i) const {
+        float v = 0.0f;
+        std::memcpy(&v, records + record * 0x50 + 0x20 + i * 4, sizeof(v));
+        return v;
+    }
+    ~FakeMaterial() {
+        (void)vc::rage::material::Install(0u);
+        VirtualFree(base, 0, MEM_RELEASE);
+    }
+    FakeMaterial(const FakeMaterial&) = delete;
+    FakeMaterial& operator=(const FakeMaterial&) = delete;
+    float Number(int i) const {
+        float v = 0.0f;
+        std::memcpy(&v, numbers + i * 4, sizeof(v));
+        return v;
+    }
+};
+
+void TestShadowLight() {
+    namespace sl = vc::rage::shadow_light;
+    auto* base = static_cast<uint8_t*>(VirtualAlloc(nullptr, vc::rage::kExpectedImageSize, MEM_RESERVE, PAGE_READWRITE));
+    const auto install = [base] { return sl::Install(reinterpret_cast<uint64_t>(base)); };
+    CHECK(base != nullptr && !sl::Install(0u) && !install()); // no memory there: refused, no crash
+    const std::pair<uint32_t, sl::Bytes> functions[] = { { sl::kMakeRva, sl::kMakeBytes }, { sl::kAimRva, sl::kAimBytes },
+                                                         { sl::kConeRva, sl::kConeBytes }, { sl::kKeyRva, sl::kKeyBytes },
+                                                         { sl::kSubmitRva, sl::kSubmitBytes } };
+    for (const auto& [rva, bytes] : functions) {
+        (void)VirtualAlloc(base + rva, bytes.size(), MEM_COMMIT, PAGE_READWRITE);
+        std::memcpy(base + rva, bytes.data(), bytes.size());
+    }
+    CHECK(install());
+    for (const auto& function : functions) { // one other byte in one function = another build
+        base[function.first + 15] ^= 1u;
+        CHECK(!install() && !sl::Draw({}));
+        base[function.first + 15] ^= 1u;
+    }
+    (void)sl::Install(0u);
+    VirtualFree(base, 0, MEM_RELEASE);
+
+    // A direction square to the beam, one metre long, also when the beam goes straight down.
+    const float beams[][3] = { { 0.6f, 0.8f, 0.0f }, { 0.0f, 0.0f, -1.0f }, { 0.48f, -0.64f, -0.6f } };
+    for (const auto& dir : beams) {
+        float t[3]{};
+        sl::Tangent(dir, t);
+        CHECK(Near(t[0] * dir[0] + t[1] * dir[1] + t[2] * dir[2], 0.0f) && Near(t[0] * t[0] + t[1] * t[1] + t[2] * t[2], 1.0f));
+    }
+    float inner = 0.0f, outer = 0.0f;
+    sl::Cone(18.0f, 35.0f, inner, outer);
+    CHECK(inner == 18.0f && outer == 35.0f);
+    sl::Cone(50.0f, 20.0f, inner, outer);
+    CHECK(inner == 19.0f && outer == 20.0f);
+    sl::Cone(0.0f, 180.0f, inner, outer);
+    CHECK(inner == 1.0f && outer == 89.0f);
+}
+
+void TestMaterial() {
+    namespace mt = vc::rage::material;
+    FakeMaterial game;
+    const vise::NativeHandle object{ 7u, 1u };
+    mt::Look look{};
+    CHECK(!mt::Read(object, look)); // not installed
+    CHECK(mt::Install(reinterpret_cast<uint64_t>(game.base)));
+    CHECK(mt::Read(object, look) && Near(look[0].rgb[2], 0.75f) && Near(look[0].power, 628.0f));
+    mt::Look red{};
+    red.fill({ { 1.0f, 0.0f, 0.1f }, 90.0f });
+    CHECK(mt::Write(object, red) && Near(game.Number(0), 1.0f) && Near(game.Number(2), 0.1f) && Near(game.Number(4), 90.0f));
+    CHECK(mt::Write(object, look) && Near(game.Number(0), 0.25f) && Near(game.Number(4), 628.0f));
+    CHECK(!mt::Read({ 8u, 1u }, look)); // gone
+
+    // The box of this object gets the scale, from the model each time. The distances and the other objects stay.
+    CHECK(mt::ScaleBounds(object, 10.0f) && mt::ScaleBounds(object, 4.0f) && !mt::ScaleBounds({ 8u, 1u }, 4.0f));
+    const float want[] = { -4.0f, -8.0f, 0.0f, 7.0f, 8.0f, 8.0f, 8.0f, 7.0f, 2.0f, 0.0f, 4.0f, 12.0f };
+    for (int i = 0; i < 12; ++i) {
+        CHECK(Near(game.Bound(1, i), want[i]) && Near(game.Bound(0, i), 7.0f) && Near(game.Bound(2, i), 7.0f));
+    }
+    FakeMaterial::Put(game.pool + 0x08, uint32_t{ 0x60 }); // another layout
+    CHECK(!mt::ScaleBounds(object, 2.0f) && Near(game.Bound(1, 0), -4.0f));
+
+    // Another kind of drawing, then a broken pointer: refused, no crash, and nothing more in this session.
+    FakeMaterial::Put(game.group, uint64_t{ 5 });
+    CHECK(!mt::Write(object, red) && Near(game.Number(4), 628.0f));
+    FakeMaterial::Put(game.group, FakeMaterial::Addr(game.base) + mt::kShaderGroupVtableRva);
+    CHECK(mt::Read(object, look));
+    FakeMaterial::Put(game.object + 0x28, uint64_t{ 0x10 });
+    CHECK(!mt::Read(object, look));
+    FakeMaterial::Put(game.object + 0x28, FakeMaterial::Addr(game.drawData));
+    CHECK(!mt::Read(object, look));
+
+    // Another build of the game
+    game.base[mt::kSetVarRva + 9u] ^= 1u;
+    CHECK(!mt::Install(reinterpret_cast<uint64_t>(game.base)) && !mt::Read(object, look) && !mt::ScaleBounds(object, 1.0f));
 }
 
 void TestPoseInHeldTime() {
@@ -1868,6 +2191,54 @@ void TestCastLivesInPhotoMode() {
     CHECK(world.spawned.empty() && world.deleted.size() == 1u && world.clearTasksCalls == 1);
 }
 
+void TestStageInCutscene() {
+    MockWorld world{};
+    world.hasFinalRenderedCam = true; // (80, 90, 12), fov 34
+    world.clock[0] = 14;
+    const vise_host_api_v1 host = MakeMockHost(world);
+    const vc::Config cfg{};
+    vc::RageCamSession session;
+    FakeWalls::world = &world;
+    FakeWalls::pending = false;
+    session.Walls().spawner = { &FakeWalls::Request, &FakeWalls::Poll };
+    session.Walls().painter = { &FakeWalls::Read, &FakeWalls::Write };
+    vc::SessionControls ctrls{};
+    ctrls.timePaused = true;
+    const auto tick = [&](int n = 1) {
+        for (int i = 0; i < n; ++i) session.Tick(&host, vc::CamInput{}, cfg, ctrls, 0.1f);
+    };
+    world.cutscenePlaying = true;
+    CHECK(session.Activate(&host, cfg));
+    tick(2);
+
+    // The player is far from the set. Somebody else stands 3 m in front of the camera.
+    const vc::CamState cam = session.Snapshot().cam;
+    const float yaw = vc::DegToRad(cam.yaw);
+    world.npcExists = true;
+    world.npcPos = vise::Vec3{ cam.pos[0] - 3.0f * std::sin(yaw), cam.pos[1] + 3.0f * std::cos(yaw), cam.pos[2] - 0.5f };
+    world.pedPos = { cam.pos[0] + 60.0f * std::sin(yaw), cam.pos[1] - 60.0f * std::cos(yaw), cam.pos[2] };
+    tick();
+    s6::stage::Subject subject{};
+    CHECK(session.StageSubject(&host, s6::stage::kAroundCharacter, subject));
+    CHECK(Near(subject.pos[0], world.npcPos->x) && Near(subject.pos[1], world.npcPos->y));
+
+    // A black room and two lamps, without ReShade: they come while the scene is held, at midnight.
+    s6::stage::Request add{};
+    for (const char* id : { "obsidian_box", "backlight" }) {
+        add.value = s6::stage::PresetFromId(id);
+        CHECK(s6::stage::Apply(ctrls.stage, add, {}, subject));
+    }
+    const int lights = world.drawLightCalls;
+    tick(20);
+    CHECK(session.Walls().Standing() == 6 && world.drawLightCalls >= lights + 40 && session.StageFrame().count == 0);
+    CHECK(world.clock[0] == 0);
+
+    // Played, not filmed: the character is the player again.
+    world.cutscenePlaying = false;
+    tick();
+    CHECK(session.StageSubject(&host, s6::stage::kAroundCharacter, subject) && Near(subject.pos[0], world.pedPos.x));
+}
+
 void TestStageInSession() {
     FakePhotoImage img;
     CHECK(img.Install());
@@ -1889,7 +2260,7 @@ void TestStageInSession() {
     CHECK(!session.StageSubject(&host, 0, subject)); // no cast
     ctrls.stage.darkWorld = true;
     s6::stage::Request add{};
-    add.value = s6::stage::PresetFromId("led_wall");
+    add.value = s6::stage::PresetFromId("colour_box");
     CHECK(s6::stage::Apply(ctrls.stage, add, {}, subject));
 
     // Nothing while the game is played, and nothing without the shader file.
@@ -3052,6 +3423,9 @@ int main() {
     TestFrameSkip();
     TestStudioCast();
     TestRealBoxWalls();
+    TestMaterial();
+    TestShadowLight();
+    TestStageInCutscene();
     TestPoseInHeldTime();
     TestPedTaskMemory();
     TestClosestPedAndStudioLightAbis();

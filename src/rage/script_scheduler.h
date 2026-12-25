@@ -147,6 +147,11 @@ struct ScriptTickScheduler {
     static constexpr auto kDefaultPedOnlyDeferWait = std::chrono::milliseconds(15);
     static constexpr auto kDefaultFallbackDeferWait = std::chrono::milliseconds(16);
     static constexpr uint32_t kDefaultFallbackMaxDeferredCalls = 256u;
+    // One tick per frame: a frame without a tick shows no lamp of ours, a frame with two may draw them twice.
+    // Measured at 60 fps: the pinned thread comes back up to 3.5 ms later in the same frame, and the frame after a
+    // slow one can start 6.5 ms after the last tick.
+    // ponytail: measured at 60 fps only; a faster game may need its frame number (frozen while time is held).
+    static constexpr auto kRuntimeInterval = std::chrono::milliseconds(5);
 
     Duration tickInterval = std::chrono::duration_cast<Duration>(
         std::chrono::duration<double>(1.0 / 60.0));

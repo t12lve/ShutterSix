@@ -134,6 +134,10 @@ add_library(ShutterSix SHARED
     src/rage/photo_cam.cpp
     src/rage/ped_spawn.h
     src/rage/ped_spawn.cpp
+    src/rage/material.h
+    src/rage/shadow_light.h
+    src/rage/material.cpp
+    src/rage/shadow_light.cpp
     src/rage/rage_runtime.cpp
     src/rage_cam_session.h
     src/rage_cam_session.cpp
@@ -299,6 +303,8 @@ add_executable(shuttersix_tests
     src/rage/inline_hook.cpp
     src/rage/photo_cam.cpp
     src/rage/ped_spawn.cpp
+    src/rage/material.cpp
+    src/rage/shadow_light.cpp
     src/rage/rage_runtime.cpp
     src/rage_cam_session.cpp
 )

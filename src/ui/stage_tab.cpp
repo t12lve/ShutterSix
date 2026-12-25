@@ -203,33 +203,69 @@ void RenderStageTab(RangefinderViewModel& vm, const RangefinderCallbacks& cb, Ra
         ImGui::SameLine();
         if (ImGui::Button("Turn +15", ImVec2(quarterW, 0.0f))) send(Op::Nudge, 0.0f, 0.0f, 0.0f, kTurnDeg);
 
-        const bool real = shape == s6::stage::Shape::RealBox;
+        using s6::stage::Shape;
+        const bool real = s6::stage::IsRoom(shape);
+        const bool mask = s6::stage::IsMask(shape);
+        const bool tubes = shape == Shape::LightTubes;
+        const bool lamps = real || mask || tubes || shape == Shape::Backlight; // only the colour of its light can change
         const float kMin = real ? s6::stage::kMinRealBoxM : s6::stage::kMinSizeM;
         const float kMax = real ? s6::stage::kMaxRealBoxM : s6::stage::kMaxSizeM;
-        Slider("##stage_width", e.size[0], kMin, kMax, "Width %.2f m", ImGuiSliderFlags_Logarithmic);
-        if (shape != s6::stage::Shape::Wall) {
+        const bool panel = s6::stage::IsLedPanel(shape);
+        if (!tubes) {
+            Slider("##stage_width", e.size[0], kMin, panel ? s6::stage::kMaxLedPanelM : mask ? s6::stage::kMaxMaskM : kMax,
+                   shape == Shape::Backlight ? "Lamps %.2f m Apart" : "Width %.2f m",
+                   ImGuiSliderFlags_Logarithmic);
+        }
+        if (real || (s6::stage::IsDrawn(shape) && shape != Shape::Wall)) {
             Slider("##stage_depth", e.size[1], kMin, kMax, "Depth %.2f m", ImGuiSliderFlags_Logarithmic);
         }
-        Slider("##stage_height", e.size[2], kMin, kMax, "Height %.2f m", ImGuiSliderFlags_Logarithmic);
+        if (mask) {
+            Slider("##stage_lamp", e.size[1], kMin, 10.0f, "Lamp %.2f m Behind", ImGuiSliderFlags_Logarithmic);
+            Slider("##stage_tilt", e.tiltDeg, -90.0f, 90.0f, "Tilt %.0f deg");
+        }
+        Slider("##stage_height", e.size[2], kMin, kMax, panel || mask ? "Middle %.2f m Up" : "Height %.2f m",
+               ImGuiSliderFlags_Logarithmic);
 
-        if (real) {
+        if (shape == Shape::ObsidianBox) {
+            MutedText("Absolute black walls: they block the light of the world and no lamp can light them. Add a Backlight "
+                      "or your lights (Rig tab), and keep the camera inside.");
+        } else if (real) {
             MutedText("Real concrete walls: they block the light of the world. Put your lights inside (Rig tab) and keep "
                       "the camera inside.");
+        } else if (s6::stage::IsLitWall(shape)) {
+            MutedText("Real panels in the game: no flicker on faces and hair. Two LED Walls share one colour, a Light Wall "
+                      "next to them has its own. By day, raise Brightness to 100 % or turn Dark World on.");
+        } else if (tubes) {
+            MutedText("A real lamp of the game: its tubes light the scene and make real shadows. Each one has its own colour. "
+                      "To light the face, put it beside the camera and turn it around.");
+        } else if (panel) {
+            MutedText("One real panel of the game: no flicker on faces and hair. Each kind has its own colour, so two LED Rings "
+                      "share one. In the dark the panel shows, and its Light On lights the scene.");
+        } else if (shape == Shape::Backlight) {
+            MutedText("Two lamps behind the subject. Nothing shows in the picture but their light.");
+        } else if (mask) {
+            MutedText("A real object of the game that cuts the light into shadows, with its own lamp behind it. Line Up with "
+                      "Camera: the light comes from where the camera is. Turn its light off to put the object in front of "
+                      "your own lamps: Rig lights with Cast Shadows.");
         }
-        DrawSectionHeader(real ? "Light Colour" : "Surface", scale);
+        DrawSectionHeader(lamps ? "Light Colour" : "Surface", scale);
         Slider("##stage_hue", e.hue, 0.0f, 359.0f, "Hue %.0f");
         PercentSlider("##stage_saturation", e.saturation, "Saturation %.0f %%");
-        if (!real) PercentSlider("##stage_brightness", e.brightness, "Brightness %.0f %%");
+        if (!lamps) PercentSlider("##stage_brightness", e.brightness, "Brightness %.0f %%");
         ImVec4 preview(0.0f, 0.0f, 0.0f, 1.0f);
-        ImGui::ColorConvertHSVtoRGB(e.hue / 360.0f, e.saturation, real ? 1.0f : e.brightness, preview.x, preview.y, preview.z);
+        ImGui::ColorConvertHSVtoRGB(e.hue / 360.0f, e.saturation, lamps ? 1.0f : e.brightness, preview.x, preview.y, preview.z);
         ImGui::ColorButton("##stage_colour", preview, ImGuiColorEditFlags_NoTooltip | ImGuiColorEditFlags_NoDragDrop,
                            ImVec2(availW, std::round(14.0f * scale)));
 
         DrawSectionHeader("Light", scale);
         ImGui::Checkbox("Light On / Off", &e.lightOn);
         ImGui::BeginDisabled(!e.lightOn);
-        Slider("##stage_intensity", e.intensity, 0.0f, s6::stage::kMaxIntensity, "Intensity %.1f");
-        Slider("##stage_range", e.range, 1.0f, 50.0f, "Range %.1f m");
+        Slider("##stage_intensity", e.intensity, 0.0f, s6::stage::kMaxIntensity, "Intensity %.1f", ImGuiSliderFlags_Logarithmic);
+        if (ImGui::IsItemHovered()) {
+            ImGui::SetTooltip("At night: 500 is dim, 5 000 lights a face, 20 000 and more is a hard backlight.\n"
+                              "A drawn surface gets no brighter above 20, only its light does.");
+        }
+        if (!tubes) Slider("##stage_range", e.range, 1.0f, 50.0f, "Range %.1f m");
         ImGui::EndDisabled();
 
         ImGui::Dummy(ImVec2(0.0f, std::round(5.0f * scale)));
@@ -253,7 +289,8 @@ void RenderStageTab(RangefinderViewModel& vm, const RangefinderCallbacks& cb, Ra
     }
 
     SavedStudios(vm, cb, state, scale);
-    MutedText("Drawn shapes cover the game's own menus. The Real Box does not. Show Stage also has a key (Keys tab).");
+    MutedText("Real Box, Obsidian Box, the lit walls, the LED panels, the Light Tubes and the Shadow elements are objects of the game. The other shapes are drawn "
+              "over the picture and cover the game's menus. Show Stage also has a key (Keys tab).");
 }
 
 } // namespace s6::ui

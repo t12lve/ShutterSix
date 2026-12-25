@@ -15,6 +15,9 @@
 
 namespace s6::lights {
 
+// DRAW_LIGHT_WITH_RANGE at midnight, tried in the game: 500 = dim, 5 000 = a well exposed key, 50 000 = a hard backlight.
+inline constexpr float kMaxIntensity = 50000.0f;
+
 enum class LightType : std::uint8_t {
     Point = 0,
     Spot = 1

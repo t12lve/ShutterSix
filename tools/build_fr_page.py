@@ -150,6 +150,10 @@ TEXT = {
         "Lire la démo YouTube : un agent IA prend des photos dans GTA VI avec ShutterSIX MCP",
     "Video preview: an AI agent takes photos in GTA VI through ShutterSIX MCP":
         "Aperçu vidéo : un agent IA prend des photos dans GTA VI avec ShutterSIX MCP",
+    "Play YouTube film: This Isn't a Photo. | GTA VI Photo Mode Mod":
+        "Lire le film YouTube : This Isn't a Photo. | GTA VI Photo Mode Mod",
+    "Video preview: This Isn't a Photo. | GTA VI Photo Mode Mod":
+        "Aperçu vidéo : This Isn't a Photo. | GTA VI Photo Mode Mod",
     "LIVE DEMO · YOUTUBE": "DÉMO LIVE · YOUTUBE",
     'og:locale" content="en_US"': 'og:locale" content="fr_FR"',
     'og:locale:alternate" content="fr_FR"': 'og:locale:alternate" content="en_US"',

@@ -6,6 +6,7 @@
 
 #include "optics/photo_studio_presets.h"
 #include "rage/photo_cam.h"
+#include "rage/shadow_light.h"
 #include "rage/time_fold.h"
 
 #include <algorithm>
@@ -272,8 +273,20 @@ void InvokeDrawLightWithRange(const vise_host_api_v1* host,
     (void)host->invoke_native(host->ctx, vise::natives::GRAPHICS::DRAW_LIGHT_WITH_RANGE, &nc.ctx);
 }
 
-// Note: GRAPHICS::_SET_LIGHT_SHADOWS_ENABLED (0xFD87F42BFDE69021) targets managed script light pool indices
-// (int32_t lightIndex, bool enabled) and does not apply to immediate-mode DRAW_LIGHT_WITH_RANGE calls.
+// false = this build of the game is not the one we know: the lamp is then drawn without shadows.
+bool DrawWithShadows(const s6::lights::StudioLight& light, const s6::lights::ResolvedLightTransform& at, uint32_t number) noexcept {
+    rage::shadow_light::Lamp lamp{};
+    std::copy_n(at.pos, 3, lamp.pos);
+    std::copy_n(at.dir, 3, lamp.dir);
+    s6::lights::ResolveLightRGB(light, lamp.rgb);
+    lamp.intensity = light.intensity;
+    lamp.range = light.range;
+    lamp.spot = light.type == s6::lights::LightType::Spot;
+    lamp.innerDeg = light.innerConeDeg;
+    lamp.outerDeg = light.outerConeDeg;
+    lamp.number = number;
+    return rage::shadow_light::Draw(lamp);
+}
 
 void InvokeSetMinimapOverride(const vise_host_api_v1* host, bool show) noexcept {
     if (!host || !host->invoke_native) {
@@ -366,6 +379,33 @@ vise::NativeHandle TryGetClosestPed(const vise_host_api_v1* host, const float po
         return {};
     }
     return nc.return_bool() ? outPed : vise::NativeHandle{};
+}
+
+// Who a cutscene films: the person nearest to the middle of the picture. Not valid when the character of the player at
+// `player` is nearer, or when there is nobody in the middle third of the picture.
+vise::NativeHandle PersonInView(const vise_host_api_v1* host, const CamState& cam, const vise::Vec3& player) noexcept {
+    const float yaw = s6::optics::DegToRad(cam.yaw);
+    const float pitch = s6::optics::DegToRad(cam.pitch);
+    const float away[3] = { -std::sin(yaw) * std::cos(pitch), std::cos(yaw) * std::cos(pitch), std::sin(pitch) };
+    // How far from the middle, 1 = as far to the side as in front. The place of a person is at the hips.
+    const auto offAxis = [&](const vise::Vec3& at) {
+        const float d[3] = { at.x - cam.pos[0], at.y - cam.pos[1], at.z + 0.5f - cam.pos[2] };
+        const float front = d[0] * away[0] + d[1] * away[1] + d[2] * away[2];
+        const float all = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
+        return front > 0.1f ? std::sqrt((std::max)(all - front * front, 0.0f)) / front : 1e9f; // NaN loses below
+    };
+    vise::NativeHandle best{};
+    float bestOff = (std::min)(offAxis(player), 0.6f * std::tan(0.5f * s6::optics::DegToRad(cam.fov)) * 16.0f / 9.0f);
+    for (const float reach : { 0.8f, 1.6f, 2.5f, 4.0f, 6.0f, 9.0f, 14.0f }) {
+        const float at[3] = { cam.pos[0] + reach * away[0], cam.pos[1] + reach * away[1], cam.pos[2] + reach * away[2] - 0.5f };
+        const vise::NativeHandle ped = TryGetClosestPed(host, at, 0.5f + 0.4f * reach);
+        const vise::game::Entity ent(host, ped);
+        if (ped.valid() && ent.exists() && offAxis(ent.coords(true)) < bestOff) {
+            best = ped;
+            bestOff = offAxis(ent.coords(true));
+        }
+    }
+    return best;
 }
 
 // The game gives one closest ped per point, so probe a grid of points around the player.
@@ -1368,12 +1408,17 @@ void RageCamSession::RenderStudioLights(const vise_host_api_v1* host, const Sess
         return;
     }
     const float camRotDeg[3] = { cam_.pitch, cam_.yaw, cam_.roll };
+    uint32_t number = 0u;
     for (const auto& light : controls.activeRig.lights) {
+        ++number;
         if (!light.enabled || light.intensity <= 0.0f || light.range <= 0.0f) {
             continue;
         }
         const auto xform = s6::lights::ResolveLightTransform(
             light, cam_.pos, camRotDeg, playerPos_, playerHeadingRad_);
+        if (light.castShadows && DrawWithShadows(light, xform, number)) {
+            continue;
+        }
         s6::lights::ComputeSpotCascade(light, xform.pos, xform.dir, cascadeScratch_, 6);
         for (const auto& node : cascadeScratch_) {
             InvokeDrawLightWithRange(host, node.pos, node.rgb, node.range, node.intensity);
@@ -1413,6 +1458,12 @@ bool RageCamSession::StageSubject(const vise_host_api_v1* host, int around, s6::
         }
         pos = cast[static_cast<size_t>(around)].pos;
         headingRad = cast[static_cast<size_t>(around)].headingRad;
+    } else if (cutscenePlaying_) {
+        const vise::game::Entity person(host, PersonInView(host, cam_, pos));
+        if (person.handle().valid() && person.exists() && vise::game::is_finite(person.coords(true))) {
+            pos = person.coords(true);
+            headingRad = person.heading_rad();
+        }
     }
     out.pos[0] = pos.x;
     out.pos[1] = pos.y;
@@ -1431,16 +1482,22 @@ void RageCamSession::StepStage(const vise_host_api_v1* host, const SessionContro
     constexpr float kDarkLingerSec = 10.0f;
     const s6::stage::Stage& stage = controls.stage;
     const bool open = active_ || rage::photo_cam::IsLive();
-    const std::vector<s6::stage::Panel> panels = s6::stage::RealBoxPanels(stage);
+    const std::vector<s6::stage::Panel> panels = s6::stage::GamePanels(stage);
     RealBox::Env env{};
     env.open = open;
-    env.cutscene = cutscenePlaying_;
     env.dt = dt;
-    env.park = { playerPos_[0], playerPos_[1] + 40.0f, playerPos_[2] + 40.0f };
-    if (realBox_.Step(host, env, panels) && controls.timePaused) {
+    // In a cutscene the character of the player can be far from the set.
+    const float* middle = cutscenePlaying_ ? cam_.pos : playerPos_;
+    env.park = { middle[0], middle[1] + 40.0f, middle[2] + 40.0f };
+    // A cutscene only slows down: the walls come without letting the scene run away from the picture.
+    if (realBox_.Step(host, env, panels) && controls.timePaused && !cutscenePlaying_) {
         settleSec_ = kSettleSec;
     }
-    const bool shown = (controls.stageDrawn && stage.visible && stage.count > 0) || !panels.empty();
+    bool shown = false;
+    for (int i = 0; stage.visible && i < stage.count; ++i) {
+        const s6::stage::Element& e = stage.elements[static_cast<size_t>(i)];
+        shown = shown || controls.stageDrawn || (e.enabled && !s6::stage::IsDrawn(s6::stage::ShapeOf(e)));
+    }
     darkSec_ = !(shown && stage.darkWorld) ? 0.0f : (open ? kDarkLingerSec : (std::max)(darkSec_ - dt, 0.0f));
     darkWorld_ = darkSec_ > 0.0f;
 
@@ -1464,10 +1521,16 @@ void RageCamSession::StepStage(const vise_host_api_v1* host, const SessionContro
         cam.nearClip = hasNear ? nearClip : cam_.nearClip;
         stageFrame_ = s6::stage::BuildFrame(stage, cam);
     }
+    constexpr uint32_t kMaskLamps = 0x10000u; // far from the numbers of the Rig
+    s6::lights::StudioLight lamp{};
     cascadeScratch_.clear();
     for (int i = 0; i < stage.count; ++i) {
         const s6::stage::Element& e = stage.elements[static_cast<size_t>(i)];
-        if (controls.stageDrawn || s6::stage::ShapeOf(e) == s6::stage::Shape::RealBox) {
+        if (s6::stage::MaskLight(e, lamp)) { // without shadows there is no pattern: nothing is better
+            (void)DrawWithShadows(lamp, s6::lights::ResolveLightTransform(lamp, nullptr, nullptr, nullptr, 0.0f),
+                                  kMaskLamps + static_cast<uint32_t>(i));
+        }
+        if (controls.stageDrawn || !s6::stage::IsDrawn(s6::stage::ShapeOf(e))) {
             s6::stage::LightNodes(e, cascadeScratch_);
         }
     }

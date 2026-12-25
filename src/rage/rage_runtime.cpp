@@ -7,6 +7,8 @@
 
 #include "fault_guard.h"
 #include "inline_hook.h"
+#include "material.h"
+#include "shadow_light.h"
 #include "ped_spawn.h"
 #include "photo_cam.h"
 #include "time_fold.h"
@@ -1043,9 +1045,7 @@ void BootstrapWorker() {
             g_hostApi.query_capability = &StandaloneQueryCapability;
             g_hostApi.invoke_native = &StandaloneInvokeNative;
 
-            constexpr double kTickIntervalSec = 1.0 / 120.0;
-            g_bridge.scheduler.Reset(std::chrono::duration_cast<ScriptTickScheduler::Duration>(
-                std::chrono::duration<double>(kTickIntervalSec)));
+            g_bridge.scheduler.Reset(ScriptTickScheduler::kRuntimeInterval);
             g_bridge.programCache.Clear();
             g_bridge.regionCache.fill(ReadableRegionEntry{});
             g_bridge.regionCacheCursor = 0u;
@@ -1057,6 +1057,8 @@ void BootstrapWorker() {
             // Optional: without it, only the native Photo Mode camera stays out of reach.
             (void)photo_cam::Install(imageBase);
             (void)time_fold::Install(imageBase);
+            (void)material::Install(imageBase);
+            (void)shadow_light::Install(imageBase);
 
             void* targetAddr = reinterpret_cast<void*>(static_cast<uintptr_t>(imageBase + kScriptTickRva));
             std::string hookErr;

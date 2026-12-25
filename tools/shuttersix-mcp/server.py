@@ -708,6 +708,8 @@ def manage_studio_lights(
     enabled: bool | None = None,
 ) -> dict[str, Any]:
     """Manages uncapped ShutterSix studio Point and Spot lights (key/fill/rim portrait lighting).
+    intensity 0-50000: at midnight 500 = dim, 5000 = a well exposed key light, 20000 and more = hard backlight.
+    cast_shadows=True: real shadows of people and objects. Without them, light goes through walls and bodies.
     When attach='subject', pos=[right_m, forward_m, up_m] is relative to the player (e.g. [1.5, 1.5, 1.2] = 45-deg key light)."""
     args: dict[str, Any] = {"action": action, "type": light_type, "attach": attach}
     if index is not None:
@@ -857,7 +859,8 @@ def manage_stage(
     index: int | None = None,
     preset: Literal[
         "plain_wall", "led_wall", "studio_cove", "black_box", "colour_box", "tunnel", "cylinder", "dome",
-        "real_box",
+        "real_box", "obsidian_box", "light_wall", "backlight", "led_rectangle", "led_square", "led_ring",
+        "shadow_blinds", "shadow_window", "shadow_leaves", "light_tubes",
     ] | None = None,
     around: str | int = "character",
     width_m: float | None = None,
@@ -869,6 +872,7 @@ def manage_stage(
     light_on: bool | None = None,
     intensity: float | None = None,
     range_m: float | None = None,
+    tilt_deg: float | None = None,
     enabled: bool | None = None,
     visible: bool | None = None,
     dark_world: bool | None = None,
@@ -877,12 +881,28 @@ def manage_stage(
     move_up_m: float = 0.0,
     turn_deg: float = 0.0,
 ) -> dict[str, Any]:
-    """ShutterSix Stage: walls, LED walls, studio coves and hollow volumes around a subject (8 at most, drawn by ReShade).
-    real_box is different: six real concrete walls in the game (2 to 15 m). It blocks the sun, the sky and the street lights, so
-    only the lights inside count (manage_studio_lights). It hides the subject from outside: keep the camera inside.
+    """ShutterSix Stage: walls, LED walls, studio coves, hollow volumes and lamps around a subject (8 at most).
+    Real objects of the game, no flicker, in cutscenes too:
+      obsidian_box: absolute black room (2 to 15 m) that no lamp can light. It blocks the sun, the sky and the street lights, so
+        only the lights inside count (backlight, manage_studio_lights). Keep the camera inside.
+      real_box: the same room in concrete. led_wall: a matrix of LEDs. light_wall: one even sheet of light.
+        By day the sun washes these two out: brightness 1.0, or dark_world on.
+      led_rectangle (round LEDs, 2:1), led_square (even sheet), led_ring (circles of round LEDs): one panel behind the head.
+        width_m 0.2 to 4, height_m = height of its middle. Each kind has its own colour, shared by all its panels.
+        light_on adds the lamp that lights the scene: the panel alone barely does.
+      light_tubes: four fluorescent tubes in a frame, placed as the LED panels. They light the scene and make real shadows.
+        Each one has its own hue, saturation and intensity. width_m (always 1.33), brightness and range_m do nothing here.
+      shadow_blinds, shadow_window, shadow_leaves: an object that cuts a beam into shadows on the face (cucoloris), with its own
+        lamp behind it. width_m 0.2 to 8, depth_m = from the object to the lamp, height_m = its middle, tilt_deg -90 to 90.
+        line_up makes its light come from where the camera is: frame the light, line_up, then go back to the picture.
+        light_on=False keeps the object only, for your own lamps (manage_studio_lights with cast_shadows=True).
+      backlight: two lamps behind and above the subject, nothing in the picture but their light (silhouettes, rim light).
+    The other presets are drawn over the picture by ReShade.
     add places a preset around 'character', 'vehicle' or a cast number and gives it a size. fit does it again, line_up puts the
     element in front of the camera, move works as the camera sees it, restore gives back the values of the preset.
-    update changes the element `index`: size, hue 0-360, saturation and brightness 0-1, light_on, intensity 0-20, range_m 1-50.
+    update changes the element `index`: size, hue 0-360, saturation and brightness 0-1, light_on, intensity, range_m 1-50.
+    intensity 0-50000: at midnight 500 = dim, 5000 = lights a face, 20000 and more = hard backlight.
+    In a cutscene, 'character' is the person nearest to the middle of the picture.
     update also sets visible (whole stage) and dark_world (midnight while the stage is on screen; the real hour comes back).
     The stage shows only while FreeCam or native Photo Mode is open, and covers the menus of the game."""
     args: dict[str, Any] = {"action": action}
@@ -893,7 +913,8 @@ def manage_stage(
     for key, value in (
         ("index", index), ("preset", preset), ("width_m", width_m), ("depth_m", depth_m), ("height_m", height_m),
         ("hue", hue), ("saturation", saturation), ("brightness", brightness), ("light_on", light_on),
-        ("intensity", intensity), ("range_m", range_m), ("enabled", enabled), ("visible", visible), ("dark_world", dark_world),
+        ("intensity", intensity), ("range_m", range_m), ("tilt_deg", tilt_deg), ("enabled", enabled), ("visible", visible),
+        ("dark_world", dark_world),
     ):
         if value is not None:
             args[key] = value

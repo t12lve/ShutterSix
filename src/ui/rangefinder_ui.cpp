@@ -1284,7 +1284,11 @@ void RenderRigTab(RangefinderViewModel& vm,
             ImGui::ColorEdit3("Color", vm.lightRgb, ImGuiColorEditFlags_NoInputs);
         }
         ImGui::SetNextItemWidth(availW);
-        ImGui::SliderFloat("##l_int", &vm.lightIntensity, 0.0f, 20.0f, "Intensity %.2f");
+        ImGui::SliderFloat("##l_int", &vm.lightIntensity, 0.0f, s6::lights::kMaxIntensity, "Intensity %.1f",
+                           ImGuiSliderFlags_Logarithmic);
+        if (ImGui::IsItemHovered()) {
+            ImGui::SetTooltip("At night: 500 is dim, 5 000 lights a face, 20 000 and more is a hard backlight.\nCtrl + click to type a value.");
+        }
         ImGui::SetNextItemWidth(availW);
         ImGui::SliderFloat("##l_rng", &vm.lightRange, 0.5f, 80.0f, "Range %.1f m");
         if (vm.lightType == 1) {
@@ -1295,6 +1299,9 @@ void RenderRigTab(RangefinderViewModel& vm,
             ImGui::SliderFloat("##l_out", &vm.lightOuterConeDeg, 5.0f, 120.0f, "Outer %.0f");
         }
         ImGui::Checkbox("Cast Shadows", &vm.lightCastShadows);
+        if (ImGui::IsItemHovered()) {
+            ImGui::SetTooltip("People and objects stop the light.\nA spot gets a true beam, darker close to the subject: set its intensity again.");
+        }
     }
     if (ImGui::Button("Save Rig", ImVec2(halfW, 0.0f)) && cb.onLightSaveRig) { cb.onLightSaveRig(); }
     ImGui::SameLine();
