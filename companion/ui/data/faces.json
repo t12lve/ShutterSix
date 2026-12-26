@@ -1,0 +1,31 @@
+{
+  "note": "brow: inner end lower (-) or higher (+). eye: open, wide, narrow, closed, wink. mouth: curve from -1 (down) to 1 (up), open from 0 to 1.",
+  "faces": [
+    { "id": "none", "fr": "Neutre", "en": "Neutral", "brow": 0, "eye": "open", "curve": 0, "open": 0 },
+    { "id": "smile", "fr": "Sourire", "en": "Smile", "brow": 0.1, "eye": "open", "curve": 0.7, "open": 0 },
+    { "id": "big_smile", "fr": "Grand sourire", "en": "Big smile", "brow": 0.2, "eye": "narrow", "curve": 1, "open": 0.7 },
+    { "id": "smirk", "fr": "Sourire en coin", "en": "Smirk", "brow": -0.2, "eye": "narrow", "curve": 0.5, "open": 0, "side": 1 },
+    { "id": "wink", "fr": "Clin d'œil", "en": "Wink", "brow": 0.1, "eye": "wink", "curve": 0.7, "open": 0 },
+    { "id": "kiss", "fr": "Bisou", "en": "Kiss", "brow": 0.2, "eye": "narrow", "curve": 0, "open": 0, "shape": "pucker" },
+    { "id": "tongue_out", "fr": "Tire la langue", "en": "Tongue out", "brow": 0.3, "eye": "open", "curve": 0.6, "open": 0.7, "shape": "tongue" },
+    { "id": "excited", "fr": "Euphorie", "en": "Excited", "brow": 0.4, "eye": "wide", "curve": 1, "open": 1 },
+    { "id": "angry", "fr": "Colère", "en": "Angry", "brow": -0.9, "eye": "narrow", "curve": -0.5, "open": 0 },
+    { "id": "sad", "fr": "Tristesse", "en": "Sad", "brow": 0.9, "eye": "narrow", "curve": -0.8, "open": 0 },
+    { "id": "scared", "fr": "Peur", "en": "Scared", "brow": 0.8, "eye": "wide", "curve": -0.4, "open": 0.4 },
+    { "id": "shocked", "fr": "Choc", "en": "Shocked", "brow": 0.6, "eye": "wide", "curve": 0, "open": 1, "shape": "round" },
+    { "id": "disgusted", "fr": "Dégoût", "en": "Disgusted", "brow": -0.5, "eye": "narrow", "curve": -0.7, "open": 0, "side": -1 },
+    { "id": "eyes_closed", "fr": "Yeux fermés", "en": "Eyes closed", "brow": 0, "eye": "closed", "curve": 0, "open": 0 }
+  ],
+  "marks": [
+    { "id": "black_eye", "fr": "Œil au beurre noir", "en": "Black eye" },
+    { "id": "beaten", "fr": "Tabassé", "en": "Beaten up" },
+    { "id": "nosebleed", "fr": "Nez en sang", "en": "Nosebleed" },
+    { "id": "forehead_blood", "fr": "Front en sang", "en": "Forehead blood" },
+    { "id": "scratches", "fr": "Griffures", "en": "Scratches" },
+    { "id": "brow_cut", "fr": "Arcade coupée", "en": "Brow cut" },
+    { "id": "nose_cut", "fr": "Nez coupé", "en": "Nose cut" },
+    { "id": "blood_heavy", "fr": "Couvert de sang", "en": "Covered in blood" },
+    { "id": "mud", "fr": "Boue", "en": "Mud" },
+    { "id": "burnt", "fr": "Brûlures", "en": "Burnt" }
+  ]
+}
