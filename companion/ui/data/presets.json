@@ -1,0 +1,2785 @@
+[
+  {
+    "schema": 1,
+    "id": "rembrandt",
+    "name": {"fr": "Rembrandt", "en": "Rembrandt"},
+    "note": {
+      "fr": "Une lampe de côté et en hauteur. Elle laisse un petit triangle clair sur la joue sombre.",
+      "en": "One lamp to the side and above. It leaves a small bright triangle on the dark cheek."
+    },
+    "tags": ["studio", "portrait"],
+    "layers": {
+      "shot": [
+        {
+          "name": {"fr": "Buste", "en": "Bust"},
+          "focal_mm": 85,
+          "distance_m": 2.4,
+          "azimuth_deg": -15,
+          "elevation_deg": 0,
+          "aim": "eyes",
+          "thirds_y": 0.08,
+          "aperture": 2.8
+        },
+        {
+          "name": {"fr": "Visage", "en": "Face"},
+          "focal_mm": 135,
+          "distance_m": 2.3,
+          "azimuth_deg": -12,
+          "elevation_deg": 0,
+          "aim": "eyes",
+          "aperture": 2.8
+        },
+        {
+          "name": {"fr": "À la taille", "en": "Waist up"},
+          "focal_mm": 50,
+          "distance_m": 2.3,
+          "azimuth_deg": -20,
+          "elevation_deg": 0,
+          "aim": "chest",
+          "aperture": 4
+        }
+      ],
+      "cast": [
+        {"name": {"fr": "Seul", "en": "Alone"}, "people": []},
+        {
+          "name": {"fr": "Silhouette derrière", "en": "Figure behind"},
+          "people": [{"model": "partner", "right_m": 0.75, "front_m": -1.5, "turn_deg": -12, "pose": "arms_crossed", "face": "none", "look": true}]
+        }
+      ],
+      "act": [
+        {"name": {"fr": "Calme", "en": "Calm"}, "pose": "none", "face": "none", "look": true, "marks": []},
+        {"name": {"fr": "Sûr de soi", "en": "Self-assured"}, "pose": "arms_crossed", "face": "smirk", "look": true, "marks": []},
+        {"name": {"fr": "Recueilli", "en": "Withdrawn"}, "pose": "none", "face": "eyes_closed", "look": false, "marks": []}
+      ],
+      "light": [
+        {
+          "name": {"fr": "Triangle", "en": "Triangle"},
+          "wetness": -1,
+          "puddles": -1,
+          "stage": [{"preset": "black_box"}],
+          "dark_world": false,
+          "lamps": [
+            {"role": "Key", "azimuth_deg": 42, "elevation_deg": 26, "distance_m": 1.9, "kelvin": 4500, "intensity": 7500, "beam": true},
+            {"role": "Fill", "azimuth_deg": -45, "elevation_deg": 0, "distance_m": 3, "kelvin": 5600, "intensity": 1400},
+            {"role": "Rim", "azimuth_deg": 158, "elevation_deg": 35, "distance_m": 2, "kelvin": 5600, "intensity": 2600}
+          ],
+          "lut": "Kodak_2383_Clean",
+          "lut_strength": 0.8,
+          "grain": 0.02,
+          "vignette": 0.2
+        },
+        {
+          "name": {"fr": "Plus douce", "en": "Softer"},
+          "wetness": -1,
+          "puddles": -1,
+          "stage": [{"preset": "plain_wall", "brightness": 0.35}],
+          "dark_world": false,
+          "lamps": [
+            {"role": "Key", "azimuth_deg": 32, "elevation_deg": 30, "distance_m": 2.4, "kelvin": 4300, "intensity": 4200},
+            {"role": "Fill", "azimuth_deg": -40, "elevation_deg": 5, "distance_m": 2.6, "kelvin": 5600, "intensity": 1700}
+          ],
+          "lut": "Portra_Neutral",
+          "lut_strength": 0.7,
+          "grain": 0.02,
+          "vignette": 0.12
+        },
+        {
+          "name": {"fr": "Une seule lampe", "en": "One lamp"},
+          "wetness": -1,
+          "puddles": -1,
+          "stage": [{"preset": "obsidian_box"}],
+          "dark_world": false,
+          "lamps": [{"role": "Key", "azimuth_deg": 58, "elevation_deg": 26, "distance_m": 1.9, "kelvin": 4300, "intensity": 7500, "beam": true}],
+          "lut": "Luxury_Chocolate",
+          "lut_strength": 0.6,
+          "grain": 0.02,
+          "vignette": 0.3
+        }
+      ]
+    }
+  },
+  {
+    "schema": 1,
+    "id": "butterfly",
+    "name": {"fr": "Papillon", "en": "Butterfly"},
+    "note": {
+      "fr": "Une lampe au-dessus de l'objectif, une plus faible en dessous. La lumière des photos de maquillage.",
+      "en": "One lamp above the lens, a weaker one below. The light of make-up pictures."
+    },
+    "tags": ["studio", "portrait"],
+    "layers": {
+      "shot": [
+        {
+          "name": {"fr": "Visage", "en": "Face"},
+          "focal_mm": 135,
+          "distance_m": 2.9,
+          "azimuth_deg": 0,
+          "elevation_deg": 2,
+          "aim": "eyes",
+          "aperture": 4
+        },
+        {
+          "name": {"fr": "Tout près", "en": "Very close"},
+          "focal_mm": 135,
+          "distance_m": 1.9,
+          "azimuth_deg": -8,
+          "elevation_deg": 0,
+          "aim": "eyes",
+          "aperture": 4
+        },
+        {
+          "name": {"fr": "Buste", "en": "Bust"},
+          "focal_mm": 85,
+          "distance_m": 2.5,
+          "azimuth_deg": 8,
+          "elevation_deg": 2,
+          "aim": "eyes",
+          "thirds_y": 0.06,
+          "aperture": 4
+        }
+      ],
+      "cast": [{"name": {"fr": "Seul", "en": "Alone"}, "people": []}],
+      "act": [
+        {"name": {"fr": "Neutre", "en": "Neutral"}, "pose": "none", "face": "none", "look": true, "marks": []},
+        {"name": {"fr": "Sourire", "en": "Smile"}, "pose": "none", "face": "smile", "look": true, "marks": []},
+        {"name": {"fr": "Clin d'œil", "en": "Wink"}, "pose": "none", "face": "wink", "look": true, "marks": []}
+      ],
+      "light": [
+        {
+          "name": {"fr": "Fond blanc", "en": "White set"},
+          "wetness": -1,
+          "puddles": -1,
+          "stage": [{"preset": "studio_cove"}],
+          "dark_world": false,
+          "lamps": [
+            {"role": "Key", "azimuth_deg": 0, "elevation_deg": 45, "distance_m": 1.8, "kelvin": 5600, "intensity": 5000},
+            {"role": "Under", "azimuth_deg": 0, "elevation_deg": -32, "distance_m": 1.4, "kelvin": 5600, "intensity": 1500}
+          ],
+          "lut": "Luxury_Warm_Smooth",
+          "lut_strength": 0.7,
+          "grain": 0.01,
+          "vignette": 0.08
+        },
+        {
+          "name": {"fr": "Fond rose", "en": "Pink set"},
+          "wetness": -1,
+          "puddles": -1,
+          "stage": [{"preset": "light_wall", "hue": 342, "saturation": 0.45, "brightness": 0.7}],
+          "dark_world": false,
+          "lamps": [
+            {"role": "Key", "azimuth_deg": 0, "elevation_deg": 45, "distance_m": 1.8, "kelvin": 5600, "intensity": 5000},
+            {"role": "Under", "azimuth_deg": 0, "elevation_deg": -32, "distance_m": 1.4, "kelvin": 5600, "intensity": 1700}
+          ],
+          "lut": "Editorial_Pinky_Pastel",
+          "lut_strength": 0.5,
+          "grain": 0.01,
+          "vignette": 0.08
+        },
+        {
+          "name": {"fr": "Fond noir", "en": "Black set"},
+          "wetness": -1,
+          "puddles": -1,
+          "stage": [{"preset": "black_box"}],
+          "dark_world": false,
+          "lamps": [
+            {"role": "Key", "azimuth_deg": 0, "elevation_deg": 50, "distance_m": 1.7, "kelvin": 5600, "intensity": 5600, "beam": true},
+            {"role": "Under", "azimuth_deg": 0, "elevation_deg": -30, "distance_m": 1.5, "kelvin": 5600, "intensity": 700}
+          ],
+          "lut": "Noir_Studio_Set",
+          "lut_strength": 1,
+          "grain": 0.02,
+          "vignette": 0.2
+        }
+      ]
+    }
+  },
+  {
+    "schema": 1,
+    "id": "blinds",
+    "name": {"fr": "Stores vénitiens", "en": "Venetian blinds"},
+    "note": {
+      "fr": "La lumière passe entre des lames. Placez les yeux dans une bande claire.",
+      "en": "Light falls between slats. Keep the eyes in a bright band."
+    },
+    "tags": ["studio"],
+    "layers": {
+      "shot": [
+        {
+          "name": {"fr": "À la taille", "en": "Waist up"},
+          "focal_mm": 50,
+          "distance_m": 2.4,
+          "azimuth_deg": 18,
+          "elevation_deg": 0,
+          "aim": "chest",
+          "thirds_x": -0.2,
+          "aperture": 2.8
+        },
+        {
+          "name": {"fr": "Visage", "en": "Face"},
+          "focal_mm": 85,
+          "distance_m": 1.9,
+          "azimuth_deg": 10,
+          "elevation_deg": 0,
+          "aim": "eyes",
+          "aperture": 2.8
+        },
+        {
+          "name": {"fr": "Penché", "en": "Tilted"},
+          "focal_mm": 35,
+          "distance_m": 2.1,
+          "azimuth_deg": -24,
+          "elevation_deg": -8,
+          "aim": "chest",
+          "roll_deg": -9,
+          "aperture": 4
+        }
+      ],
+      "cast": [
+        {"name": {"fr": "Seul", "en": "Alone"}, "people": []},
+        {
+          "name": {"fr": "Dans l'ombre", "en": "In the shadow"},
+          "people": [{"model": "man_business", "right_m": -1.1, "front_m": -1.3, "turn_deg": 18, "pose": "arms_crossed", "face": "none", "look": true}]
+        }
+      ],
+      "act": [
+        {"name": {"fr": "Cigarette", "en": "Cigarette"}, "pose": "smoke", "face": "none", "look": false, "marks": []},
+        {"name": {"fr": "Défi", "en": "Defiance"}, "pose": "arms_crossed", "face": "angry", "look": true, "marks": []},
+        {"name": {"fr": "Mauvaise nouvelle", "en": "Bad news"}, "pose": "phone", "face": "sad", "look": false, "marks": []}
+      ],
+      "light": [
+        {
+          "name": {"fr": "Stores, noir et blanc", "en": "Blinds, black and white"},
+          "hour": 22.5,
+          "weather": "sun",
+          "wetness": -1,
+          "puddles": -1,
+          "stage": [{"preset": "shadow_blinds"}],
+          "dark_world": true,
+          "lamps": [],
+          "lut": "Noir_HighContrast",
+          "lut_strength": 1,
+          "grain": 0.055,
+          "vignette": 0.36
+        },
+        {
+          "name": {"fr": "Fenêtre, tungstène", "en": "Window, tungsten"},
+          "hour": 22.5,
+          "weather": "sun",
+          "wetness": -1,
+          "puddles": -1,
+          "stage": [{"preset": "shadow_window", "hue": 30, "saturation": 0.55}],
+          "dark_world": true,
+          "lamps": [{"role": "Rim", "azimuth_deg": 170, "elevation_deg": 25, "distance_m": 2, "kelvin": 3000, "intensity": 900}],
+          "lut": "Luxury_Coffee",
+          "lut_strength": 0.7,
+          "grain": 0.03,
+          "vignette": 0.28
+        },
+        {
+          "name": {"fr": "Feuillage", "en": "Leaves"},
+          "hour": 22.5,
+          "weather": "sun",
+          "wetness": -1,
+          "puddles": -1,
+          "stage": [{"preset": "shadow_leaves", "hue": 48, "saturation": 0.35}],
+          "dark_world": true,
+          "lamps": [{"role": "Rim", "azimuth_deg": -150, "elevation_deg": 20, "distance_m": 2.2, "rgb": [0, 0.52, 1], "intensity": 900}],
+          "lut": "Gritty_Brownie_Retro",
+          "lut_strength": 0.7,
+          "grain": 0.04,
+          "vignette": 0.25
+        }
+      ]
+    }
+  },
+  {
+    "schema": 1,
+    "id": "gels",
+    "name": {"fr": "Deux gélatines", "en": "Two gels"},
+    "note": {
+      "fr": "Une couleur de chaque côté du visage. La ligne entre les deux passe sur le nez.",
+      "en": "One colour on each side of the face. The line between them runs down the nose."
+    },
+    "tags": ["studio", "portrait"],
+    "layers": {
+      "shot": [
+        {
+          "name": {"fr": "Buste, de face", "en": "Bust, from the front"},
+          "focal_mm": 85,
+          "distance_m": 2.4,
+          "azimuth_deg": 0,
+          "elevation_deg": 0,
+          "aim": "eyes",
+          "thirds_y": 0.08,
+          "aperture": 2.8
+        },
+        {
+          "name": {"fr": "À la taille", "en": "Waist up"},
+          "focal_mm": 50,
+          "distance_m": 2.6,
+          "azimuth_deg": -12,
+          "elevation_deg": -4,
+          "aim": "chest",
+          "aperture": 2.8
+        },
+        {
+          "name": {"fr": "De profil", "en": "Profile"},
+          "focal_mm": 85,
+          "distance_m": 2.6,
+          "azimuth_deg": 88,
+          "elevation_deg": 0,
+          "aim": "eyes",
+          "aperture": 2.8
+        }
+      ],
+      "cast": [
+        {"name": {"fr": "Seul", "en": "Alone"}, "people": []},
+        {
+          "name": {"fr": "Dos à dos", "en": "Back to back"},
+          "people": [{"model": "partner", "right_m": 0, "front_m": -0.42, "turn_deg": 180, "pose": "arms_crossed", "face": "none"}]
+        }
+      ],
+      "act": [
+        {"name": {"fr": "Bras croisés", "en": "Arms crossed"}, "pose": "arms_crossed", "face": "none", "look": true, "marks": []},
+        {"name": {"fr": "En rythme", "en": "On the beat"}, "pose": "dance_techno", "face": "excited", "look": false, "marks": []},
+        {"name": {"fr": "Yeux fermés", "en": "Eyes closed"}, "pose": "none", "face": "eyes_closed", "look": false, "marks": []}
+      ],
+      "light": [
+        {
+          "name": {"fr": "Rose et cyan", "en": "Pink and cyan"},
+          "wetness": -1,
+          "puddles": -1,
+          "stage": [{"preset": "black_box"}],
+          "dark_world": false,
+          "lamps": [
+            {"role": "Pink", "azimuth_deg": 84, "elevation_deg": 8, "distance_m": 1.8, "rgb": [1, 0.05, 0.42], "intensity": 6200},
+            {"role": "Cyan", "azimuth_deg": -84, "elevation_deg": 8, "distance_m": 1.8, "rgb": [0, 0.52, 1], "intensity": 6200}
+          ],
+          "lut": "Neon_Vibrant_Pop",
+          "lut_strength": 0.45,
+          "grain": 0.02,
+          "vignette": 0.24
+        },
+        {
+          "name": {"fr": "Orange et bleu", "en": "Orange and blue"},
+          "wetness": -1,
+          "puddles": -1,
+          "stage": [{"preset": "black_box"}],
+          "dark_world": false,
+          "lamps": [
+            {"role": "Orange", "azimuth_deg": 78, "elevation_deg": 12, "distance_m": 1.8, "rgb": [1, 0.3, 0.03], "intensity": 6200},
+            {"role": "Blue", "azimuth_deg": -96, "elevation_deg": 12, "distance_m": 1.8, "rgb": [0.04, 0.18, 1], "intensity": 8200}
+          ],
+          "lut": "Neon_Teal_And_Orange",
+          "lut_strength": 0.4,
+          "grain": 0.02,
+          "vignette": 0.24
+        },
+        {
+          "name": {"fr": "Vert et rouge", "en": "Green and red"},
+          "wetness": -1,
+          "puddles": -1,
+          "stage": [{"preset": "black_box"}],
+          "dark_world": false,
+          "lamps": [
+            {"role": "Green", "azimuth_deg": 86, "elevation_deg": 6, "distance_m": 1.8, "rgb": [0.08, 1, 0.22], "intensity": 4600},
+            {"role": "Red", "azimuth_deg": -86, "elevation_deg": 6, "distance_m": 1.8, "rgb": [1, 0.02, 0.02], "intensity": 8200}
+          ],
+          "lut": "",
+          "grain": 0.02,
+          "vignette": 0.28
+        }
+      ]
+    }
+  },
+  {
+    "schema": 1,
+    "id": "backlit",
+    "name": {"fr": "Contre-jour", "en": "Backlit"},
+    "note": {
+      "fr": "Un mur de lumière derrière, rien devant. Seule la forme du corps compte : écartez les bras.",
+      "en": "A wall of light behind, nothing in front. Only the outline counts: move the arms away from the body."
+    },
+    "tags": ["studio", "action"],
+    "layers": {
+      "shot": [
+        {"name": {"fr": "En pied", "en": "Full body"}, "focal_mm": 35, "distance_m": 3.5, "azimuth_deg": 0, "elevation_deg": -3, "aim": "body"},
+        {"name": {"fr": "De profil", "en": "Profile"}, "focal_mm": 85, "distance_m": 3.6, "azimuth_deg": 90, "elevation_deg": 0, "aim": "chest"},
+        {"name": {"fr": "D'en bas", "en": "From below"}, "focal_mm": 24, "distance_m": 2.4, "azimuth_deg": -14, "elevation_deg": -18, "aim": "body"}
+      ],
+      "cast": [
+        {"name": {"fr": "Seul", "en": "Alone"}, "people": []},
+        {
+          "name": {"fr": "Trois formes", "en": "Three shapes"},
+          "people": [
+            {"model": "woman_club", "right_m": 1.15, "front_m": -0.95, "turn_deg": 0, "pose": "dance_latin", "face": "none"},
+            {"model": "man_club", "right_m": -1.15, "front_m": -0.95, "turn_deg": 0, "pose": "cheer", "face": "none"}
+          ]
+        }
+      ],
+      "act": [
+        {"name": {"fr": "S'étire", "en": "Stretching"}, "pose": "stretch", "face": "none", "look": false, "marks": []},
+        {"name": {"fr": "Bras levés", "en": "Arms up"}, "pose": "cheer", "face": "excited", "look": false, "marks": []},
+        {"name": {"fr": "Danse", "en": "Dance"}, "pose": "dance_latin", "face": "none", "look": false, "marks": []}
+      ],
+      "light": [
+        {
+          "name": {"fr": "Mur orange", "en": "Orange wall"},
+          "hour": 22.5,
+          "weather": "sun",
+          "wetness": -1,
+          "puddles": -1,
+          "stage": [{"preset": "light_wall", "hue": 26, "saturation": 0.92, "brightness": 0.85}],
+          "dark_world": true,
+          "lamps": [],
+          "lut": "",
+          "grain": 0.02,
+          "vignette": 0.12
+        },
+        {
+          "name": {"fr": "Mur rose", "en": "Pink wall"},
+          "hour": 22.5,
+          "weather": "sun",
+          "wetness": -1,
+          "puddles": -1,
+          "stage": [{"preset": "led_wall", "hue": 330, "saturation": 0.8, "brightness": 0.75}],
+          "dark_world": true,
+          "lamps": [],
+          "lut": "",
+          "grain": 0.02,
+          "vignette": 0.12
+        },
+        {
+          "name": {"fr": "Projecteur et brume", "en": "Lamp and haze"},
+          "hour": 22.5,
+          "weather": "fog",
+          "wetness": -1,
+          "puddles": -1,
+          "stage": [{"preset": "backlight"}],
+          "dark_world": true,
+          "lamps": [{"role": "Rim", "azimuth_deg": 180, "elevation_deg": 18, "distance_m": 3, "kelvin": 4800, "intensity": 9000}],
+          "lut": "Exp_Transcend",
+          "lut_strength": 0.5,
+          "grain": 0.02,
+          "vignette": 0.25
+        }
+      ]
+    }
+  },
+  {
+    "schema": 1,
+    "id": "golden",
+    "name": {"fr": "Heure dorée", "en": "Golden hour"},
+    "note": {
+      "fr": "Soleil bas, 45 minutes avant le coucher. Tournez autour du sujet jusqu'à voir un liseré clair dans ses cheveux.",
+      "en": "Low sun, 45 minutes before sunset. Walk around the subject until a bright line shows in the hair."
+    },
+    "tags": ["outdoors", "portrait"],
+    "layers": {
+      "shot": [
+        {
+          "name": {"fr": "Buste, à gauche", "en": "Bust, on the left"},
+          "focal_mm": 85,
+          "distance_m": 3.3,
+          "azimuth_deg": 24,
+          "elevation_deg": 0,
+          "aim": "chest",
+          "thirds_x": -0.3,
+          "aperture": 2
+        },
+        {
+          "name": {"fr": "En pied, à droite", "en": "Full body, on the right"},
+          "focal_mm": 35,
+          "distance_m": 3.4,
+          "azimuth_deg": -30,
+          "elevation_deg": -2,
+          "aim": "body",
+          "thirds_x": 0.3,
+          "aperture": 4
+        },
+        {
+          "name": {"fr": "De loin", "en": "From far away"},
+          "focal_mm": 135,
+          "distance_m": 5.2,
+          "azimuth_deg": -62,
+          "elevation_deg": 0,
+          "aim": "chest",
+          "aperture": 2.8
+        }
+      ],
+      "cast": [
+        {"name": {"fr": "Seul", "en": "Alone"}, "people": []},
+        {
+          "name": {"fr": "À deux", "en": "Two people"},
+          "people": [{"model": "partner", "right_m": -0.7, "front_m": -0.6, "turn_deg": -14, "pose": "drink", "face": "smile"}]
+        }
+      ],
+      "act": [
+        {"name": {"fr": "Au soleil", "en": "In the sun"}, "pose": "stretch_arms", "face": "eyes_closed", "look": false, "marks": []},
+        {"name": {"fr": "Un verre", "en": "A drink"}, "pose": "drink", "face": "smile", "look": false, "marks": []},
+        {"name": {"fr": "Vers vous", "en": "At you"}, "pose": "none", "face": "smile", "look": true, "marks": []}
+      ],
+      "light": [
+        {
+          "name": {"fr": "Avant le coucher", "en": "Before sunset"},
+          "hour": 17.5,
+          "weather": "sun",
+          "wetness": -1,
+          "puddles": -1,
+          "stage": [],
+          "dark_world": false,
+          "lamps": [{"role": "Fill", "azimuth_deg": 12, "elevation_deg": 5, "distance_m": 2.6, "kelvin": 4200, "intensity": 1500}],
+          "lut": "Warm_Golden_Hour_1",
+          "lut_strength": 0.8,
+          "grain": 0.02,
+          "vignette": 0.16
+        },
+        {
+          "name": {"fr": "Ciel rose", "en": "Pink sky"},
+          "hour": 18.0,
+          "weather": "clouds",
+          "wetness": 0.25,
+          "puddles": 0.2,
+          "stage": [],
+          "dark_world": false,
+          "lamps": [{"role": "Fill", "azimuth_deg": 12, "elevation_deg": 5, "distance_m": 2.6, "kelvin": 3600, "intensity": 1800}],
+          "lut": "Vice_Sunset_Hues",
+          "lut_strength": 0.9,
+          "grain": 0.02,
+          "vignette": 0.2
+        },
+        {
+          "name": {"fr": "Petit matin", "en": "Early morning"},
+          "hour": 7.4,
+          "weather": "mist",
+          "wetness": -1,
+          "puddles": -1,
+          "stage": [],
+          "dark_world": false,
+          "lamps": [{"role": "Fill", "azimuth_deg": 12, "elevation_deg": 5, "distance_m": 2.6, "kelvin": 5000, "intensity": 900}],
+          "lut": "Warm_Airy_Soft",
+          "lut_strength": 0.7,
+          "grain": 0.02,
+          "vignette": 0.1
+        }
+      ]
+    }
+  },
+  {
+    "schema": 1,
+    "id": "street_neon",
+    "name": {"fr": "Rue, 22 h 45", "en": "Street, 10:45 pm"},
+    "note": {
+      "fr": "Sol mouillé, deux enseignes hors champ. Ouvrez à f/1,8 : les lumières du fond deviennent des ronds.",
+      "en": "Wet ground, two signs out of frame. Open to f/1.8: the lights behind turn into discs."
+    },
+    "tags": ["outdoors"],
+    "layers": {
+      "shot": [
+        {
+          "name": {"fr": "À la taille, à gauche", "en": "Waist up, on the left"},
+          "focal_mm": 50,
+          "distance_m": 2.7,
+          "azimuth_deg": 22,
+          "elevation_deg": 0,
+          "aim": "chest",
+          "thirds_x": -0.3,
+          "aperture": 1.8
+        },
+        {
+          "name": {"fr": "En pied", "en": "Full body"},
+          "focal_mm": 35,
+          "distance_m": 3.5,
+          "azimuth_deg": -26,
+          "elevation_deg": -4,
+          "aim": "body",
+          "aperture": 2.8
+        },
+        {
+          "name": {"fr": "De loin", "en": "From far away"},
+          "focal_mm": 85,
+          "distance_m": 4.4,
+          "azimuth_deg": 48,
+          "elevation_deg": 2,
+          "aim": "chest",
+          "thirds_x": 0.25,
+          "aperture": 1.8
+        }
+      ],
+      "cast": [
+        {"name": {"fr": "Seul", "en": "Alone"}, "people": []},
+        {
+          "name": {"fr": "Passants", "en": "Passers-by"},
+          "people": [
+            {"model": "man_street", "right_m": -1.9, "front_m": -2.6, "turn_deg": 70, "pose": "phone", "face": "none"},
+            {"model": "woman_club", "right_m": 2.2, "front_m": -3.4, "turn_deg": -60, "pose": "smoke", "face": "none"}
+          ]
+        }
+      ],
+      "act": [
+        {"name": {"fr": "Éclairé par l'écran", "en": "Lit by the screen"}, "pose": "phone", "face": "none", "look": false, "marks": []},
+        {"name": {"fr": "Cigarette", "en": "Cigarette"}, "pose": "smoke", "face": "none", "look": false, "marks": []},
+        {"name": {"fr": "Sûr de soi", "en": "Self-assured"}, "pose": "arms_crossed", "face": "smirk", "look": true, "marks": []}
+      ],
+      "light": [
+        {
+          "name": {"fr": "Rose et cyan", "en": "Pink and cyan"},
+          "hour": 22.75,
+          "weather": "sun",
+          "wetness": 0.65,
+          "puddles": 0.55,
+          "stage": [],
+          "dark_world": false,
+          "lamps": [
+            {"role": "Sign", "azimuth_deg": 70, "elevation_deg": 24, "distance_m": 2.6, "rgb": [1, 0.05, 0.42], "intensity": 5200},
+            {"role": "Shop", "azimuth_deg": -112, "elevation_deg": 18, "distance_m": 2.8, "rgb": [0, 0.52, 1], "intensity": 5600}
+          ],
+          "lut": "Neon_Vibrant_Pop",
+          "lut_strength": 0.85,
+          "grain": 0.03,
+          "vignette": 0.26
+        },
+        {
+          "name": {"fr": "Lampadaire", "en": "Street lamp"},
+          "hour": 23.25,
+          "weather": "sun",
+          "wetness": 0.5,
+          "puddles": 0.4,
+          "stage": [],
+          "dark_world": false,
+          "lamps": [
+            {"role": "Lamp", "azimuth_deg": 24, "elevation_deg": 68, "distance_m": 2.8, "rgb": [1, 0.42, 0.08], "intensity": 6400, "beam": true},
+            {"role": "Shop", "azimuth_deg": -120, "elevation_deg": 12, "distance_m": 3, "rgb": [0, 0.52, 1], "intensity": 2600}
+          ],
+          "lut": "Gritty_City_Streets",
+          "lut_strength": 0.8,
+          "grain": 0.04,
+          "vignette": 0.3
+        },
+        {
+          "name": {"fr": "Heure bleue", "en": "Blue hour"},
+          "hour": 18.4,
+          "weather": "sun",
+          "wetness": 0.35,
+          "puddles": 0.3,
+          "stage": [],
+          "dark_world": false,
+          "lamps": [{"role": "Shop", "azimuth_deg": 55, "elevation_deg": 8, "distance_m": 2.6, "kelvin": 3000, "intensity": 3200}],
+          "lut": "Vice_Caribbean_Nights",
+          "lut_strength": 0.8,
+          "grain": 0.03,
+          "vignette": 0.24
+        }
+      ]
+    }
+  },
+  {
+    "schema": 1,
+    "id": "rain",
+    "name": {"fr": "Sous la pluie", "en": "In the rain"},
+    "note": {
+      "fr": "La pluie se voit à contre-jour. Gardez une lampe derrière le sujet.",
+      "en": "Rain shows against the light. Keep one lamp behind the subject."
+    },
+    "tags": ["outdoors"],
+    "layers": {
+      "shot": [
+        {
+          "name": {"fr": "À la taille, à droite", "en": "Waist up, on the right"},
+          "focal_mm": 50,
+          "distance_m": 2.5,
+          "azimuth_deg": 32,
+          "elevation_deg": 0,
+          "aim": "chest",
+          "thirds_x": 0.3,
+          "aperture": 1.8
+        },
+        {
+          "name": {"fr": "Visage", "en": "Face"},
+          "focal_mm": 85,
+          "distance_m": 2,
+          "azimuth_deg": -18,
+          "elevation_deg": 2,
+          "aim": "eyes",
+          "aperture": 2
+        },
+        {
+          "name": {"fr": "Penché", "en": "Tilted"},
+          "focal_mm": 35,
+          "distance_m": 2.8,
+          "azimuth_deg": -35,
+          "elevation_deg": -6,
+          "aim": "body",
+          "roll_deg": -7,
+          "aperture": 2.8
+        }
+      ],
+      "cast": [
+        {"name": {"fr": "Seul", "en": "Alone"}, "people": []},
+        {
+          "name": {"fr": "Un inconnu", "en": "A stranger"},
+          "people": [{"model": "man_casual", "right_m": -1.7, "front_m": -2.2, "turn_deg": 160, "pose": "smoke", "face": "none"}]
+        }
+      ],
+      "act": [
+        {"name": {"fr": "Cigarette mouillée", "en": "Wet cigarette"}, "pose": "smoke", "face": "sad", "look": false, "marks": []},
+        {"name": {"fr": "Visage au ciel", "en": "Face to the sky"}, "pose": "none", "face": "eyes_closed", "look": false, "marks": []},
+        {"name": {"fr": "Un message", "en": "A message"}, "pose": "phone", "face": "sad", "look": false, "marks": []}
+      ],
+      "light": [
+        {
+          "name": {"fr": "Néon vert", "en": "Green neon"},
+          "hour": 23.25,
+          "weather": "rain",
+          "wetness": 0.95,
+          "puddles": 0.85,
+          "stage": [],
+          "dark_world": false,
+          "lamps": [
+            {"role": "Back", "azimuth_deg": 165, "elevation_deg": 30, "distance_m": 2.8, "rgb": [0.08, 1, 0.22], "intensity": 5600},
+            {"role": "Warm", "azimuth_deg": -55, "elevation_deg": 10, "distance_m": 2.4, "kelvin": 3000, "intensity": 2600}
+          ],
+          "lut": "Neon_Green_Moody",
+          "lut_strength": 0.7,
+          "grain": 0.035,
+          "vignette": 0.3
+        },
+        {
+          "name": {"fr": "Phares derrière", "en": "Headlights behind"},
+          "hour": 21.5,
+          "weather": "rain",
+          "wetness": 1,
+          "puddles": 0.9,
+          "stage": [],
+          "dark_world": false,
+          "lamps": [
+            {"role": "Back", "azimuth_deg": 178, "elevation_deg": 2, "distance_m": 4.5, "kelvin": 4300, "intensity": 14000, "range_m": 16},
+            {"role": "Fill", "azimuth_deg": 20, "elevation_deg": 10, "distance_m": 2.6, "kelvin": 6500, "intensity": 900}
+          ],
+          "lut": "Neon_Teal_And_Orange",
+          "lut_strength": 0.7,
+          "grain": 0.035,
+          "vignette": 0.28
+        },
+        {
+          "name": {"fr": "Orage, de jour", "en": "Storm, daytime"},
+          "hour": 16,
+          "weather": "thunder",
+          "wetness": 0.9,
+          "puddles": 0.8,
+          "stage": [],
+          "dark_world": false,
+          "lamps": [{"role": "Fill", "azimuth_deg": 15, "elevation_deg": 5, "distance_m": 2.4, "kelvin": 5600, "intensity": 900}],
+          "lut": "Gritty_Bleach_Bypass",
+          "lut_strength": 0.8,
+          "grain": 0.04,
+          "vignette": 0.25
+        }
+      ]
+    }
+  },
+  {
+    "schema": 1,
+    "id": "duo_selfie",
+    "name": {"fr": "Selfie à deux", "en": "Selfie for two"},
+    "note": {
+      "fr": "Grand-angle à bout de bras. Rapprochez les têtes, le reste n'a pas d'importance.",
+      "en": "Wide lens at arm's length. Bring the heads together, the rest does not matter."
+    },
+    "tags": ["group"],
+    "layers": {
+      "shot": [
+        {
+          "name": {"fr": "À bout de bras", "en": "Arm's length"},
+          "focal_mm": 28,
+          "distance_m": 1.25,
+          "azimuth_deg": -6,
+          "elevation_deg": 6,
+          "aim": "eyes",
+          "aim_up_m": -0.08,
+          "aperture": 5.6
+        },
+        {
+          "name": {"fr": "Un ami prend la photo", "en": "A friend takes it"},
+          "focal_mm": 35,
+          "distance_m": 2.2,
+          "azimuth_deg": -6,
+          "elevation_deg": 0,
+          "aim": "chest",
+          "aperture": 4
+        },
+        {
+          "name": {"fr": "Penché", "en": "Tilted"},
+          "focal_mm": 24,
+          "distance_m": 1.2,
+          "azimuth_deg": 8,
+          "elevation_deg": 10,
+          "aim": "eyes",
+          "roll_deg": 8,
+          "aim_up_m": -0.08,
+          "aperture": 5.6
+        }
+      ],
+      "cast": [
+        {
+          "name": {"fr": "À deux", "en": "Two people"},
+          "people": [{"model": "partner", "right_m": -0.6, "front_m": -0.1, "turn_deg": -10, "pose": "none", "face": "big_smile", "look": true}]
+        },
+        {
+          "name": {"fr": "La bande", "en": "The gang"},
+          "people": [
+            {"model": "partner", "right_m": -0.6, "front_m": -0.1, "turn_deg": -10, "pose": "none", "face": "tongue_out", "look": true},
+            {"model": "woman_beach", "right_m": 0.62, "front_m": -0.35, "turn_deg": 10, "pose": "none", "face": "big_smile", "look": true},
+            {"model": "man_beach", "right_m": 0, "front_m": -0.75, "turn_deg": 0, "pose": "cheer", "face": "excited", "look": true}
+          ]
+        }
+      ],
+      "act": [
+        {"name": {"fr": "Grand sourire", "en": "Big smile"}, "pose": "selfie", "face": "big_smile", "look": true, "marks": []},
+        {"name": {"fr": "Grimace", "en": "Silly"}, "pose": "selfie", "face": "tongue_out", "look": true, "marks": []},
+        {"name": {"fr": "Bisou", "en": "Kiss"}, "pose": "selfie", "face": "kiss", "look": true, "marks": []}
+      ],
+      "light": [
+        {
+          "name": {"fr": "Fin de journée", "en": "Late afternoon"},
+          "hour": 17.6,
+          "weather": "sun",
+          "wetness": -1,
+          "puddles": -1,
+          "stage": [],
+          "dark_world": false,
+          "lamps": [
+            {"role": "Fill", "azimuth_deg": 0, "elevation_deg": 10, "distance_m": 1.8, "kelvin": 4300, "intensity": 1500},
+            {"role": "Soft", "azimuth_deg": -6, "elevation_deg": 8, "distance_m": 1.3, "kelvin": 5600, "intensity": 1800}
+          ],
+          "lut": "Vice_Sunkissed",
+          "lut_strength": 0.8,
+          "grain": 0.02,
+          "vignette": 0.14
+        },
+        {
+          "name": {"fr": "Flash, la nuit", "en": "Flash, at night"},
+          "hour": 22.5,
+          "weather": "sun",
+          "wetness": -1,
+          "puddles": -1,
+          "stage": [],
+          "dark_world": false,
+          "lamps": [{"role": "Flash", "kelvin": 5600, "intensity": 4200, "on_camera": true}],
+          "lut": "Editorial_Once_Upon",
+          "lut_strength": 0.6,
+          "grain": 0.04,
+          "vignette": 0.22
+        },
+        {
+          "name": {"fr": "Plein soleil", "en": "Full sun"},
+          "hour": 14,
+          "weather": "sun",
+          "wetness": -1,
+          "puddles": -1,
+          "stage": [],
+          "dark_world": false,
+          "lamps": [{"role": "Soft", "azimuth_deg": -6, "elevation_deg": 8, "distance_m": 1.3, "kelvin": 5600, "intensity": 1800}],
+          "lut": "Warm_Clean_White",
+          "lut_strength": 0.6,
+          "grain": 0.02,
+          "vignette": 0.08
+        }
+      ]
+    }
+  },
+  {
+    "schema": 1,
+    "id": "crew",
+    "name": {"fr": "L'équipe", "en": "The crew"},
+    "note": {
+      "fr": "Appareil à hauteur de hanche, personnages en V. Le sujet est devant, donc plus grand.",
+      "en": "Camera at hip height, people in a V. The subject stands in front, so looks taller."
+    },
+    "tags": ["group", "outdoors"],
+    "layers": {
+      "shot": [
+        {
+          "name": {"fr": "En V, d'en bas", "en": "V, from below"},
+          "focal_mm": 28,
+          "distance_m": 4,
+          "azimuth_deg": 0,
+          "elevation_deg": -9,
+          "aim": "body"
+        },
+        {
+          "name": {"fr": "Serré", "en": "Tight"},
+          "focal_mm": 50,
+          "distance_m": 4.6,
+          "azimuth_deg": 0,
+          "elevation_deg": -3,
+          "aim": "chest",
+          "aperture": 5.6
+        },
+        {
+          "name": {"fr": "De côté", "en": "From the side"},
+          "focal_mm": 35,
+          "distance_m": 4.6,
+          "azimuth_deg": 38,
+          "elevation_deg": -5,
+          "aim": "body",
+          "aperture": 5.6
+        }
+      ],
+      "cast": [
+        {
+          "name": {"fr": "Cinq personnes", "en": "Five people"},
+          "people": [
+            {"model": "man_street", "right_m": 1.05, "front_m": -0.55, "turn_deg": -8, "pose": "smoke", "face": "angry", "look": true},
+            {"model": "woman_street", "right_m": -1.05, "front_m": -0.55, "turn_deg": 8, "pose": "arms_crossed", "face": "smirk", "look": true},
+            {"model": "man_hiphop", "right_m": 2, "front_m": -1.15, "turn_deg": -14, "pose": "arms_crossed", "face": "none", "look": true},
+            {"model": "woman_hiphop", "right_m": -2, "front_m": -1.15, "turn_deg": 14, "pose": "phone", "face": "none"}
+          ]
+        },
+        {
+          "name": {"fr": "Trois motards", "en": "Three bikers"},
+          "people": [
+            {"model": "man_biker", "right_m": 1.1, "front_m": -0.5, "turn_deg": -10, "pose": "arms_crossed", "face": "angry", "look": true},
+            {"model": "woman_biker", "right_m": -1.1, "front_m": -0.5, "turn_deg": 10, "pose": "smoke", "face": "none", "look": true}
+          ]
+        },
+        {
+          "name": {"fr": "Costumes", "en": "Suits"},
+          "people": [
+            {"model": "man_business", "right_m": 1, "front_m": -0.6, "turn_deg": -6, "pose": "arms_crossed", "face": "none", "look": true},
+            {"model": "bouncer", "right_m": -1, "front_m": -0.6, "turn_deg": 6, "pose": "arms_crossed", "face": "none", "look": true}
+          ]
+        }
+      ],
+      "act": [
+        {"name": {"fr": "Fermé", "en": "Stern"}, "pose": "arms_crossed", "face": "angry", "look": true, "marks": []},
+        {"name": {"fr": "Amusé", "en": "Amused"}, "pose": "arms_crossed", "face": "smirk", "look": true, "marks": []},
+        {"name": {"fr": "Détendu", "en": "Relaxed"}, "pose": "smoke", "face": "none", "look": true, "marks": []}
+      ],
+      "light": [
+        {
+          "name": {"fr": "Heure bleue", "en": "Blue hour"},
+          "hour": 18.4,
+          "weather": "clouds",
+          "wetness": 0.4,
+          "puddles": 0.35,
+          "stage": [],
+          "dark_world": false,
+          "lamps": [
+            {"role": "Warm", "azimuth_deg": 60, "elevation_deg": 22, "distance_m": 3.4, "rgb": [1, 0.3, 0.03], "intensity": 7800, "range_m": 12},
+            {"role": "Cold", "azimuth_deg": -62, "elevation_deg": 20, "distance_m": 3.4, "rgb": [0.04, 0.18, 1], "intensity": 9500, "range_m": 12}
+          ],
+          "lut": "Night_Neon_Balanced",
+          "lut_strength": 0.7,
+          "grain": 0.03,
+          "vignette": 0.26
+        },
+        {
+          "name": {"fr": "Midi, soleil dur", "en": "Noon, hard sun"},
+          "hour": 12.5,
+          "weather": "sun",
+          "wetness": -1,
+          "puddles": -1,
+          "stage": [],
+          "dark_world": false,
+          "lamps": [],
+          "lut": "Gritty_Asphalt_Raw",
+          "lut_strength": 0.8,
+          "grain": 0.035,
+          "vignette": 0.18
+        },
+        {
+          "name": {"fr": "Brume et phares", "en": "Haze and headlights"},
+          "hour": 22,
+          "weather": "fog",
+          "wetness": 0.6,
+          "puddles": 0.5,
+          "stage": [],
+          "dark_world": false,
+          "lamps": [
+            {"role": "Back", "azimuth_deg": 172, "elevation_deg": 4, "distance_m": 6, "kelvin": 4300, "intensity": 18000, "range_m": 20},
+            {"role": "Fill", "azimuth_deg": 0, "elevation_deg": 15, "distance_m": 4, "kelvin": 6500, "intensity": 900}
+          ],
+          "lut": "Noir_Muted_Silver",
+          "lut_strength": 0.9,
+          "grain": 0.05,
+          "vignette": 0.32
+        }
+      ]
+    }
+  },
+  {
+    "schema": 1,
+    "id": "fisheye",
+    "name": {"fr": "Fisheye au ras du sol", "en": "Low fisheye"},
+    "note": {
+      "fr": "L'objectif des vidéos de skate. Posez-le près du sol et mettez une main ou un pied devant.",
+      "en": "The lens of skate videos. Put it near the ground with a hand or a foot in front."
+    },
+    "tags": ["action", "outdoors"],
+    "layers": {
+      "shot": [
+        {
+          "name": {"fr": "Sous le menton", "en": "Under the chin"},
+          "focal_mm": 12,
+          "distance_m": 1.2,
+          "azimuth_deg": 12,
+          "elevation_deg": -28,
+          "aim": "chest",
+          "fisheye": {"strength": 0.68, "chromatic": 0.035}
+        },
+        {
+          "name": {"fr": "Judas", "en": "Peephole"},
+          "focal_mm": 12,
+          "distance_m": 1,
+          "azimuth_deg": 0,
+          "elevation_deg": -4,
+          "aim": "eyes",
+          "fisheye": {"strength": 0.85, "circular": true, "chromatic": 0.04}
+        },
+        {
+          "name": {"fr": "Sans déformation", "en": "No distortion"},
+          "focal_mm": 16,
+          "distance_m": 1.7,
+          "azimuth_deg": -18,
+          "elevation_deg": -24,
+          "aim": "chest",
+          "roll_deg": 12
+        }
+      ],
+      "cast": [
+        {"name": {"fr": "Seul", "en": "Alone"}, "people": []},
+        {
+          "name": {"fr": "Skateurs", "en": "Skaters"},
+          "people": [
+            {"model": "man_skater", "right_m": 0.85, "front_m": -0.3, "turn_deg": -10, "pose": "cheer", "face": "excited", "look": true},
+            {"model": "woman_skater", "right_m": -0.85, "front_m": -0.3, "turn_deg": 10, "pose": "arms_crossed", "face": "tongue_out", "look": true}
+          ]
+        }
+      ],
+      "act": [
+        {"name": {"fr": "Grimace", "en": "Silly"}, "pose": "cheer", "face": "tongue_out", "look": true, "marks": []},
+        {"name": {"fr": "Hip-hop", "en": "Hip-hop"}, "pose": "dance_hiphop", "face": "excited", "look": false, "marks": []},
+        {"name": {"fr": "À genou", "en": "Kneeling"}, "pose": "kneel_selfie", "face": "smirk", "look": true, "marks": []}
+      ],
+      "light": [
+        {
+          "name": {"fr": "Flash", "en": "Flash"},
+          "hour": 21,
+          "weather": "sun",
+          "wetness": -1,
+          "puddles": -1,
+          "stage": [],
+          "dark_world": false,
+          "lamps": [{"role": "Flash", "kelvin": 5600, "intensity": 5200, "on_camera": true}],
+          "lut": "Gritty_Brownie_Retro",
+          "lut_strength": 0.7,
+          "grain": 0.05,
+          "vignette": 0.3
+        },
+        {
+          "name": {"fr": "Fin de journée", "en": "Late afternoon"},
+          "hour": 17.5,
+          "weather": "sun",
+          "wetness": -1,
+          "puddles": -1,
+          "stage": [],
+          "dark_world": false,
+          "lamps": [{"role": "Fill", "azimuth_deg": 0, "elevation_deg": -10, "distance_m": 1.6, "kelvin": 4300, "intensity": 1600}],
+          "lut": "Gritty_Ashy_Film",
+          "lut_strength": 0.8,
+          "grain": 0.045,
+          "vignette": 0.24
+        },
+        {
+          "name": {"fr": "Parking, vert", "en": "Car park, green"},
+          "hour": 23,
+          "weather": "sun",
+          "wetness": -1,
+          "puddles": -1,
+          "stage": [],
+          "dark_world": false,
+          "lamps": [
+            {"role": "Tube", "azimuth_deg": 30, "elevation_deg": 60, "distance_m": 2.4, "rgb": [0.45, 1, 0.5], "intensity": 5200},
+            {"role": "Tube", "azimuth_deg": -150, "elevation_deg": 55, "distance_m": 2.6, "rgb": [0.45, 1, 0.5], "intensity": 4200}
+          ],
+          "lut": "Neon_Acid_Night",
+          "lut_strength": 0.6,
+          "grain": 0.04,
+          "vignette": 0.3
+        }
+      ]
+    }
+  },
+  {
+    "schema": 1,
+    "id": "dancefloor",
+    "name": {"fr": "Piste de danse", "en": "Dance floor"},
+    "note": {
+      "fr": "Restez dans la foule. Des épaules floues au premier plan donnent l'impression d'y être.",
+      "en": "Stay in the crowd. Blurred shoulders in front make it feel like being there."
+    },
+    "tags": ["group", "action"],
+    "layers": {
+      "shot": [
+        {
+          "name": {"fr": "Dans la foule", "en": "In the crowd"},
+          "focal_mm": 35,
+          "distance_m": 2.7,
+          "azimuth_deg": 10,
+          "elevation_deg": 2,
+          "aim": "chest",
+          "aperture": 2
+        },
+        {
+          "name": {"fr": "Isolé", "en": "Singled out"},
+          "focal_mm": 85,
+          "distance_m": 4,
+          "azimuth_deg": -16,
+          "elevation_deg": 4,
+          "aim": "chest",
+          "aperture": 1.8
+        },
+        {"name": {"fr": "D'en haut", "en": "From above"}, "focal_mm": 24, "distance_m": 3.4, "azimuth_deg": 20, "elevation_deg": 34, "aim": "body"}
+      ],
+      "cast": [
+        {
+          "name": {"fr": "Quatre danseurs", "en": "Four dancers"},
+          "people": [
+            {"model": "woman_club", "right_m": 1.25, "front_m": 0.25, "turn_deg": 60, "pose": "dance_latin", "face": "big_smile"},
+            {"model": "man_club", "right_m": -1.3, "front_m": 0.1, "turn_deg": -70, "pose": "dance_hiphop", "face": "excited"},
+            {"model": "woman_raver", "right_m": 0.8, "front_m": -1.3, "turn_deg": 15, "pose": "dance_techno", "face": "tongue_out"},
+            {"model": "man_raver", "right_m": -1, "front_m": -1.4, "turn_deg": -20, "pose": "cheer", "face": "excited"}
+          ]
+        },
+        {
+          "name": {"fr": "Avec le DJ", "en": "With the DJ"},
+          "people": [
+            {"model": "dj", "right_m": 0, "front_m": -2.4, "turn_deg": 0, "pose": "none", "face": "none"},
+            {"model": "woman_club", "right_m": 1.1, "front_m": -0.6, "turn_deg": 20, "pose": "dance_techno", "face": "excited"}
+          ]
+        },
+        {"name": {"fr": "Seul", "en": "Alone"}, "people": []}
+      ],
+      "act": [
+        {"name": {"fr": "Techno", "en": "Techno"}, "pose": "dance_techno", "face": "excited", "look": false, "marks": []},
+        {"name": {"fr": "Latine", "en": "Latin"}, "pose": "dance_latin", "face": "smile", "look": false, "marks": []},
+        {"name": {"fr": "Rock", "en": "Rock"}, "pose": "dance_rock", "face": "tongue_out", "look": false, "marks": []}
+      ],
+      "light": [
+        {
+          "name": {"fr": "Rose et bleu", "en": "Pink and blue"},
+          "hour": 23,
+          "weather": "sun",
+          "wetness": -1,
+          "puddles": -1,
+          "stage": [],
+          "dark_world": false,
+          "lamps": [
+            {"role": "Pink", "azimuth_deg": 62, "elevation_deg": 28, "distance_m": 2.5, "rgb": [1, 0.05, 0.42], "intensity": 6400},
+            {"role": "Blue", "azimuth_deg": -60, "elevation_deg": 26, "distance_m": 2.5, "rgb": [0.04, 0.18, 1], "intensity": 8600},
+            {"role": "Top", "azimuth_deg": 180, "elevation_deg": 60, "distance_m": 2.6, "rgb": [0.42, 0.04, 1], "intensity": 5200}
+          ],
+          "lut": "Night_Neon_Balanced",
+          "lut_strength": 0.7,
+          "grain": 0.035,
+          "vignette": 0.3
+        },
+        {
+          "name": {"fr": "Boîte rouge", "en": "Red box"},
+          "hour": 23,
+          "weather": "sun",
+          "wetness": -1,
+          "puddles": -1,
+          "stage": [{"preset": "colour_box", "hue": 356, "saturation": 0.9, "brightness": 0.4}],
+          "dark_world": false,
+          "lamps": [{"role": "Rim", "azimuth_deg": 170, "elevation_deg": 35, "distance_m": 2.4, "rgb": [1, 0.35, 0.1], "intensity": 5200}],
+          "lut": "",
+          "grain": 0.04,
+          "vignette": 0.3
+        },
+        {
+          "name": {"fr": "Tunnel cyan", "en": "Cyan tunnel"},
+          "hour": 23,
+          "weather": "sun",
+          "wetness": -1,
+          "puddles": -1,
+          "stage": [{"preset": "tunnel"}],
+          "dark_world": false,
+          "lamps": [{"role": "Fill", "azimuth_deg": 0, "elevation_deg": 20, "distance_m": 2.6, "rgb": [1, 0.05, 0.42], "intensity": 2400}],
+          "lut": "Neon_Warm_Vs_Cold",
+          "lut_strength": 0.5,
+          "grain": 0.03,
+          "vignette": 0.28
+        }
+      ]
+    }
+  },
+  {
+    "schema": 1,
+    "id": "flash",
+    "name": {"fr": "Flash direct", "en": "Direct flash"},
+    "note": {
+      "fr": "Flash sur l'appareil, dos à un mur clair. Ombre nette derrière la tête, comme en soirée en 2003.",
+      "en": "Flash on the camera, pale wall behind. A sharp shadow behind the head, like a party in 2003."
+    },
+    "tags": ["portrait", "studio"],
+    "layers": {
+      "shot": [
+        {
+          "name": {"fr": "À la taille", "en": "Waist up"},
+          "focal_mm": 35,
+          "distance_m": 1.9,
+          "azimuth_deg": 4,
+          "elevation_deg": 3,
+          "aim": "chest",
+          "aperture": 8
+        },
+        {
+          "name": {"fr": "Buste", "en": "Bust"},
+          "focal_mm": 50,
+          "distance_m": 1.9,
+          "azimuth_deg": -10,
+          "elevation_deg": 2,
+          "aim": "eyes",
+          "aperture": 8
+        },
+        {
+          "name": {"fr": "En pied", "en": "Full body"},
+          "focal_mm": 35,
+          "distance_m": 3.1,
+          "azimuth_deg": 0,
+          "elevation_deg": -2,
+          "aim": "body",
+          "aperture": 8
+        }
+      ],
+      "cast": [
+        {"name": {"fr": "Seul", "en": "Alone"}, "people": []},
+        {
+          "name": {"fr": "Avec un ami", "en": "With a friend"},
+          "people": [{"model": "partner", "right_m": -0.55, "front_m": -0.05, "turn_deg": -8, "pose": "raise_drink", "face": "big_smile", "look": true}]
+        }
+      ],
+      "act": [
+        {"name": {"fr": "Surpris", "en": "Caught"}, "pose": "none", "face": "shocked", "look": true, "marks": []},
+        {"name": {"fr": "Miroir", "en": "Mirror"}, "pose": "mirror_selfie", "face": "kiss", "look": true, "marks": []},
+        {"name": {"fr": "Santé", "en": "Cheers"}, "pose": "raise_drink", "face": "big_smile", "look": true, "marks": []}
+      ],
+      "light": [
+        {
+          "name": {"fr": "Mur blanc", "en": "White wall"},
+          "hour": 22.5,
+          "weather": "sun",
+          "wetness": -1,
+          "puddles": -1,
+          "stage": [{"preset": "plain_wall", "brightness": 0.8}],
+          "dark_world": false,
+          "lamps": [{"role": "Flash", "kelvin": 5600, "intensity": 5600, "on_camera": true}],
+          "lut": "Editorial_Once_Upon",
+          "lut_strength": 0.6,
+          "grain": 0.035,
+          "vignette": 0.16
+        },
+        {
+          "name": {"fr": "Mur bleu", "en": "Blue wall"},
+          "hour": 22.5,
+          "weather": "sun",
+          "wetness": -1,
+          "puddles": -1,
+          "stage": [{"preset": "plain_wall", "hue": 212, "saturation": 0.65, "brightness": 0.6}],
+          "dark_world": false,
+          "lamps": [{"role": "Flash", "kelvin": 5600, "intensity": 5600, "on_camera": true}],
+          "lut": "Editorial_Blue_Pastel",
+          "lut_strength": 0.4,
+          "grain": 0.03,
+          "vignette": 0.14
+        },
+        {
+          "name": {"fr": "Dans la rue", "en": "In the street"},
+          "hour": 22.5,
+          "weather": "sun",
+          "wetness": 0.4,
+          "puddles": 0.3,
+          "stage": [],
+          "dark_world": false,
+          "lamps": [{"role": "Flash", "kelvin": 5600, "intensity": 6400, "on_camera": true}],
+          "lut": "Gritty_Asphalt_Raw",
+          "lut_strength": 0.7,
+          "grain": 0.05,
+          "vignette": 0.3
+        }
+      ]
+    }
+  },
+  {
+    "schema": 1,
+    "id": "floor",
+    "name": {"fr": "Assis par terre", "en": "On the floor"},
+    "note": {
+      "fr": "Descendez à la hauteur des yeux. À 80 cm du sol, le portrait devient intime.",
+      "en": "Go down to eye level. At 80 cm from the ground the portrait becomes close."
+    },
+    "tags": ["portrait"],
+    "layers": {
+      "shot": [
+        {
+          "name": {"fr": "À hauteur d'yeux", "en": "Eye level"},
+          "focal_mm": 50,
+          "distance_m": 2.5,
+          "azimuth_deg": 14,
+          "elevation_deg": 0,
+          "aim": "body",
+          "aim_up_m": 0.12,
+          "aperture": 2.8
+        },
+        {
+          "name": {"fr": "Visage", "en": "Face"},
+          "focal_mm": 85,
+          "distance_m": 2.1,
+          "azimuth_deg": -12,
+          "elevation_deg": 2,
+          "aim": "eyes",
+          "aperture": 2.8
+        },
+        {
+          "name": {"fr": "Debout devant", "en": "Standing in front"},
+          "focal_mm": 35,
+          "distance_m": 2.3,
+          "azimuth_deg": 10,
+          "elevation_deg": 38,
+          "aim": "body",
+          "aperture": 4
+        }
+      ],
+      "cast": [
+        {"name": {"fr": "Seul", "en": "Alone"}, "people": []},
+        {
+          "name": {"fr": "Côte à côte", "en": "Side by side"},
+          "people": [{"model": "partner", "right_m": -0.85, "front_m": 0, "turn_deg": -10, "pose": "sit_smoke", "face": "none"}]
+        }
+      ],
+      "act": [
+        {"name": {"fr": "Calme", "en": "Calm"}, "pose": "sit", "face": "none", "look": true, "marks": []},
+        {"name": {"fr": "Cigarette", "en": "Cigarette"}, "pose": "sit_smoke", "face": "sad", "look": false, "marks": []},
+        {"name": {"fr": "Un message", "en": "A message"}, "pose": "sit_phone", "face": "smirk", "look": false, "marks": []}
+      ],
+      "light": [
+        {
+          "name": {"fr": "Fenêtre", "en": "Window"},
+          "hour": 22.5,
+          "weather": "sun",
+          "wetness": -1,
+          "puddles": -1,
+          "stage": [{"preset": "shadow_window", "hue": 38, "saturation": 0.3}],
+          "dark_world": true,
+          "lamps": [{"role": "Fill", "azimuth_deg": -50, "elevation_deg": 10, "distance_m": 2.6, "kelvin": 5600, "intensity": 500}],
+          "lut": "Portra_Neutral",
+          "lut_strength": 0.8,
+          "grain": 0.03,
+          "vignette": 0.2
+        },
+        {
+          "name": {"fr": "Ciel couvert", "en": "Overcast"},
+          "hour": 11,
+          "weather": "overcast",
+          "wetness": -1,
+          "puddles": -1,
+          "stage": [],
+          "dark_world": false,
+          "lamps": [],
+          "lut": "Gritty_Ashy_Film",
+          "lut_strength": 0.7,
+          "grain": 0.03,
+          "vignette": 0.14
+        },
+        {
+          "name": {"fr": "Studio blanc", "en": "White studio"},
+          "wetness": -1,
+          "puddles": -1,
+          "stage": [{"preset": "studio_cove"}],
+          "dark_world": false,
+          "lamps": [
+            {"role": "Key", "azimuth_deg": 35, "elevation_deg": 45, "distance_m": 2.2, "kelvin": 5600, "intensity": 4600},
+            {"role": "Fill", "azimuth_deg": -50, "elevation_deg": 10, "distance_m": 2.8, "kelvin": 5600, "intensity": 1500}
+          ],
+          "lut": "Warm_Clean_Neutral",
+          "lut_strength": 0.6,
+          "grain": 0.01,
+          "vignette": 0.08
+        }
+      ]
+    }
+  },
+  {
+    "schema": 1,
+    "id": "overhead",
+    "name": {"fr": "Vu d'en haut", "en": "From above"},
+    "note": {
+      "fr": "Appareil à la verticale, sujet allongé. Tournez le cadre : sans horizon, rien n'est à l'envers.",
+      "en": "Camera straight down, subject lying. Turn the frame: with no horizon nothing is upside down."
+    },
+    "tags": ["portrait"],
+    "layers": {
+      "shot": [
+        {
+          "name": {"fr": "Tout le corps", "en": "Whole body"},
+          "focal_mm": 35,
+          "distance_m": 3,
+          "azimuth_deg": 0,
+          "elevation_deg": 80,
+          "aim": "body",
+          "aperture": 5.6
+        },
+        {
+          "name": {"fr": "En diagonale", "en": "Diagonal"},
+          "focal_mm": 35,
+          "distance_m": 2.8,
+          "azimuth_deg": 0,
+          "elevation_deg": 78,
+          "aim": "body",
+          "roll_deg": 32,
+          "aperture": 5.6
+        },
+        {
+          "name": {"fr": "De trois quarts", "en": "Three quarters"},
+          "focal_mm": 50,
+          "distance_m": 3.2,
+          "azimuth_deg": 40,
+          "elevation_deg": 48,
+          "aim": "body",
+          "aperture": 4
+        }
+      ],
+      "cast": [
+        {"name": {"fr": "Seul", "en": "Alone"}, "people": []},
+        {
+          "name": {"fr": "Tête-bêche", "en": "Head to toe"},
+          "people": [{"model": "partner", "right_m": 0.75, "front_m": 0, "turn_deg": 180, "pose": "lie_back", "face": "smile"}]
+        }
+      ],
+      "act": [
+        {"name": {"fr": "Yeux fermés", "en": "Eyes closed"}, "pose": "lie_back", "face": "eyes_closed", "look": false, "marks": []},
+        {"name": {"fr": "Au téléphone", "en": "On the phone"}, "pose": "lie_phone", "face": "smile", "look": false, "marks": []},
+        {"name": {"fr": "Sur le ventre", "en": "On the front"}, "pose": "lie_front", "face": "none", "look": false, "marks": []}
+      ],
+      "light": [
+        {
+          "name": {"fr": "Boîte à lumière", "en": "Soft box"},
+          "wetness": -1,
+          "puddles": -1,
+          "stage": [{"preset": "studio_cove", "brightness": 0.6}],
+          "dark_world": false,
+          "lamps": [{"role": "Top", "azimuth_deg": -30, "elevation_deg": 72, "distance_m": 2.6, "kelvin": 5400, "intensity": 4800}],
+          "lut": "Editorial_Vanilla_Pastel",
+          "lut_strength": 0.6,
+          "grain": 0.015,
+          "vignette": 0.12
+        },
+        {
+          "name": {"fr": "Plein soleil", "en": "Full sun"},
+          "hour": 13,
+          "weather": "sun",
+          "wetness": -1,
+          "puddles": -1,
+          "stage": [],
+          "dark_world": false,
+          "lamps": [],
+          "lut": "Vice_Sunkissed",
+          "lut_strength": 0.8,
+          "grain": 0.02,
+          "vignette": 0.12
+        },
+        {
+          "name": {"fr": "Rose, la nuit", "en": "Pink, at night"},
+          "hour": 22.5,
+          "weather": "sun",
+          "wetness": -1,
+          "puddles": -1,
+          "stage": [],
+          "dark_world": false,
+          "lamps": [
+            {"role": "Pink", "azimuth_deg": 70, "elevation_deg": 55, "distance_m": 2.4, "rgb": [1, 0.05, 0.42], "intensity": 5600},
+            {"role": "Blue", "azimuth_deg": -110, "elevation_deg": 45, "distance_m": 2.6, "rgb": [0.04, 0.18, 1], "intensity": 6400}
+          ],
+          "lut": "Neon_Vibrant_Pop",
+          "lut_strength": 0.5,
+          "grain": 0.03,
+          "vignette": 0.28
+        }
+      ]
+    }
+  },
+  {
+    "schema": 1,
+    "id": "yoga",
+    "name": {"fr": "Yoga au lever du jour", "en": "Yoga at sunrise"},
+    "note": {
+      "fr": "De profil et de loin, au téléobjectif : le fond se rapproche et reste flou.",
+      "en": "From the side and far away with a long lens: the background comes closer and stays soft."
+    },
+    "tags": ["outdoors"],
+    "layers": {
+      "shot": [
+        {
+          "name": {"fr": "De profil", "en": "Profile"},
+          "focal_mm": 85,
+          "distance_m": 4.6,
+          "azimuth_deg": 78,
+          "elevation_deg": 1,
+          "aim": "body",
+          "aim_up_m": 0.15,
+          "aperture": 2.8
+        },
+        {
+          "name": {"fr": "De face, bas", "en": "Front, low"},
+          "focal_mm": 35,
+          "distance_m": 2.6,
+          "azimuth_deg": 6,
+          "elevation_deg": -2,
+          "aim": "body",
+          "aim_up_m": 0.1,
+          "aperture": 4
+        },
+        {
+          "name": {"fr": "Très loin", "en": "Very far"},
+          "focal_mm": 135,
+          "distance_m": 7,
+          "azimuth_deg": -58,
+          "elevation_deg": 2,
+          "aim": "body",
+          "aim_up_m": 0.15,
+          "thirds_x": 0.28,
+          "aperture": 2.8
+        }
+      ],
+      "cast": [
+        {"name": {"fr": "Seul", "en": "Alone"}, "people": []},
+        {
+          "name": {"fr": "Cours collectif", "en": "Class"},
+          "people": [
+            {"model": "woman_yoga", "right_m": 1.5, "front_m": -0.4, "turn_deg": 0, "pose": "yoga", "face": "eyes_closed"},
+            {"model": "woman_yoga", "right_m": -1.5, "front_m": -0.4, "turn_deg": 0, "pose": "yoga", "face": "eyes_closed"}
+          ]
+        }
+      ],
+      "act": [
+        {"name": {"fr": "Méditation", "en": "Meditation"}, "pose": "yoga", "face": "eyes_closed", "look": false, "marks": []},
+        {"name": {"fr": "Étirement", "en": "Stretch"}, "pose": "stretch", "face": "eyes_closed", "look": false, "marks": []},
+        {"name": {"fr": "Bras", "en": "Arms"}, "pose": "stretch_arms", "face": "none", "look": false, "marks": []}
+      ],
+      "light": [
+        {
+          "name": {"fr": "Lever du jour", "en": "Sunrise"},
+          "hour": 7.25,
+          "weather": "sun",
+          "wetness": -1,
+          "puddles": -1,
+          "stage": [],
+          "dark_world": false,
+          "lamps": [{"role": "Fill", "azimuth_deg": 40, "elevation_deg": 8, "distance_m": 3, "kelvin": 4500, "intensity": 900}],
+          "lut": "Exp_Sunrise_Hues",
+          "lut_strength": 0.7,
+          "grain": 0.02,
+          "vignette": 0.14
+        },
+        {
+          "name": {"fr": "Brume bleue", "en": "Blue mist"},
+          "hour": 6.9,
+          "weather": "mist",
+          "wetness": -1,
+          "puddles": -1,
+          "stage": [],
+          "dark_world": false,
+          "lamps": [],
+          "lut": "Editorial_Blue_Pastel",
+          "lut_strength": 0.6,
+          "grain": 0.02,
+          "vignette": 0.14
+        },
+        {
+          "name": {"fr": "Soleil de studio", "en": "Studio sun"},
+          "wetness": -1,
+          "puddles": -1,
+          "stage": [{"preset": "cylinder"}],
+          "dark_world": false,
+          "lamps": [
+            {"role": "Sun", "azimuth_deg": 165, "elevation_deg": 14, "distance_m": 3, "kelvin": 2600, "intensity": 9000},
+            {"role": "Fill", "azimuth_deg": 0, "elevation_deg": 20, "distance_m": 3, "kelvin": 4500, "intensity": 900}
+          ],
+          "lut": "Warm_Airy_Bright",
+          "lut_strength": 0.5,
+          "grain": 0.02,
+          "vignette": 0.14
+        }
+      ]
+    }
+  },
+  {
+    "schema": 1,
+    "id": "wall",
+    "name": {"fr": "Dos au mur", "en": "Against a wall"},
+    "note": {
+      "fr": "Placez d'abord le personnage dos à un vrai mur. L'appareil presque collé au mur fait fuir les lignes.",
+      "en": "First put the character with their back to a real wall. A camera close to the wall makes the lines run away."
+    },
+    "tags": ["outdoors", "portrait"],
+    "layers": {
+      "shot": [
+        {
+          "name": {"fr": "Le long du mur", "en": "Along the wall"},
+          "focal_mm": 35,
+          "distance_m": 2.7,
+          "azimuth_deg": 58,
+          "elevation_deg": 0,
+          "aim": "chest",
+          "thirds_x": -0.25,
+          "aperture": 2
+        },
+        {
+          "name": {"fr": "De face", "en": "From the front"},
+          "focal_mm": 50,
+          "distance_m": 3.9,
+          "azimuth_deg": 0,
+          "elevation_deg": 0,
+          "aim": "body",
+          "aperture": 4
+        },
+        {
+          "name": {"fr": "Visage", "en": "Face"},
+          "focal_mm": 85,
+          "distance_m": 2.1,
+          "azimuth_deg": 34,
+          "elevation_deg": 0,
+          "aim": "eyes",
+          "aperture": 2
+        }
+      ],
+      "cast": [{"name": {"fr": "Seul", "en": "Alone"}, "people": []}],
+      "act": [
+        {"name": {"fr": "Un pied au mur", "en": "One foot on the wall"}, "pose": "lean_back", "face": "none", "look": true, "marks": []},
+        {"name": {"fr": "Cigarette", "en": "Cigarette"}, "pose": "lean_smoke", "face": "none", "look": false, "marks": []},
+        {"name": {"fr": "Un message", "en": "A message"}, "pose": "lean_phone", "face": "smirk", "look": false, "marks": []},
+        {"name": {"fr": "Épaule au mur", "en": "Shoulder on the wall"}, "pose": "lean_left", "face": "smirk", "look": true, "marks": []}
+      ],
+      "light": [
+        {
+          "name": {"fr": "Lampadaire", "en": "Street lamp"},
+          "hour": 23,
+          "weather": "sun",
+          "wetness": 0.4,
+          "puddles": 0.3,
+          "stage": [],
+          "dark_world": false,
+          "lamps": [{"role": "Lamp", "azimuth_deg": 28, "elevation_deg": 66, "distance_m": 2.7, "rgb": [1, 0.42, 0.08], "intensity": 6600, "beam": true}],
+          "lut": "Gritty_City_Streets",
+          "lut_strength": 0.8,
+          "grain": 0.04,
+          "vignette": 0.3
+        },
+        {
+          "name": {"fr": "Soleil dur", "en": "Hard sun"},
+          "hour": 15,
+          "weather": "sun",
+          "wetness": -1,
+          "puddles": -1,
+          "stage": [],
+          "dark_world": false,
+          "lamps": [],
+          "lut": "Kodak_2383_Clean",
+          "lut_strength": 0.8,
+          "grain": 0.02,
+          "vignette": 0.14
+        },
+        {
+          "name": {"fr": "Enseigne rouge", "en": "Red sign"},
+          "hour": 22.5,
+          "weather": "sun",
+          "wetness": 0.5,
+          "puddles": 0.4,
+          "stage": [],
+          "dark_world": false,
+          "lamps": [
+            {"role": "Sign", "azimuth_deg": 72, "elevation_deg": 20, "distance_m": 2, "rgb": [1, 0.02, 0.02], "intensity": 7600},
+            {"role": "Moon", "azimuth_deg": -40, "elevation_deg": 50, "distance_m": 4, "kelvin": 9000, "intensity": 900}
+          ],
+          "lut": "Noir_Red_And_Grey",
+          "lut_strength": 0.7,
+          "grain": 0.045,
+          "vignette": 0.32
+        }
+      ]
+    }
+  },
+  {
+    "schema": 1,
+    "id": "halo",
+    "name": {"fr": "Auréole", "en": "Halo"},
+    "note": {
+      "fr": "Un anneau de LED juste derrière la tête. Centrez l'image au centimètre.",
+      "en": "An LED ring right behind the head. Centre the picture to the centimetre."
+    },
+    "tags": ["studio", "portrait"],
+    "layers": {
+      "shot": [
+        {
+          "name": {"fr": "Centré", "en": "Centred"},
+          "focal_mm": 85,
+          "distance_m": 2.7,
+          "azimuth_deg": 0,
+          "elevation_deg": 0,
+          "aim": "eyes",
+          "aperture": 4
+        },
+        {
+          "name": {"fr": "Plus large", "en": "Wider"},
+          "focal_mm": 50,
+          "distance_m": 2.8,
+          "azimuth_deg": 0,
+          "elevation_deg": -2,
+          "aim": "chest",
+          "aim_up_m": 0.12,
+          "aperture": 4
+        },
+        {
+          "name": {"fr": "D'en bas", "en": "From below"},
+          "focal_mm": 35,
+          "distance_m": 1.9,
+          "azimuth_deg": 0,
+          "elevation_deg": -16,
+          "aim": "eyes",
+          "aperture": 5.6
+        }
+      ],
+      "cast": [{"name": {"fr": "Seul", "en": "Alone"}, "people": []}],
+      "act": [
+        {"name": {"fr": "Icône", "en": "Icon"}, "pose": "none", "face": "none", "look": true, "marks": []},
+        {"name": {"fr": "Yeux fermés", "en": "Eyes closed"}, "pose": "none", "face": "eyes_closed", "look": false, "marks": []},
+        {"name": {"fr": "Bisou", "en": "Kiss"}, "pose": "none", "face": "kiss", "look": true, "marks": []}
+      ],
+      "light": [
+        {
+          "name": {"fr": "Anneau blanc", "en": "White ring"},
+          "hour": 22.5,
+          "weather": "sun",
+          "wetness": -1,
+          "puddles": -1,
+          "stage": [{"preset": "led_ring", "brightness": 0.6}],
+          "dark_world": true,
+          "lamps": [{"role": "Key", "azimuth_deg": 0, "elevation_deg": 30, "distance_m": 2.2, "kelvin": 5200, "intensity": 2600}],
+          "lut": "Exp_Exodus",
+          "lut_strength": 0.4,
+          "grain": 0.02,
+          "vignette": 0.26
+        },
+        {
+          "name": {"fr": "Carré rose", "en": "Pink square"},
+          "hour": 22.5,
+          "weather": "sun",
+          "wetness": -1,
+          "puddles": -1,
+          "stage": [{"preset": "led_square", "hue": 332, "saturation": 0.75, "brightness": 0.6}],
+          "dark_world": true,
+          "lamps": [{"role": "Key", "azimuth_deg": 0, "elevation_deg": 30, "distance_m": 2.2, "rgb": [1, 0.55, 0.7], "intensity": 2600}],
+          "lut": "",
+          "grain": 0.02,
+          "vignette": 0.26
+        },
+        {
+          "name": {"fr": "Tubes verts", "en": "Green tubes"},
+          "hour": 22.5,
+          "weather": "sun",
+          "wetness": -1,
+          "puddles": -1,
+          "stage": [{"preset": "light_tubes", "hue": 135, "saturation": 0.6, "brightness": 0.6}],
+          "dark_world": true,
+          "lamps": [{"role": "Key", "azimuth_deg": 20, "elevation_deg": 20, "distance_m": 2.2, "kelvin": 4300, "intensity": 2200}],
+          "lut": "Neon_Green_Moody",
+          "lut_strength": 0.4,
+          "grain": 0.03,
+          "vignette": 0.3
+        }
+      ]
+    }
+  },
+  {
+    "schema": 1,
+    "id": "fashion",
+    "name": {"fr": "Mode sur fond rouge", "en": "Fashion on red"},
+    "note": {
+      "fr": "Lampe dure de face, fond uni, tout est net à f/8. Le vêtement et la pose font l'image.",
+      "en": "Hard lamp from the front, plain set, all sharp at f/8. Clothes and pose make the picture."
+    },
+    "tags": ["studio"],
+    "layers": {
+      "shot": [
+        {
+          "name": {"fr": "En pied", "en": "Full body"},
+          "focal_mm": 50,
+          "distance_m": 4.4,
+          "azimuth_deg": -8,
+          "elevation_deg": -3,
+          "aim": "body",
+          "aperture": 8
+        },
+        {
+          "name": {"fr": "À la taille", "en": "Waist up"},
+          "focal_mm": 85,
+          "distance_m": 4,
+          "azimuth_deg": 14,
+          "elevation_deg": 0,
+          "aim": "chest",
+          "aperture": 8
+        },
+        {
+          "name": {"fr": "Jambes longues", "en": "Long legs"},
+          "focal_mm": 24,
+          "distance_m": 2.1,
+          "azimuth_deg": -10,
+          "elevation_deg": -12,
+          "aim": "body",
+          "aperture": 8
+        }
+      ],
+      "cast": [
+        {"name": {"fr": "Seul", "en": "Alone"}, "people": []},
+        {
+          "name": {"fr": "Trio", "en": "Trio"},
+          "people": [
+            {"model": "woman_elegant", "right_m": 1, "front_m": -0.5, "turn_deg": -12, "pose": "mirror_selfie", "face": "none"},
+            {"model": "man_elegant", "right_m": -1, "front_m": -0.5, "turn_deg": 12, "pose": "arms_crossed", "face": "none", "look": true}
+          ]
+        }
+      ],
+      "act": [
+        {"name": {"fr": "Bras croisés", "en": "Arms crossed"}, "pose": "arms_crossed", "face": "none", "look": true, "marks": []},
+        {"name": {"fr": "Déhanché", "en": "Hip out"}, "pose": "mirror_selfie", "face": "none", "look": false, "marks": []},
+        {"name": {"fr": "Bras tendus", "en": "Arms out"}, "pose": "stretch_arms", "face": "disgusted", "look": true, "marks": []}
+      ],
+      "light": [
+        {
+          "name": {"fr": "Rouge", "en": "Red"},
+          "wetness": -1,
+          "puddles": -1,
+          "stage": [{"preset": "colour_box", "hue": 2, "saturation": 0.9, "brightness": 0.55}],
+          "dark_world": false,
+          "lamps": [{"role": "Key", "azimuth_deg": 22, "elevation_deg": 34, "distance_m": 2.4, "kelvin": 5600, "intensity": 7200, "beam": true}],
+          "lut": "Luxury_Warm_Pass",
+          "lut_strength": 0.4,
+          "grain": 0.012,
+          "vignette": 0.08
+        },
+        {
+          "name": {"fr": "Jaune", "en": "Yellow"},
+          "wetness": -1,
+          "puddles": -1,
+          "stage": [{"preset": "colour_box", "hue": 46, "saturation": 0.9, "brightness": 0.65}],
+          "dark_world": false,
+          "lamps": [{"role": "Key", "azimuth_deg": -22, "elevation_deg": 34, "distance_m": 2.4, "kelvin": 5600, "intensity": 7200, "beam": true}],
+          "lut": "Luxury_Californian_Gold",
+          "lut_strength": 0.4,
+          "grain": 0.012,
+          "vignette": 0.08
+        },
+        {
+          "name": {"fr": "Bleu", "en": "Blue"},
+          "wetness": -1,
+          "puddles": -1,
+          "stage": [{"preset": "colour_box", "hue": 214, "saturation": 0.85, "brightness": 0.5}],
+          "dark_world": false,
+          "lamps": [{"role": "Key", "azimuth_deg": 22, "elevation_deg": 34, "distance_m": 2.4, "kelvin": 5600, "intensity": 7200, "beam": true}],
+          "lut": "",
+          "grain": 0.012,
+          "vignette": 0.08
+        }
+      ]
+    }
+  },
+  {
+    "schema": 1,
+    "id": "photographer",
+    "name": {"fr": "Le photographe", "en": "The photographer"},
+    "note": {
+      "fr": "Montrez celui qui prend la photo. Son modèle, flou, suffit au fond.",
+      "en": "Show the person who takes the picture. Their model, out of focus, is enough behind."
+    },
+    "tags": ["group", "studio"],
+    "layers": {
+      "shot": [
+        {
+          "name": {"fr": "De profil", "en": "Profile"},
+          "focal_mm": 35,
+          "distance_m": 3.3,
+          "azimuth_deg": 88,
+          "elevation_deg": 0,
+          "aim": "body",
+          "aperture": 4
+        },
+        {
+          "name": {"fr": "Par-dessus l'épaule", "en": "Over the shoulder"},
+          "focal_mm": 50,
+          "distance_m": 1.9,
+          "azimuth_deg": 158,
+          "elevation_deg": 6,
+          "aim": "eyes",
+          "thirds_x": -0.3,
+          "aperture": 5.6
+        },
+        {
+          "name": {"fr": "Dans l'objectif", "en": "Into the lens"},
+          "focal_mm": 85,
+          "distance_m": 2.5,
+          "azimuth_deg": 6,
+          "elevation_deg": 0,
+          "aim": "eyes",
+          "aperture": 2.8
+        }
+      ],
+      "cast": [
+        {
+          "name": {"fr": "Un modèle", "en": "A model"},
+          "people": [{"model": "woman_elegant", "right_m": 0, "front_m": 2.7, "turn_deg": 180, "pose": "arms_crossed", "face": "none", "look": true}]
+        },
+        {
+          "name": {"fr": "Un couple", "en": "A couple"},
+          "people": [
+            {"model": "woman_elegant", "right_m": -0.4, "front_m": 2.9, "turn_deg": 172, "pose": "none", "face": "smile", "look": true},
+            {"model": "man_elegant", "right_m": 0.4, "front_m": 2.9, "turn_deg": 188, "pose": "none", "face": "smile", "look": true}
+          ]
+        },
+        {"name": {"fr": "Seul", "en": "Alone"}, "people": []}
+      ],
+      "act": [
+        {"name": {"fr": "Debout", "en": "Standing"}, "pose": "take_photo", "face": "none", "look": false, "marks": []},
+        {"name": {"fr": "À genou", "en": "Kneeling"}, "pose": "kneel_photo", "face": "none", "look": false, "marks": []},
+        {"name": {"fr": "Pause", "en": "Break"}, "pose": "drink", "face": "smile", "look": false, "marks": []}
+      ],
+      "light": [
+        {
+          "name": {"fr": "Studio blanc", "en": "White studio"},
+          "wetness": -1,
+          "puddles": -1,
+          "stage": [{"preset": "studio_cove"}],
+          "dark_world": false,
+          "lamps": [
+            {"role": "Key", "azimuth_deg": 20, "elevation_deg": 48, "distance_m": 2.6, "kelvin": 5600, "intensity": 5200},
+            {"role": "Model", "azimuth_deg": 10, "elevation_deg": 35, "distance_m": 4, "kelvin": 5600, "intensity": 5200}
+          ],
+          "lut": "Portra_Neutral",
+          "lut_strength": 0.7,
+          "grain": 0.012,
+          "vignette": 0.1
+        },
+        {
+          "name": {"fr": "Dehors, fin de journée", "en": "Outside, late afternoon"},
+          "hour": 17.5,
+          "weather": "sun",
+          "wetness": -1,
+          "puddles": -1,
+          "stage": [],
+          "dark_world": false,
+          "lamps": [{"role": "Fill", "azimuth_deg": 0, "elevation_deg": 10, "distance_m": 2.6, "kelvin": 4300, "intensity": 1200}],
+          "lut": "Kodak_2383_Clean",
+          "lut_strength": 0.8,
+          "grain": 0.02,
+          "vignette": 0.16
+        }
+      ]
+    }
+  },
+  {
+    "schema": 1,
+    "id": "police",
+    "name": {"fr": "Contrôle de nuit", "en": "Night stop"},
+    "note": {
+      "fr": "Rouge d'un côté, bleu de l'autre, crachin. Les gyrophares restent hors champ.",
+      "en": "Red on one side, blue on the other, drizzle. The police lights stay out of frame."
+    },
+    "tags": ["group", "outdoors"],
+    "layers": {
+      "shot": [
+        {
+          "name": {"fr": "Entre les deux", "en": "Between them"},
+          "focal_mm": 50,
+          "distance_m": 3.2,
+          "azimuth_deg": 26,
+          "elevation_deg": 0,
+          "aim": "chest",
+          "thirds_x": 0.2,
+          "aperture": 2.8
+        },
+        {
+          "name": {"fr": "Visage", "en": "Face"},
+          "focal_mm": 85,
+          "distance_m": 2.4,
+          "azimuth_deg": -20,
+          "elevation_deg": 0,
+          "aim": "eyes",
+          "aperture": 2.8
+        },
+        {
+          "name": {"fr": "Plan large", "en": "Wide"},
+          "focal_mm": 28,
+          "distance_m": 4.6,
+          "azimuth_deg": 42,
+          "elevation_deg": -3,
+          "aim": "body",
+          "aperture": 5.6
+        }
+      ],
+      "cast": [
+        {
+          "name": {"fr": "Deux agents", "en": "Two officers"},
+          "people": [
+            {"model": "police_man", "right_m": -1.45, "front_m": 0.45, "turn_deg": -107, "pose": "arms_crossed", "face": "angry"},
+            {"model": "police_woman", "right_m": 1.5, "front_m": 0.9, "turn_deg": 125, "pose": "phone", "face": "none"}
+          ]
+        },
+        {
+          "name": {"fr": "Secouristes", "en": "Paramedics"},
+          "people": [
+            {"model": "paramedic", "right_m": 1.4, "front_m": 0.25, "turn_deg": 100, "pose": "none", "face": "none"},
+            {"model": "firefighter", "right_m": -1.7, "front_m": -1.6, "turn_deg": -20, "pose": "arms_crossed", "face": "none"}
+          ]
+        }
+      ],
+      "act": [
+        {"name": {"fr": "Stupeur", "en": "Stunned"}, "pose": "none", "face": "shocked", "look": false, "marks": []},
+        {"name": {"fr": "Peur", "en": "Fear"}, "pose": "none", "face": "scared", "look": false, "marks": []},
+        {"name": {"fr": "Défi", "en": "Defiance"}, "pose": "arms_crossed", "face": "smirk", "look": false, "marks": []}
+      ],
+      "light": [
+        {
+          "name": {"fr": "Gyrophares", "en": "Police lights"},
+          "hour": 22,
+          "weather": "drizzle",
+          "wetness": 0.75,
+          "puddles": 0.6,
+          "stage": [],
+          "dark_world": false,
+          "lamps": [
+            {"role": "Red", "azimuth_deg": 68, "elevation_deg": 14, "distance_m": 2.8, "rgb": [1, 0.02, 0.02], "intensity": 9000, "range_m": 12},
+            {"role": "Blue", "azimuth_deg": -100, "elevation_deg": 12, "distance_m": 2.8, "rgb": [0.04, 0.18, 1], "intensity": 9500, "range_m": 12}
+          ],
+          "lut": "Night_Neon_Balanced",
+          "lut_strength": 0.6,
+          "grain": 0.035,
+          "vignette": 0.3
+        },
+        {
+          "name": {"fr": "Lampe torche", "en": "Torch"},
+          "hour": 2,
+          "weather": "fog",
+          "wetness": 0.5,
+          "puddles": 0.4,
+          "stage": [],
+          "dark_world": false,
+          "lamps": [
+            {"role": "Torch", "azimuth_deg": 4, "elevation_deg": 2, "distance_m": 2.6, "kelvin": 5200, "intensity": 8200, "beam": true},
+            {"role": "Blue", "azimuth_deg": -150, "elevation_deg": 20, "distance_m": 3, "rgb": [0.04, 0.18, 1], "intensity": 5200}
+          ],
+          "lut": "Gritty_Bleach_Bypass",
+          "lut_strength": 0.7,
+          "grain": 0.05,
+          "vignette": 0.4
+        }
+      ]
+    }
+  },
+  {
+    "schema": 1,
+    "id": "street_bw",
+    "name": {"fr": "Noir et blanc de rue", "en": "Street, black and white"},
+    "note": {"fr": "35 mm à f/8, à deux mètres. Attendez le geste, ne posez pas.", "en": "35 mm at f/8 from two metres. Wait for the gesture, do not pose."},
+    "tags": ["outdoors"],
+    "layers": {
+      "shot": [
+        {
+          "name": {"fr": "À deux mètres", "en": "From two metres"},
+          "focal_mm": 35,
+          "distance_m": 2.2,
+          "azimuth_deg": 28,
+          "elevation_deg": 0,
+          "aim": "chest",
+          "thirds_x": -0.25,
+          "aperture": 8
+        },
+        {
+          "name": {"fr": "De dos", "en": "From behind"},
+          "focal_mm": 50,
+          "distance_m": 3.6,
+          "azimuth_deg": 164,
+          "elevation_deg": 2,
+          "aim": "body",
+          "aperture": 5.6
+        },
+        {
+          "name": {"fr": "De profil", "en": "Profile"},
+          "focal_mm": 85,
+          "distance_m": 4.2,
+          "azimuth_deg": -86,
+          "elevation_deg": 0,
+          "aim": "chest",
+          "thirds_x": 0.28,
+          "aperture": 4
+        }
+      ],
+      "cast": [
+        {"name": {"fr": "Seul", "en": "Alone"}, "people": []},
+        {
+          "name": {"fr": "Dans la foule", "en": "In a crowd"},
+          "people": [
+            {"model": "man_tourist", "right_m": 1.3, "front_m": -1.6, "turn_deg": 40, "pose": "phone", "face": "none"},
+            {"model": "woman_casual", "right_m": -1.5, "front_m": -2.3, "turn_deg": -70, "pose": "none", "face": "none"},
+            {"model": "man_retired", "right_m": 0.4, "front_m": -3, "turn_deg": 150, "pose": "none", "face": "none"}
+          ]
+        }
+      ],
+      "act": [
+        {"name": {"fr": "Cigarette", "en": "Cigarette"}, "pose": "smoke", "face": "none", "look": false, "marks": []},
+        {"name": {"fr": "Pressé", "en": "In a hurry"}, "pose": "phone", "face": "angry", "look": false, "marks": []},
+        {"name": {"fr": "Un café", "en": "A coffee"}, "pose": "drink", "face": "none", "look": false, "marks": []}
+      ],
+      "light": [
+        {
+          "name": {"fr": "Ciel blanc", "en": "White sky"},
+          "hour": 11.5,
+          "weather": "overcast",
+          "wetness": -1,
+          "puddles": -1,
+          "stage": [],
+          "dark_world": false,
+          "lamps": [],
+          "lut": "Noir_HighContrast",
+          "lut_strength": 1,
+          "grain": 0.055,
+          "vignette": 0.18
+        },
+        {
+          "name": {"fr": "Ombres longues", "en": "Long shadows"},
+          "hour": 16.8,
+          "weather": "sun",
+          "wetness": -1,
+          "puddles": -1,
+          "stage": [],
+          "dark_world": false,
+          "lamps": [],
+          "lut": "Noir_HighContrast",
+          "lut_strength": 1,
+          "grain": 0.075,
+          "vignette": 0.24
+        },
+        {
+          "name": {"fr": "Nuit", "en": "Night"},
+          "hour": 22.5,
+          "weather": "sun",
+          "wetness": 0.6,
+          "puddles": 0.5,
+          "stage": [],
+          "dark_world": false,
+          "lamps": [{"role": "Lamp", "azimuth_deg": 40, "elevation_deg": 55, "distance_m": 2.8, "kelvin": 4300, "intensity": 5600, "beam": true}],
+          "lut": "Noir_HighContrast",
+          "lut_strength": 1,
+          "grain": 0.065,
+          "vignette": 0.34
+        }
+      ]
+    }
+  },
+  {
+    "schema": 1,
+    "id": "toast",
+    "name": {"fr": "Santé", "en": "Cheers"},
+    "note": {
+      "fr": "Verres levés entre l'appareil et les visages. Mise au point sur les yeux, pas sur les verres.",
+      "en": "Glasses raised between the camera and the faces. Focus on the eyes, not on the glasses."
+    },
+    "tags": ["group"],
+    "layers": {
+      "shot": [
+        {
+          "name": {"fr": "À table", "en": "At the table"},
+          "focal_mm": 50,
+          "distance_m": 2.6,
+          "azimuth_deg": -14,
+          "elevation_deg": 2,
+          "aim": "chest",
+          "aperture": 2
+        },
+        {
+          "name": {"fr": "Large", "en": "Wide"},
+          "focal_mm": 28,
+          "distance_m": 3.2,
+          "azimuth_deg": 10,
+          "elevation_deg": 4,
+          "aim": "chest",
+          "aperture": 5.6
+        },
+        {
+          "name": {"fr": "Verre devant", "en": "Glass in front"},
+          "focal_mm": 85,
+          "distance_m": 2.7,
+          "azimuth_deg": 20,
+          "elevation_deg": 0,
+          "aim": "eyes",
+          "aperture": 2
+        }
+      ],
+      "cast": [
+        {
+          "name": {"fr": "À deux", "en": "Two people"},
+          "people": [{"model": "partner", "right_m": -0.85, "front_m": 0.35, "turn_deg": -50, "pose": "raise_drink", "face": "big_smile"}]
+        },
+        {
+          "name": {"fr": "Terrasse", "en": "Terrace"},
+          "people": [
+            {"model": "woman_tourist", "right_m": -0.9, "front_m": 0.3, "turn_deg": -50, "pose": "raise_drink", "face": "excited"},
+            {"model": "man_beach", "right_m": 0.95, "front_m": 0.35, "turn_deg": 50, "pose": "raise_drink", "face": "big_smile"},
+            {"model": "woman_beach", "right_m": 0.1, "front_m": -1, "turn_deg": 0, "pose": "drink", "face": "smile", "look": true}
+          ]
+        }
+      ],
+      "act": [
+        {"name": {"fr": "Santé", "en": "Cheers"}, "pose": "raise_drink", "face": "big_smile", "look": false, "marks": []},
+        {"name": {"fr": "Une gorgée", "en": "A sip"}, "pose": "drink", "face": "smile", "look": false, "marks": []},
+        {"name": {"fr": "Hourra", "en": "Hooray"}, "pose": "cheer", "face": "excited", "look": false, "marks": []}
+      ],
+      "light": [
+        {
+          "name": {"fr": "Terrasse, le soir", "en": "Terrace, evening"},
+          "hour": 18.3,
+          "weather": "sun",
+          "wetness": -1,
+          "puddles": -1,
+          "stage": [],
+          "dark_world": false,
+          "lamps": [
+            {"role": "Bulb", "azimuth_deg": 50, "elevation_deg": 34, "distance_m": 2, "kelvin": 3400, "intensity": 4200},
+            {"role": "Bulb", "azimuth_deg": -130, "elevation_deg": 35, "distance_m": 2.2, "kelvin": 3000, "intensity": 3400}
+          ],
+          "lut": "Luxury_Californian_Gold",
+          "lut_strength": 0.7,
+          "grain": 0.02,
+          "vignette": 0.2
+        },
+        {
+          "name": {"fr": "Bar, la nuit", "en": "Bar, at night"},
+          "hour": 23,
+          "weather": "sun",
+          "wetness": -1,
+          "puddles": -1,
+          "stage": [],
+          "dark_world": false,
+          "lamps": [
+            {"role": "Neon", "azimuth_deg": 75, "elevation_deg": 16, "distance_m": 2.2, "rgb": [1, 0.05, 0.42], "intensity": 4600},
+            {"role": "Bulb", "azimuth_deg": -60, "elevation_deg": 40, "distance_m": 2.2, "kelvin": 2700, "intensity": 3600}
+          ],
+          "lut": "Vice_Humid",
+          "lut_strength": 0.7,
+          "grain": 0.03,
+          "vignette": 0.28
+        },
+        {
+          "name": {"fr": "Plage, 14 h", "en": "Beach, 2 pm"},
+          "hour": 14,
+          "weather": "sun",
+          "wetness": -1,
+          "puddles": -1,
+          "stage": [],
+          "dark_world": false,
+          "lamps": [],
+          "lut": "Vice_Antigua",
+          "lut_strength": 0.7,
+          "grain": 0.02,
+          "vignette": 0.1
+        }
+      ]
+    }
+  },
+  {
+    "schema": 1,
+    "id": "aftermath",
+    "name": {"fr": "Après la bagarre", "en": "After the fight"},
+    "note": {
+      "fr": "Lumière rasante : elle creuse chaque bleu. Restez près et ne souriez pas.",
+      "en": "Light from the side: it digs into every bruise. Stay close and do not smile."
+    },
+    "tags": ["portrait"],
+    "layers": {
+      "shot": [
+        {
+          "name": {"fr": "Visage", "en": "Face"},
+          "focal_mm": 85,
+          "distance_m": 1.9,
+          "azimuth_deg": -14,
+          "elevation_deg": 0,
+          "aim": "eyes",
+          "aperture": 2.8
+        },
+        {
+          "name": {"fr": "Buste, penché", "en": "Bust, tilted"},
+          "focal_mm": 50,
+          "distance_m": 1.9,
+          "azimuth_deg": 18,
+          "elevation_deg": -6,
+          "aim": "eyes",
+          "roll_deg": -6,
+          "aperture": 2.8
+        },
+        {
+          "name": {"fr": "Assis, vaincu", "en": "Beaten, seated"},
+          "focal_mm": 50,
+          "distance_m": 2.6,
+          "azimuth_deg": 24,
+          "elevation_deg": 8,
+          "aim": "body",
+          "aperture": 2.8
+        }
+      ],
+      "cast": [
+        {"name": {"fr": "Seul", "en": "Alone"}, "people": []},
+        {
+          "name": {"fr": "Le vainqueur", "en": "The winner"},
+          "people": [{"model": "man_street", "right_m": -1, "front_m": -1.6, "turn_deg": 10, "pose": "arms_crossed", "face": "smirk", "look": true}]
+        }
+      ],
+      "act": [
+        {"name": {"fr": "Œil au beurre noir", "en": "Black eye"}, "pose": "none", "face": "angry", "look": true, "marks": ["black_eye", "nosebleed"]},
+        {"name": {"fr": "Arcade ouverte", "en": "Cut brow"}, "pose": "sit_smoke", "face": "sad", "look": false, "marks": ["brow_cut", "scratches"]},
+        {"name": {"fr": "Dans la boue", "en": "In the mud"}, "pose": "sit", "face": "none", "look": true, "marks": ["mud", "beaten"]}
+      ],
+      "light": [
+        {
+          "name": {"fr": "Rasante, froide", "en": "Raking, cold"},
+          "hour": 23,
+          "weather": "sun",
+          "wetness": 0.5,
+          "puddles": 0.4,
+          "stage": [],
+          "dark_world": false,
+          "lamps": [
+            {"role": "Key", "azimuth_deg": 82, "elevation_deg": 16, "distance_m": 1.8, "kelvin": 6500, "intensity": 5600, "beam": true},
+            {"role": "Rim", "azimuth_deg": -150, "elevation_deg": 25, "distance_m": 2.2, "rgb": [1, 0.3, 0.03], "intensity": 1600}
+          ],
+          "lut": "Gritty_Bleach_Bypass",
+          "lut_strength": 0.8,
+          "grain": 0.05,
+          "vignette": 0.34
+        },
+        {
+          "name": {"fr": "Ampoule nue", "en": "Bare bulb"},
+          "wetness": -1,
+          "puddles": -1,
+          "stage": [{"preset": "real_box", "brightness": 0.35}],
+          "dark_world": false,
+          "lamps": [{"role": "Bulb", "azimuth_deg": 20, "elevation_deg": 74, "distance_m": 1.6, "kelvin": 2700, "intensity": 5200, "beam": true}],
+          "lut": "Luxury_Chocolate",
+          "lut_strength": 0.6,
+          "grain": 0.04,
+          "vignette": 0.36
+        }
+      ]
+    }
+  },
+  {
+    "schema": 1,
+    "id": "dive",
+    "name": {"fr": "Plongeon au ralenti", "en": "Slow-motion dive"},
+    "note": {
+      "fr": "Un pistolet dans chaque main, le corps en l'air. Appareil sous la hanche : le plongeon paraît plus haut.",
+      "en": "A pistol in each hand, the body in the air. Camera below the hip: the dive looks higher."
+    },
+    "tags": ["action"],
+    "layers": {
+      "shot": [
+        {
+          "name": {"fr": "Trois quarts, bas", "en": "Three quarters, low"},
+          "focal_mm": 35,
+          "distance_m": 3,
+          "azimuth_deg": 42,
+          "elevation_deg": -7,
+          "aim": "body",
+          "aperture": 4
+        },
+        {
+          "name": {"fr": "De loin", "en": "From far away"},
+          "focal_mm": 85,
+          "distance_m": 6,
+          "azimuth_deg": -28,
+          "elevation_deg": 0,
+          "aim": "body",
+          "aperture": 2.8
+        },
+        {
+          "name": {"fr": "Penché, au ras du sol", "en": "Tilted, near the ground"},
+          "focal_mm": 24,
+          "distance_m": 2.5,
+          "azimuth_deg": 34,
+          "elevation_deg": -14,
+          "aim": "body",
+          "roll_deg": 9,
+          "aperture": 5.6
+        }
+      ],
+      "cast": [
+        {"name": {"fr": "Seul", "en": "Alone"}, "people": []},
+        {
+          "name": {"fr": "Poursuivants", "en": "Pursuers"},
+          "people": [
+            {
+              "model": "man_business",
+              "right_m": 1.9,
+              "front_m": -3.6,
+              "turn_deg": -14,
+              "pose": "aim_one_hand",
+              "face": "angry",
+              "right_hand": "pistol"
+            },
+            {"model": "bouncer", "right_m": -1.7, "front_m": -4.2, "turn_deg": 10, "pose": "aim", "face": "angry", "right_hand": "smg_micro"}
+          ]
+        }
+      ],
+      "act": [
+        {
+          "name": {"fr": "Deux pistolets", "en": "Two pistols"},
+          "pose": "dive_side",
+          "face": "angry",
+          "look": false,
+          "marks": [],
+          "right_hand": "pistol",
+          "left_hand": "pistol"
+        },
+        {
+          "name": {"fr": "Bras écartés", "en": "Arms wide"},
+          "pose": "dive_wide",
+          "face": "angry",
+          "look": false,
+          "marks": [],
+          "right_hand": "pistol_service",
+          "left_hand": "pistol_service"
+        },
+        {
+          "name": {"fr": "En avant", "en": "Forward"},
+          "pose": "dive_forward",
+          "face": "shocked",
+          "look": false,
+          "marks": [],
+          "right_hand": "revolver",
+          "left_hand": "none"
+        },
+        {
+          "name": {"fr": "Glissade", "en": "Slide"},
+          "pose": "slide",
+          "face": "angry",
+          "look": false,
+          "marks": [],
+          "right_hand": "smg_micro",
+          "left_hand": "none"
+        },
+        {
+          "name": {"fr": "Touché", "en": "Hit"},
+          "pose": "fall",
+          "face": "shocked",
+          "look": false,
+          "marks": [],
+          "right_hand": "pistol",
+          "left_hand": "none"
+        }
+      ],
+      "light": [
+        {
+          "name": {"fr": "Bleu et orange", "en": "Blue and orange"},
+          "hour": 23.5,
+          "weather": "sun",
+          "wetness": 0.8,
+          "puddles": 0.6,
+          "stage": [],
+          "dark_world": false,
+          "lamps": [
+            {"role": "Key", "azimuth_deg": 58, "elevation_deg": 24, "distance_m": 2.8, "rgb": [0.2, 0.62, 1], "intensity": 11000, "beam": true},
+            {"role": "Back", "azimuth_deg": -140, "elevation_deg": 30, "distance_m": 3.4, "rgb": [1, 0.3, 0.03], "intensity": 9000}
+          ],
+          "lut": "Gritty_Bleach_Bypass",
+          "lut_strength": 0.6,
+          "grain": 0.05,
+          "vignette": 0.32
+        },
+        {
+          "name": {"fr": "Noir et blanc", "en": "Black and white"},
+          "hour": 23.5,
+          "weather": "rain",
+          "wetness": 0.9,
+          "puddles": 0.8,
+          "stage": [],
+          "dark_world": false,
+          "lamps": [
+            {
+              "role": "Back",
+              "azimuth_deg": 165,
+              "elevation_deg": 30,
+              "distance_m": 3,
+              "kelvin": 5600,
+              "intensity": 14000,
+              "range_m": 14,
+              "beam": true
+            },
+            {"role": "Key", "azimuth_deg": 48, "elevation_deg": 20, "distance_m": 2.6, "kelvin": 5600, "intensity": 5600}
+          ],
+          "lut": "Noir_HighContrast",
+          "lut_strength": 1,
+          "grain": 0.06,
+          "vignette": 0.36
+        },
+        {
+          "name": {"fr": "Boîte rouge", "en": "Red box"},
+          "hour": 22.5,
+          "weather": "sun",
+          "wetness": -1,
+          "puddles": -1,
+          "stage": [{"preset": "colour_box", "hue": 2, "saturation": 0.9, "brightness": 0.5}],
+          "dark_world": false,
+          "lamps": [{"role": "Key", "azimuth_deg": 20, "elevation_deg": 30, "distance_m": 2.8, "kelvin": 5600, "intensity": 7200, "beam": true}],
+          "lut": "",
+          "grain": 0.02,
+          "vignette": 0.14
+        }
+      ]
+    }
+  },
+  {
+    "schema": 1,
+    "id": "standoff",
+    "name": {"fr": "Face-à-face", "en": "Standoff"},
+    "note": {
+      "fr": "Placez l'arme près de l'objectif et faites le point sur les yeux. L'arme floue mène au regard.",
+      "en": "Bring the weapon close to the lens and focus on the eyes. The soft weapon leads to the look."
+    },
+    "tags": ["action", "portrait"],
+    "layers": {
+      "shot": [
+        {
+          "name": {"fr": "Trois quarts", "en": "Three quarters"},
+          "focal_mm": 50,
+          "distance_m": 2.4,
+          "azimuth_deg": 40,
+          "elevation_deg": -3,
+          "aim": "chest",
+          "aperture": 2.8
+        },
+        {
+          "name": {"fr": "Dans l'axe", "en": "Down the barrel"},
+          "focal_mm": 85,
+          "distance_m": 3.4,
+          "azimuth_deg": -3,
+          "elevation_deg": 0,
+          "aim": "eyes",
+          "aperture": 2
+        },
+        {
+          "name": {"fr": "En pied, bas", "en": "Full body, low"},
+          "focal_mm": 28,
+          "distance_m": 3.4,
+          "azimuth_deg": 22,
+          "elevation_deg": -10,
+          "aim": "body",
+          "aperture": 8
+        },
+        {
+          "name": {"fr": "De profil", "en": "Profile"},
+          "focal_mm": 85,
+          "distance_m": 3.6,
+          "azimuth_deg": 88,
+          "elevation_deg": 0,
+          "aim": "chest",
+          "thirds_x": -0.3,
+          "aperture": 2.8
+        }
+      ],
+      "cast": [
+        {"name": {"fr": "Seul", "en": "Alone"}, "people": []},
+        {
+          "name": {"fr": "Dos à dos", "en": "Back to back"},
+          "people": [{"model": "partner", "right_m": 0, "front_m": -0.45, "turn_deg": 180, "pose": "aim", "face": "angry", "right_hand": "pistol"}]
+        }
+      ],
+      "act": [
+        {
+          "name": {"fr": "Deux mains", "en": "Two hands"},
+          "pose": "aim",
+          "face": "angry",
+          "look": false,
+          "marks": [],
+          "right_hand": "pistol_service",
+          "left_hand": "none"
+        },
+        {
+          "name": {"fr": "Une main", "en": "One hand"},
+          "pose": "aim_one_hand",
+          "face": "smirk",
+          "look": false,
+          "marks": [],
+          "right_hand": "revolver",
+          "left_hand": "none"
+        },
+        {
+          "name": {"fr": "À genou", "en": "Kneeling"},
+          "pose": "aim_kneel",
+          "face": "none",
+          "look": false,
+          "marks": [],
+          "right_hand": "carbine",
+          "left_hand": "none"
+        },
+        {"name": {"fr": "Batte", "en": "Bat"}, "pose": "none", "face": "angry", "look": true, "marks": [], "right_hand": "bat", "left_hand": "none"},
+        {"name": {"fr": "Surprise", "en": "Taken by surprise"}, "pose": "startled", "face": "scared", "look": true, "marks": []}
+      ],
+      "light": [
+        {
+          "name": {"fr": "Soleil couchant", "en": "Sunset"},
+          "hour": 17.8,
+          "weather": "sun",
+          "wetness": -1,
+          "puddles": -1,
+          "stage": [],
+          "dark_world": false,
+          "lamps": [{"role": "Fill", "azimuth_deg": 10, "elevation_deg": 5, "distance_m": 2.6, "kelvin": 4200, "intensity": 1400}],
+          "lut": "Gritty_Brownie_Retro",
+          "lut_strength": 0.7,
+          "grain": 0.035,
+          "vignette": 0.24
+        },
+        {
+          "name": {"fr": "Néon rouge", "en": "Red neon"},
+          "hour": 23,
+          "weather": "sun",
+          "wetness": 0.6,
+          "puddles": 0.5,
+          "stage": [],
+          "dark_world": false,
+          "lamps": [
+            {"role": "Sign", "azimuth_deg": 80, "elevation_deg": 14, "distance_m": 2.2, "rgb": [1, 0.02, 0.02], "intensity": 8200},
+            {"role": "Moon", "azimuth_deg": -95, "elevation_deg": 20, "distance_m": 2.4, "rgb": [0.04, 0.18, 1], "intensity": 7600}
+          ],
+          "lut": "Neon_Vibrant_Pop",
+          "lut_strength": 0.4,
+          "grain": 0.035,
+          "vignette": 0.32
+        },
+        {
+          "name": {"fr": "Une seule lampe", "en": "One lamp"},
+          "wetness": -1,
+          "puddles": -1,
+          "stage": [{"preset": "black_box"}],
+          "dark_world": false,
+          "lamps": [{"role": "Key", "azimuth_deg": 54, "elevation_deg": 34, "distance_m": 1.9, "kelvin": 4300, "intensity": 5200, "beam": true}],
+          "lut": "Luxury_Chocolate",
+          "lut_strength": 0.6,
+          "grain": 0.03,
+          "vignette": 0.3
+        }
+      ]
+    }
+  },
+  {
+    "schema": 1,
+    "id": "leap",
+    "name": {"fr": "En plein saut", "en": "Mid-air"},
+    "note": {
+      "fr": "Ciel derrière, appareil au sol. Laissez de la place sous les pieds : c'est elle qui montre la hauteur.",
+      "en": "Sky behind, camera on the ground. Leave room under the feet: that gap shows the height."
+    },
+    "tags": ["action", "outdoors"],
+    "layers": {
+      "shot": [
+        {
+          "name": {"fr": "Depuis le sol", "en": "From the ground"},
+          "focal_mm": 24,
+          "distance_m": 3.2,
+          "azimuth_deg": 18,
+          "elevation_deg": -16,
+          "aim": "body",
+          "aim_up_m": -0.1,
+          "aperture": 8
+        },
+        {
+          "name": {"fr": "De profil", "en": "Profile"},
+          "focal_mm": 50,
+          "distance_m": 5.6,
+          "azimuth_deg": 84,
+          "elevation_deg": -4,
+          "aim": "body",
+          "aperture": 4
+        },
+        {
+          "name": {"fr": "De face", "en": "From the front"},
+          "focal_mm": 35,
+          "distance_m": 4,
+          "azimuth_deg": -10,
+          "elevation_deg": -8,
+          "aim": "body",
+          "roll_deg": -6,
+          "aperture": 5.6
+        }
+      ],
+      "cast": [
+        {"name": {"fr": "Seul", "en": "Alone"}, "people": []},
+        {
+          "name": {"fr": "Ils regardent", "en": "They watch"},
+          "people": [
+            {"model": "woman_beach", "right_m": 1.7, "front_m": -1.2, "turn_deg": 30, "pose": "cheer", "face": "excited"},
+            {"model": "man_beach", "right_m": -1.8, "front_m": -1.1, "turn_deg": -30, "pose": "point", "face": "big_smile"}
+          ]
+        }
+      ],
+      "act": [
+        {"name": {"fr": "Saut", "en": "Jump"}, "pose": "jump", "face": "excited", "look": false, "marks": []},
+        {"name": {"fr": "Bras ouverts", "en": "Open arms"}, "pose": "open_arms", "face": "big_smile", "look": true, "marks": []},
+        {"name": {"fr": "Là-bas", "en": "Over there"}, "pose": "point", "face": "excited", "look": false, "marks": []},
+        {"name": {"fr": "Chute", "en": "Fall"}, "pose": "fall", "face": "scared", "look": false, "marks": []}
+      ],
+      "light": [
+        {
+          "name": {"fr": "Grand soleil", "en": "Full sun"},
+          "hour": 14.5,
+          "weather": "sun",
+          "wetness": -1,
+          "puddles": -1,
+          "stage": [],
+          "dark_world": false,
+          "lamps": [],
+          "lut": "Vice_Antigua",
+          "lut_strength": 0.8,
+          "grain": 0.02,
+          "vignette": 0.08
+        },
+        {
+          "name": {"fr": "Soleil derrière", "en": "Sun behind"},
+          "hour": 17.7,
+          "weather": "sun",
+          "wetness": -1,
+          "puddles": -1,
+          "stage": [],
+          "dark_world": false,
+          "lamps": [{"role": "Fill", "azimuth_deg": 0, "elevation_deg": -10, "distance_m": 2.6, "kelvin": 4300, "intensity": 1600}],
+          "lut": "Warm_Golden_Hour_1",
+          "lut_strength": 0.8,
+          "grain": 0.02,
+          "vignette": 0.16
+        },
+        {
+          "name": {"fr": "Mur rose", "en": "Pink wall"},
+          "hour": 22.5,
+          "weather": "sun",
+          "wetness": -1,
+          "puddles": -1,
+          "stage": [{"preset": "light_wall", "hue": 332, "saturation": 0.7, "brightness": 0.75}],
+          "dark_world": false,
+          "lamps": [{"role": "Key", "azimuth_deg": 15, "elevation_deg": 25, "distance_m": 2.8, "kelvin": 5600, "intensity": 5200}],
+          "lut": "",
+          "grain": 0.01,
+          "vignette": 0.08
+        }
+      ]
+    }
+  }
+]

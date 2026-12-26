@@ -1,0 +1,24 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "main",
+  "description": "What the page may ask: the commands of this app and its events, nothing else.",
+  "windows": ["main"],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "allow-boot",
+    "allow-apply",
+    "allow-undo",
+    "allow-act",
+    "allow-preview",
+    "allow-from-game",
+    "allow-save-preset",
+    "allow-delete-preset",
+    "allow-put-back",
+    "allow-favourite",
+    "allow-settings",
+    "allow-import-presets",
+    "allow-export-presets",
+    "allow-close-choice"
+  ]
+}

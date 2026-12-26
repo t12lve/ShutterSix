@@ -1,0 +1,14 @@
+{ "note": "What a hand can hold. Shown only when the catalogue of the mod names it. size = length in metres, for the drawings.",
+  "hand_items": [
+    {"id": "pistol", "fr": "Pistolet", "en": "Pistol", "size": 0.2},
+    {"id": "pistol_service", "fr": "Pistolet de service", "en": "Service pistol", "size": 0.21},
+    {"id": "revolver", "fr": "Revolver", "en": "Revolver", "size": 0.24},
+    {"id": "smg_micro", "fr": "Micro-SMG", "en": "Micro SMG", "size": 0.3},
+    {"id": "shotgun_pump", "fr": "Fusil à pompe", "en": "Pump shotgun", "size": 0.75},
+    {"id": "shotgun_double", "fr": "Fusil à deux canons", "en": "Double-barrel shotgun", "size": 0.65},
+    {"id": "carbine", "fr": "Carabine", "en": "Carbine", "size": 0.7},
+    {"id": "rifle_short", "fr": "Fusil court", "en": "Short rifle", "size": 0.6},
+    {"id": "bat", "fr": "Batte", "en": "Bat", "size": 0.7},
+    {"id": "knife", "fr": "Couteau", "en": "Knife", "size": 0.22}
+  ]
+}
