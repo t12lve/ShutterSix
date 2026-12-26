@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "shuttersix-mcp"
-version = "0.10.0"
+version = "0.11.0"
 description = "ShutterSIX MCP (Beta) — 100% free local MCP server for ShutterSix (GTA VI PC virtual photography & Native Photo Mode)"
 readme = "../../docs/MCP_GUIDE_EN.md"
 license = { text = "GPL-3.0-or-later" }
