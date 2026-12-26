@@ -104,6 +104,7 @@ add_library(ShutterSix SHARED
     src/world/stage.h
     src/world/stage.cpp
     src/world/pose_catalog.h
+    src/world/weapon_hold.h
     src/world/ped_catalog.h
     src/world/situations.h
     src/world/studio_cast.h

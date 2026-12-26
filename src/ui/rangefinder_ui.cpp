@@ -1240,9 +1240,9 @@ void RenderPeopleTab(RangefinderViewModel& vm,
     if (PickMarks(marks)) studio(StudioOp::Marks, actor, static_cast<int>(marks));
     int right = actor < 0 ? vm.characterRightHand : vm.cast[static_cast<std::size_t>(actor)].rightHand;
     int left = actor < 0 ? vm.characterLeftHand : vm.cast[static_cast<std::size_t>(actor)].leftHand;
-    ImGui::TextUnformatted("Right Hand");
+    ImGui::TextUnformatted("Right Hand - Beta");
     if (PickFrom("##studio_right", s6::world::kHandItems, right)) studio(StudioOp::RightHand, actor, right);
-    ImGui::TextUnformatted("Left Hand");
+    ImGui::TextUnformatted("Left Hand - Beta");
     if (PickFrom("##studio_left", s6::world::kHandItems, left)) studio(StudioOp::LeftHand, actor, left);
     if (ImGui::Button("Left", ImVec2(quarterW, 0.0f))) studio(StudioOp::Move, actor, 0, -0.25f);
     ImGui::SameLine();

@@ -837,6 +837,8 @@ def direct_cast(
     show_catalog=True returns every pose, face, mark, hand item and ped model name; 'none' stops a pose or an expression.
     marks puts wounds and dirt of the game on the face, several at once (["black_eye", "mud"]). It is the whole set: [] cleans.
     right_hand and left_hand hold a weapon of the game, for the picture only ("pistol", "bat"); "none" empties the hand.
+    A long gun (shotgun_pump, shotgun_double, carbine, rifle_short) takes both hands: give it alone. Poses with weapons are in beta. The actions point the guns:
+    side dive to the right of the person, wide dive to the left, the others in front. Two pistols: one stretched arm for each.
     Poses dive_side, dive_wide, dive_forward, aim, aim_one_hand, aim_kneel, slide, fall, jump, startled, open_arms and point
     are one moment of a movement, held still. Side dive with two pistols: pose="dive_side", right_hand="pistol", left_hand="pistol".
     add_ped_model adds any person of the game by the name of the model ("s_m_x_aa_clubdj_00"), placed as add_ped.

@@ -7,6 +7,7 @@
 
 #include "../rage/ped_spawn.h"
 #include "pose_catalog.h"
+#include "weapon_hold.h"
 #include "../rage/vise_sdk.h"
 
 #include <array>
@@ -70,6 +71,14 @@ public:
         float dt = 0.0f;
     };
 
+    struct Clip { // one that a ped plays
+        uint32_t dict = 0u; // 0 = none: the pose is a scenario
+        uint32_t name = 0u;
+        float phase = 0.0f;
+        bool moves = false; // again and again, else it holds one moment
+        bool operator==(const Clip&) const = default;
+    };
+
     // Creation of peds and of weapons, replaced by the tests.
     struct Spawner {
         bool (*request)(uint64_t, const vise::Vec3&, float) noexcept = &rage::ped_spawn::Request;
@@ -96,7 +105,7 @@ public:
     const char* SetPose(int actor, int pose) noexcept;
     const char* SetFace(int actor, int face) noexcept;
     const char* SetMarks(int actor, uint32_t marks) noexcept; // the whole set, 0 = clean
-    const char* SetHand(int actor, int hand, int item) noexcept;
+    const char* SetHand(int actor, int hand, int item) noexcept; // a long gun takes both hands, and is in the right one
     const char* CopyToEveryone(int actor) noexcept;
     const char* TurnTo(int actor, float headingRad) noexcept;
     const char* SetLookAtCamera(int actor, const vise::Vec3& target) noexcept;
@@ -138,11 +147,14 @@ private:
         bool fromAbove = false;
         bool modelHeld = false; // we asked the game to keep the model in memory
         int posePlaying = 0; // what the ped does, view.pose is what the user wants
+        Clip poseClip{};     // with this clip
         float poseWaitSec = 0.0f; // > 0: that pose has not begun yet
         bool poseClearing = false; // cleared the old pose on a running tick; start the new one on the next running tick
         float poseFileSec = 0.0f;  // since we asked for the file of a frozen pose
         std::array<Held, 2> held{}; // by Hand
-        bool gripping = false;     // the fingers are closed on it
+        std::array<vise::NativeHandle, 2> guides{}; // by Hand: an unseen object, the arm goes to it
+        const s6::world::PoseClip* layer = nullptr;  // what the hands play on top of the pose
+        bool ownHidden = false;
         float phaseSec = 0.0f;
         const s6::world::FaceClip* clip = nullptr; // nullptr = we leave the face alone
         bool faceDirty = false;
@@ -151,6 +163,7 @@ private:
         uint32_t marksOn = 0u; // on the ped now: what the game itself put there is not ours to clean
         bool lookAtActive = false;
         bool lookDirty = false;
+        bool aimLook = false; // the eyes are on what the gun points at
         vise::Vec3 lookTarget{};
         float lookSettleSec = 0.0f;
     };
@@ -164,6 +177,9 @@ private:
     float StepMaking(const vise_host_api_v1* host, const Env& env);
     float StepHands(const vise_host_api_v1* host, Slot& slot);
     bool StepGrip(const vise_host_api_v1* host, const Env& env, Slot& slot);
+    static s6::hold::Plan PlanOf(const Slot& slot) noexcept;
+    static void StepArms(const vise_host_api_v1* host, Slot& slot) noexcept;
+    static void ShowOwnWeapons(const vise_host_api_v1* host, Slot& slot, bool show) noexcept;
     static bool OpenFingers(const vise_host_api_v1* host, Slot& slot) noexcept;
     static void EmptyHands(const vise_host_api_v1* host, Slot& slot) noexcept;
     static void StepMarks(const vise_host_api_v1* host, Slot& slot, uint32_t wanted) noexcept;
@@ -179,7 +195,8 @@ private:
     std::vector<Slot> cast_;
     std::vector<uint32_t> dicts_; // files of animations that we asked the game for
     struct {                      // the weapon that the game makes now, for this hand of this ped
-        int item = 0;             // 0 = none
+        int item = 0;             // 0 = none, -1 = a guide
+        bool guide = false;       // not an item: what an arm goes to
         int hand = kRight;
         vise::NativeHandle ped{}; // not valid: nobody waits for it any more
         float sec = 0.0f;

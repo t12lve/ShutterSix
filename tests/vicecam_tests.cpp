@@ -37,7 +37,9 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <map>
 #include <optional>
+#include <set>
 #include <utility>
 #include <vector>
 
@@ -540,7 +542,17 @@ struct MockWorld {
     int gripCalls = 0;
     bool clipReported = true; // the game reports a clip only some frames after the call
     float stillSpeed = -1.0f;
-    std::vector<int32_t> attachedTo; // bones
+    uint32_t stillFilter = 0u; // the part of the body that the clip for the hands moves
+    uint32_t stillDict = 0u;
+    uint32_t missingDict = 0u; // a file that the game does not have
+    struct Attached {
+        uint64_t to = 0u;
+        int32_t bone = 0;
+        vise::Vec3 pos{}, rot{};
+    };
+    std::map<uint64_t, Attached> attached; // by object
+    std::map<int32_t, uint64_t> armGoesTo; // SET_IK_TARGET of this tick, by arm: 4 = right, 3 = left
+    std::set<int32_t> ownWeaponsHidden;
     int clearTasksCalls = 0;
     bool filesLoaded = true; // models and animation files
     int faceCalls = 0;
@@ -721,9 +733,13 @@ vise_status_t VISE_CALL MockInvokeNative(void* user, uint64_t hash, vise_native_
         uint64_t flags = 0u;
         std::memcpy(&clip, desc + 0x0C, sizeof(clip));
         std::memcpy(&flags, desc + 0x38, sizeof(flags));
-        std::memcpy(&m->stillSpeed, desc + 0x14, sizeof(m->stillSpeed));
         const bool over = (flags & 32u) != 0u;
+        if (!over) {
+            std::memcpy(&m->stillDict, desc + 0x08, sizeof(m->stillDict));
+            std::memcpy(&m->stillSpeed, desc + 0x14, sizeof(m->stillSpeed));
+        }
         (over ? m->grip : m->still) = clip;
+        if (over) std::memcpy(&m->stillFilter, desc + 0x1C, sizeof(m->stillFilter));
         ++(over ? m->gripCalls : m->stillCalls);
         return VISE_OK;
     }
@@ -739,11 +755,38 @@ vise_status_t VISE_CALL MockInvokeNative(void* user, uint64_t hash, vise_native_
     }
     if (hash == N::ENTITY::GET_ENTITY_BONE_INDEX_BY_NAME) {
         ctx->return_count = 1u;
-        ctx->returns[0] = static_cast<uint32_t>(ctx->args[2]) == s6::optics::PhotoJoaat32("PH_R_HAND") ? 386u : 161u;
+        const auto named = [&](const char* name) { return static_cast<uint32_t>(ctx->args[2]) == s6::optics::PhotoJoaat32(name); };
+        ctx->returns[0] = named("SKEL_R_HAND") ? 386u : named("SKEL_L_HAND") ? 161u : named("SKEL_R_UPPERARM") ? 1u :
+                          named("SKEL_L_UPPERARM") ? 2u : 3u;
+        return VISE_OK;
+    }
+    if (hash == N::ENTITY::GET_WORLD_POSITION_OF_ENTITY_BONE) { // arms of 0.5 m, held to the sides
+        const auto bone = static_cast<int32_t>(ctx->args[2]);
+        const float x = bone == 1 ? 0.2f : bone == 2 ? -0.2f : bone == 386 ? 0.7f : bone == 161 ? -0.7f : 0.0f;
+        const vise::Vec3 at{ x, 0.0f, 0.5f };
+        ctx->return_count = 2u;
+        std::memcpy(&ctx->returns[0], &at, sizeof(at));
+        return VISE_OK;
+    }
+    if (hash == N::ENTITY::GET_OFFSET_FROM_ENTITY_GIVEN_WORLD_COORDS || hash == N::ENTITY::GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS) {
+        ctx->return_count = 2u; // the person stands at the origin of the world
+        const vise::Vec3 at = UnpackVec3Args(ctx->args + 2);
+        std::memcpy(&ctx->returns[0], &at, sizeof(at));
         return VISE_OK;
     }
     if (hash == N::ENTITY::ATTACH_ENTITY_TO_ENTITY) {
-        m->attachedTo.push_back(static_cast<int32_t>(ctx->args[4]));
+        m->attached[ctx->args[0]] = { ctx->args[2], static_cast<int32_t>(ctx->args[4]), UnpackVec3Args(ctx->args + 5),
+                                      UnpackVec3Args(ctx->args + 7) };
+        return VISE_OK;
+    }
+    if (hash == N::PED::SET_IK_TARGET) {
+        m->armGoesTo[static_cast<int32_t>(ctx->args[2])] = ctx->args[3];
+        return VISE_OK;
+    }
+    if (hash == N::WEAPON::_SET_PED_WEAPON_ATTACH_POINT_VISIBILITY) {
+        const auto place = static_cast<int32_t>(ctx->args[2]);
+        if (ctx->args[3] != 0u) m->ownWeaponsHidden.erase(place);
+        else m->ownWeaponsHidden.insert(place);
         return VISE_OK;
     }
     if (hash == N::STREAMING::IS_MODEL_A_PED) {
@@ -820,6 +863,11 @@ vise_status_t VISE_CALL MockInvokeNative(void* user, uint64_t hash, vise_native_
         hash == N::STREAMING::HAS_MODEL_LOADED) {
         ctx->return_count = 1u;
         ctx->returns[0] = (hash == N::PED::IS_PED_MALE || m->filesLoaded) ? 1u : 0u;
+        return VISE_OK;
+    }
+    if (hash == N::STREAMING::DOES_ANIM_DICT_EXIST) {
+        ctx->return_count = 1u;
+        ctx->returns[0] = static_cast<uint32_t>(ctx->args[0]) != m->missingDict ? 1u : 0u;
         return VISE_OK;
     }
     if (hash == N::STREAMING::SET_MODEL_AS_NO_LONGER_NEEDED) {
@@ -1308,6 +1356,7 @@ struct FakeArmory {
     static inline uint32_t preset = 0u; // 0 = nothing asked
     static inline int requests = 0;
     static inline bool answers = true;
+    static inline int answersLeft = -1; // -1 = no limit
 
     static bool Request(uint32_t wanted, const vise::Vec3&) noexcept {
         if (preset != 0u) {
@@ -1319,9 +1368,10 @@ struct FakeArmory {
     }
     static vc::rage::ped_spawn::State Poll(vise::NativeHandle& out) noexcept {
         using vc::rage::ped_spawn::State;
-        if (preset == 0u || !answers) {
+        if (preset == 0u || !answers || answersLeft == 0) {
             return preset == 0u ? State::Idle : State::Waiting;
         }
+        answersLeft -= answersLeft > 0 ? 1 : 0;
         MockWorld::Prop weapon{};
         weapon.handle = out = { 0x900u + static_cast<uint64_t>(requests), 9u };
         weapon.model = preset;
@@ -1334,6 +1384,7 @@ struct FakeArmory {
         preset = 0u;
         requests = 0;
         answers = true;
+        answersLeft = -1;
     }
 };
 
@@ -4190,6 +4241,73 @@ void TestCreationOutlivesScripts() {
     CHECK(ps::PollObject() == ps::State::Ready && !ps::Waiting());
 }
 
+// Where a weapon sits in a hand and where an arm goes, against numbers read in game.
+void TestWeaponHold() {
+    namespace H = s6::hold;
+    namespace W = s6::world;
+    const auto frameOf = [](const vise::Vec3& r) { // rotation order 2: about z, then x, then y
+        const float cx = std::cos(r.x), sx = std::sin(r.x), cy = std::cos(r.y), sy = std::sin(r.y), cz = std::cos(r.z), sz = std::sin(r.z);
+        return H::Frame{ { cz * cy - sz * sx * sy, sz * cy + cz * sx * sy, -cx * sy }, { -sz * cx, cz * cx, sx },
+                         { cz * sy + sz * sx * cy, sz * sy - cz * sx * cy, cx * cy } };
+    };
+    const auto near3 = [](const vise::Vec3& a, const vise::Vec3& b, float by) { return H::Length(H::Plus(a, b, -1.0f)) <= by; };
+    const int pistol = W::FindHandItem("pistol");
+    const int carbine = W::FindHandItem("carbine");
+    CHECK(near3(H::InPalm(pistol, false).pos, { 0.1281f, 0.0123f, -0.0451f }, 0.002f));
+    CHECK(near3(H::InPalm(pistol, false).rot, { -1.2331f, 0.7299f, 0.6496f }, 0.02f));
+    CHECK(near3(H::InPalm(pistol, true).pos, { 0.1281f, 0.0123f, 0.0451f }, 0.006f));
+    CHECK(near3(H::InPalm(pistol, true).rot, { -1.2331f, -2.4117f, -2.4920f }, 0.02f));
+    CHECK(near3(H::InPalm(carbine, false).pos, { 0.1598f, 0.0087f, -0.0608f }, 0.002f));
+    CHECK(near3(H::InPalm(carbine, false).rot, { -1.3601f, 0.9570f, 0.6990f }, 0.02f));
+
+    // Whatever the pose and the hand: the barrel points where the pose aims, upright, and the hand is an arm away.
+    const vise::Vec3 shoulder{ 0.2f, 0.1f, 0.4f };
+    for (int item = 1; item < W::kHandItemCount; ++item) {
+        const bool longGun = H::IsLong(item);
+        for (const bool left : { false, true }) {
+            const H::Frame palm = frameOf(H::InPalm(item, left).rot);
+            CHECK(std::fabs(palm.y.z) > 0.9f); // its side against the palm
+            if (H::Item(item).kind == W::ItemKind::Melee) continue;
+            CHECK(palm.x.x > 0.94f); // along the forearm
+            for (const W::Pose& pose : W::kPoses) {
+                if (!pose.aims) continue;
+                if (longGun && left != pose.leftShoulder) continue;
+                const vise::Vec3 to = H::Direction(pose, item);
+                const H::Point& point = longGun && !left ? H::kOpenPoint : H::kFistPoint;
+                const H::Placing guide = H::Aimed(item, left, point, shoulder, 0.5f, to);
+                const H::Frame weapon = H::Turn(H::Turn(frameOf(guide.rot), H::Inverse(H::PointInHand(point, left))), palm);
+                CHECK(near3(weapon.x, to, 0.01f) && weapon.z.z > 0.97f);
+                CHECK(H::Length(H::Plus(guide.pos, shoulder, -1.0f)) < 0.58f);
+                CHECK(longGun || H::Dot(H::Plus(guide.pos, shoulder, -1.0f), to) > 0.5f);
+            }
+        }
+    }
+    // Left is the mirror image of right: the helping hand is as far from the trigger, on the other side.
+    const vise::Vec3 trigger = H::Trigger(carbine);
+    const vise::Vec3 byLeft = H::Plus(H::Helping(carbine, true, H::kOpenPoint).pos, trigger, -1.0f);
+    const vise::Vec3 byRight = H::Plus(H::Helping(carbine, false, H::kOpenPoint).pos, trigger, -1.0f);
+    CHECK(byLeft.x > 0.2f && near3(byRight, { byLeft.x, -byLeft.y, byLeft.z }, 0.001f));
+    // Against the chest: the hand with the grip and the hand that helps are where the weapon wants them.
+    const H::Frame carried = H::Along(H::kCarried.x, H::kCarried.z);
+    const H::Placing grip = H::Gripping(carbine, false, H::kOpenPoint, H::kCarried.trigger, carried);
+    const H::Frame carries = H::Turn(H::Turn(frameOf(grip.rot), H::Inverse(H::PointInHand(H::kOpenPoint, false))),
+                                     frameOf(H::InPalm(carbine, false).rot));
+    CHECK(near3(carries.x, carried.x, 0.01f) && near3(carries.z, carried.z, 0.01f));
+    CHECK(std::fabs(H::Length(H::Plus(grip.pos, H::kCarried.trigger, -1.0f)) - 0.081f) < 0.01f);
+    // Both hands are on every long gun, in every pose. A pistol of the left hand gets help where the clip aims with the right one.
+    const int aim = W::FindPose("aim");
+    for (int pose = 0; pose < W::kPoseCount; ++pose) {
+        const W::Pose& p = W::kPoses[static_cast<size_t>(pose)];
+        for (int item = 0; item < W::kHandItemCount; ++item) {
+            const H::Plan plan = H::PlanFor(pose, { item, 0 });
+            CHECK((plan.arms[p.leftShoulder ? 0 : 1] == H::Arm::Helps) == H::IsLong(item));
+            CHECK(plan.layer != nullptr || item == 0 || p.grips);
+        }
+    }
+    CHECK(H::PlanFor(aim, { 0, pistol }).arms == (std::array<H::Arm, 2>{ H::Arm::Helps, H::Arm::Aims }));
+    CHECK(H::PlanFor(aim, { pistol, pistol }).arms == (std::array<H::Arm, 2>{ H::Arm::Aims, H::Arm::Aims }));
+}
+
 // A movement held still, and things in the hands.
 void TestActionsAndHandItems() {
     namespace W = s6::world;
@@ -4270,23 +4388,94 @@ void TestActionsAndHandItems() {
     (void)run(1);
     CHECK(FakeArmory::requests == 1);
     (void)run(5);
-    CHECK(world.props.size() == 2u && world.attachedTo == (std::vector<int32_t>{ 386, 161 }));
+    CHECK(world.props.size() == 2u && world.attached[world.props[0].handle.lo].bone == 386 &&
+          world.attached[world.props[1].handle.lo].bone == 161);
+    CHECK(world.armGoesTo.empty() && world.ownWeaponsHidden == (std::set<int32_t>{ 0, 9, 10 })); // arms down, own weapons away
     CHECK(world.props[0].model == PhotoJoaat32("weaponpreset_pistol_polymer_standard") && !world.props[0].solid);
     CHECK(world.grip == PhotoJoaat32("fist") && world.gripCalls == 1);
     CHECK(run(10) == 0.0f && FakeArmory::requests == 2);
     // A new pose opens the hands: closed again. A pose that grips needs no help.
     CHECK(studio.SetPose(kMe, dive) == nullptr);
     (void)run(5);
-    CHECK(world.still == PhotoJoaat32("start_fwd_45") && world.grip != 0u && world.props.size() == 2u);
+    CHECK(world.still == PhotoJoaat32("start_fwd_45") && world.grip != 0u);
+    // In a dive each arm goes to a guide of its own that nobody sees, and the eyes follow the guns. Also while time is held.
+    const auto guideOf = [&](int32_t arm) {
+        const auto it = std::find_if(world.props.begin(), world.props.end(),
+                                     [&](const MockWorld::Prop& p) { return p.handle.lo == world.armGoesTo[arm]; });
+        return it != world.props.end() && !it->visible && !it->solid ? it->handle.lo : 0u;
+    };
+    (void)run(5);
+    CHECK(world.props.size() == 4u && guideOf(4) != 0u && guideOf(3) != 0u && guideOf(4) != guideOf(3));
+    CHECK(world.attached[guideOf(4)].to == world.pedHandle.lo && world.attached[guideOf(4)].bone == -1);
+    CHECK(world.lastLookAtTaskDesc.pos[0] > 19.0f && std::fabs(world.lastLookAtTaskDesc.pos[1]) < 0.1f); // to the right
+    env.running = false;
+    world.armGoesTo.clear();
+    (void)run(1);
+    CHECK(world.armGoesTo.size() == 2u);
+    env.running = true;
+    // Two pistols, two arms. With one, the clip has both hands on it and needs no help.
     CHECK(studio.SetPose(kMe, aim) == nullptr);
     (void)run(5);
-    CHECK(world.still == PhotoJoaat32("aim_def_front") && world.grip == 0u);
-    // Another item takes the place of the first, and nothing stays behind.
-    CHECK(studio.SetHand(kMe, Cast::kLeft, bat) == nullptr);
+    CHECK(world.still == PhotoJoaat32("aim_def_front") && world.grip == PhotoJoaat32("fist") && guideOf(4) != 0u && guideOf(3) != 0u);
+    CHECK(studio.SetHand(kMe, Cast::kLeft, 0) == nullptr);
     (void)run(5);
-    CHECK(world.props.size() == 2u && world.props[1].model == PhotoJoaat32("weaponpreset_melee_bat_wood"));
-    CHECK(studio.SetHand(kMe, Cast::kLeft, 0) == nullptr && studio.SetHand(kMe, Cast::kRight, 0) == nullptr);
-    (void)run(2);
+    world.armGoesTo.clear();
+    (void)run(1);
+    CHECK(world.grip == 0u && world.props.size() == 1u && world.armGoesTo.empty());
+    // Another item takes the place of the first, and nothing stays behind.
+    CHECK(studio.SetHand(kMe, Cast::kRight, bat) == nullptr);
+    (void)run(5);
+    CHECK(world.props.size() == 1u && world.props[0].model == PhotoJoaat32("weaponpreset_melee_bat_wood"));
+
+    // A long gun takes both hands, from any side and in any pose.
+    const int carbine = W::FindHandItem("carbine");
+    CHECK(studio.SetHand(kMe, Cast::kLeft, carbine) == nullptr);
+    CHECK((studio.Character().hands == std::array<int, 2>{ carbine, 0 }));
+    CHECK(studio.SetHand(kMe, Cast::kLeft, pistol) != nullptr && studio.Character().hands[1] == 0);
+    const int stills = world.stillCalls;
+    (void)run(8);
+    CHECK(world.stillCalls == stills + 1 && world.grip == 0u); // the same pose starts again, with the clip for a long gun
+    CHECK(world.props.size() == 2u && world.attached[guideOf(3)].to == world.props[0].handle.lo && !world.armGoesTo.contains(4));
+    CHECK(studio.SetPose(kMe, crossed) == nullptr);
+    (void)run(8);
+    CHECK(world.grip == PhotoJoaat32("hb_idle_def") && world.stillFilter == PhotoJoaat32("BothArms_filter") && guideOf(3) != 0u && guideOf(4) != 0u);
+    CHECK(world.attached[guideOf(4)].to == world.pedHandle.lo && world.attached[guideOf(4)].bone == 3); // the chest
+    // The scenario would open the fingers: its movement plays as a clip, for the body that has one.
+    CHECK(world.scenario == 0u && world.still == PhotoJoaat32("base") && world.stillSpeed == 1.0f &&
+          world.stillDict == PhotoJoaat32("ambient@scenarios@stand@armscrossed@male_a@average@base"));
+    world.missingDict = PhotoJoaat32("ambient@scenarios@stand@stretch@male_a@average@base");
+    CHECK(studio.SetPose(kMe, W::FindPose("stretch")) == nullptr);
+    (void)run(8);
+    CHECK(world.stillDict == PhotoJoaat32("ambient@scenarios@stand@stretch@female_a@average@base") && world.grip != 0u);
+    CHECK(studio.SetHand(kMe, Cast::kRight, 0) == nullptr); // empty hands: the scenario again
+    (void)run(5);
+    CHECK(world.still == 0u && world.grip == 0u && world.scenario == PhotoJoaat32("stand_stretch"));
+    CHECK(studio.SetHand(kMe, Cast::kRight, carbine) == nullptr); // and the clip as soon as they hold something
+    (void)run(8);
+    CHECK(world.still == PhotoJoaat32("base") && world.scenario == 0u && world.grip != 0u);
+    CHECK(studio.SetPose(kMe, dive) == nullptr);
+    (void)run(12);
+    CHECK(world.grip == PhotoJoaat32("aim_def_front") && world.props.size() == 3u && guideOf(4) != 0u && guideOf(3) != 0u);
+    CHECK(world.attached[world.props[0].handle.lo].bone == 386);
+    CHECK(studio.SetPose(kMe, W::FindPose("dive_wide")) == nullptr); // there she shoots from the left shoulder
+    (void)run(12);
+    CHECK(world.attached[world.props[0].handle.lo].bone == 161 && world.attached[guideOf(4)].to == world.props[0].handle.lo &&
+          world.attached[guideOf(3)].to == world.pedHandle.lo && world.props.size() == 3u);
+    CHECK(studio.SetHand(kMe, Cast::kRight, pistol) == nullptr); // and one hand is free again
+    (void)run(8);
+    CHECK(world.grip == PhotoJoaat32("fist") && world.stillFilter == 0u && world.props.size() == 2u);
+    CHECK(studio.SetHand(kMe, Cast::kRight, 0) == nullptr && studio.SetPose(kMe, 0) == nullptr);
+    (void)run(3);
+    CHECK(world.props.empty() && world.grip == 0u && world.ownWeaponsHidden.empty());
+    // No guide, no weapon: an arm that is not guided would hold it wrong.
+    CHECK(studio.SetPose(kMe, dive) == nullptr && studio.SetHand(kMe, Cast::kRight, pistol) == nullptr);
+    (void)run(1);
+    FakeArmory::answersLeft = 1;
+    (void)run(120);
+    CHECK(studio.TakeNotice() != nullptr && studio.Character().hands[0] == 0);
+    FakeArmory::answersLeft = -1;
+    CHECK(studio.SetPose(kMe, 0) == nullptr);
+    (void)run(3);
     CHECK(world.props.empty());
 
     // Someone who leaves takes the weapon along, also one that the game still makes.
@@ -4504,6 +4693,7 @@ int main() {
     TestRageCamSession();
     TestFrameSkip();
     TestStudioCast();
+    TestWeaponHold();
     TestActionsAndHandItems();
     TestRealBoxWalls();
     TestMaterial();
