@@ -149,6 +149,8 @@ struct Config {
     std::string captureDir;       // default %USERPROFILE%\Pictures\ShutterSix
     // [mcp]
     bool mcpEnabled = false;      // Opt-in local-only Named Pipe bridge for AI agents (zero networking)
+    // [updates]
+    bool checkUpdates = true;     // One-shot GitHub Releases HEAD check on startup (0 to disable)
     // [layout]
     std::string keyboardLayout = "AUTO"; // AUTO | QWERTY | AZERTY
     // [keys]

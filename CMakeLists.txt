@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
 
-project(ShutterSix VERSION 0.11.1 LANGUAGES C CXX)
+project(ShutterSix VERSION 0.11.2 LANGUAGES C CXX)
 
 # One version source: project(VERSION) (+ prerelease suffix) -> build/gen/version.h, used by code, version.rc and packaging.
 set(VICECAM_VERSION_SUFFIX "")
@@ -151,6 +151,8 @@ add_library(ShutterSix SHARED
     src/inspector.cpp
     src/overlay.h
     src/overlay.cpp
+    src/update_check.h
+    src/update_check.cpp
     src/dxgi_hook.h
     src/dxgi_hook.cpp
     src/vtable_indices.h
@@ -179,10 +181,11 @@ target_link_libraries(ShutterSix PRIVATE
     d3d12.lib
     dxgi.lib
     dxguid.lib
+    winhttp.lib
     delayimp.lib
 )
-# Direct3D is bound only after the host has loaded it (see dllmain.cpp).
-target_link_options(ShutterSix PRIVATE /DELAYLOAD:d3d12.dll /DELAYLOAD:dxgi.dll)
+# Direct3D and WinHTTP are bound only after the host has loaded (see dllmain.cpp / update_check.cpp).
+target_link_options(ShutterSix PRIVATE /DELAYLOAD:d3d12.dll /DELAYLOAD:dxgi.dll /DELAYLOAD:winhttp.dll)
 
 # ----------------------------------------------------------------------------
 # Target 2: ShutterSix_Pipe.addon64 (Optional ReShade 6.8+ Companion Add-on)
@@ -309,6 +312,7 @@ add_executable(shuttersix_tests
     src/rage/shadow_light.cpp
     src/rage/rage_runtime.cpp
     src/rage_cam_session.cpp
+    src/update_check.cpp
 )
 target_include_directories(shuttersix_tests PRIVATE src ${S6_THIRD_PARTY_DIRS})
 set_target_properties(shuttersix_tests PROPERTIES COMPILE_WARNING_AS_ERROR ON)
@@ -316,5 +320,5 @@ target_compile_definitions(shuttersix_tests PRIVATE ${VICECAM_DEFS})
 if(MSVC)
     target_compile_options(shuttersix_tests PRIVATE /W4 /permissive- /EHsc /utf-8)
 endif()
-target_link_libraries(shuttersix_tests PRIVATE s6_miniz)
+target_link_libraries(shuttersix_tests PRIVATE s6_miniz winhttp.lib)
 add_test(NAME shuttersix_tests COMMAND shuttersix_tests)

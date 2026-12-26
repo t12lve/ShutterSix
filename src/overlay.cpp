@@ -6,6 +6,7 @@
 #include "pipe/pipe_viewport.h"
 #include "ui/rangefinder_style.h"
 #include "ui/rangefinder_ui.h"
+#include "update_check.h"
 
 #include <imgui.h>
 
@@ -103,11 +104,16 @@ void RenderOverlay(const PillStatus& st, const Config& config, uint32_t backbuff
     vm.guideCenterMark = st.guideCenterMark;
     vm.frametimeMs = ImGui::GetIO().DeltaTime * 1000.0f;
     vm.nrDetected = false;
+    const auto upd = s6::update::GetAvailableUpdate();
+    vm.updateMajor = upd.major;
+    vm.updateMinor = upd.minor;
+    vm.updatePatch = upd.patch;
 
     s6::ui::RenderFramingGuides(vm);
 
     if (config.hudMode == HudMode::Hidden) {
-        // Keep discreet Rangefinder toasts visible even when the telemetry strip (H) is hidden.
+        // Keep discreet Rangefinder toasts and startup update card visible even when the telemetry strip (H) is hidden.
+        s6::ui::RenderUpdateCard(vm.updateMajor, vm.updateMinor, vm.updatePatch, Inspector::IsOpen(), false, uiScale, backbufferWidth, g_fontRegular);
         s6::ui::RenderToasts(Inspector::IsOpen(), false, uiScale, backbufferWidth, g_fontRegular);
         return;
     }

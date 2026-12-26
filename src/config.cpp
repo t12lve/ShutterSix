@@ -110,6 +110,9 @@ std::string BuildDefaultIni(bool isAzerty) {
        << "[mcp]\n"
        << "enabled=0           ; 1 = start local-only Named Pipe \\\\.\\pipe\\ShutterSix_MCP_v1 for AI agents\n"
        << "\n"
+       << "[updates]\n"
+       << "check_updates=1     ; 1 = check GitHub Releases on startup and show a brief in-game card if newer\n"
+       << "\n"
        << "[keys]\n"
        << "forward=" << (isAzerty ? "Z" : "W") << "\n"
        << "back=S\n"
@@ -567,6 +570,7 @@ Config LoadOrCreateConfig(const std::filesystem::path& moduleDir) {
     }
 
     ReadBool(ini, L"mcp", L"enabled", c.mcpEnabled);
+    ReadBool(ini, L"updates", L"check_updates", c.checkUpdates);
 
     FlightKeys& k = c.keys;
     ReadKey(ini, L"keys", L"forward", k.forward);

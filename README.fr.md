@@ -7,7 +7,7 @@ Captures RAW EXR 16-bit, optiques 35 mm, 45 LUTs `.cube` 3D, filtres DLSS 5 mult
 
 [English](README.md) · **Français** · [Guide HTML interactif](docs/GUIDE.html) · [Guide ShutterSIX MCP — Bêta (FR)](docs/MCP_GUIDE_FR.md) · [ShutterSIX MCP Guide — Beta (EN)](docs/MCP_GUIDE_EN.md) · [Film officiel (YouTube)](https://www.youtube.com/watch?v=px36TSlTWew) · [Démo MCP](https://youtu.be/ETZ5jntNiRg) · [Changelog](CHANGELOG.md)
 
-`v0.11.1` · `GPL-3.0` · `Tequila · Beddie · Darner · VODKA · VISE` · `ReShade 6.9.1 inclus` · `ShutterSIX MCP (Bêta)` · `Zéro télémétrie`
+`v0.11.2` · `GPL-3.0` · `Tequila (Classique & Natif) · Beddie · Darner · VODKA · VISE` · `ReShade 6.9.1 inclus` · `ShutterSIX MCP (Bêta)` · `Zéro télémétrie`
 
 <p align="center">
   <a href="https://www.youtube.com/watch?v=px36TSlTWew">
@@ -28,10 +28,10 @@ GTA VI est déjà une claque visuelle, mais la caméra d'origine bride vite dès
 **ShutterSix** rassemble tout ça dans une interface minimaliste façon télémètre Leica qui reste discrète jusqu'au moment où tu l'appelles. Tu lances l'installeur Windows (il détecte automatiquement ton dossier runtime `mods\` ou `VISE` `plugins\` et embarque ReShade 6.9.1 déjà pré-réglé), tu appuies sur `End` — même **directement dans le Mode Photo natif** — tu cadres au clavier ou à la manette, et tu shootes avec `F12` ou `A`.
 
 > **Rest in Peace VODKA.**<br>
-> **Mod testé et fonctionnel avec :** **Tequila** (`v0.6.0`), **Beddie** (`v2.0.0`), **Darner** (FreeCam, poses et Mode Photo natif vérifiés), **VODKA** (jusqu'à `v0.9.2`) et **VISE** (`v0.9.10`) sur GTA VI PC (`1.0.2.1`) avec ReShade `6.9.1`.
+> **Mod testé et fonctionnel avec :** **Tequila** (`v0.6.0` classique & **`v0.7.1` mode natif PC** — installer dans `tequila\native\` avec **VISE `v1.0.1`**), **Beddie** (`v2.0.0`), **Darner** (FreeCam, poses et Mode Photo natif vérifiés), **LarpSandwich Native**, **VODKA** (jusqu'à `v0.9.2`) et **VISE** (`v0.9.10` / **`v1.0.1`**) sur GTA VI PC (`1.0.2.1`) avec ReShade `6.9.1`.
 
-> **100 % hors-ligne. Zéro télémétrie. Zéro réseau.**  
-> ShutterSix n'ouvre aucun socket, ne vérifie aucune mise à jour et n'envoie rien nulle part. Usage solo hors-ligne uniquement — ne jamais lancer en ligne ou avec un anti-cheat.
+> **Zéro télémétrie. Solo uniquement.**<br>
+> ShutterSix n'envoie jamais aucune donnée personnelle ou machine. Une vérification optionnelle en lecture seule sur GitHub Releases tourne une fois au démarrage (désactivable via `[updates] check_updates=0` dans `ShutterSix.ini`). Usage solo hors-ligne uniquement — ne jamais lancer en ligne ou avec un anti-cheat.
 
 ---
 
@@ -170,14 +170,14 @@ Le tiroir a huit onglets : `Camera` (FreeCam, Timestop, Time & Frame Control, ra
 ## Installation
 
 ### Option 1 — Installeur Windows classique (Recommandé)
-Lance **`ShutterSix-Setup-v0.11.1.exe`** (Inno Setup 6, sans droits admin, désinstalleur Windows propre) :
+Lance **`ShutterSix-Setup-v0.11.2.exe`** (Inno Setup 6, sans droits admin, désinstalleur Windows propre) :
 1. Trouve ton dossier **Tequila / Beddie / Darner / VODKA** et te le montre, pour que tu puisses choisir un autre launcher. Le mod va dans `plugins\` avec **VISE**, dans `mods\` sans lui — et il remonte d'un niveau si tu pointes directement `mods\`.
 2. Inclut **ReShade 6.9.1 Add-on Support** + preset `ShutterSix_Default.ini` + shader `ShutterSix_Optics.fx` (avec alerte si un autre `dxgi.dll` est déjà présent).
 3. Te laisse cocher ou non **ShutterSixPLUS (40 LUTs gratuites)** et le module optionnel **ShutterSIX MCP (Bêta)** (`ShutterSix_MCP\`) et installe les guides hors-ligne dans `ShutterSix_Docs\`.
 4. Installe l'**appli compagnon** avec un raccourci dans le menu Démarrer et, si tu laisses la case cochée, un raccourci sur le bureau.
 
 ### Option 2 — Archive ZIP / PowerShell
-Décompresse `ShutterSix-v0.11.1-Full-With-ShutterSixPLUS.zip` (ou `Core.zip`) et exécute :
+Décompresse `ShutterSix-v0.11.2-Full-With-ShutterSixPLUS.zip` (ou `Core.zip`) et exécute :
 ```powershell
 .\install_shuttersix.ps1
 ```

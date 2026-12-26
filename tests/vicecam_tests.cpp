@@ -238,7 +238,14 @@ void TestPeHeaderInspector() {
         CHECK(id->machine == 0x8664u);
         CHECK(id->imageSize == vc::rage::kExpectedImageSize);
         CHECK(id->coffTimestamp == vc::rage::kExpectedCoffTimestamp);
+        CHECK(vc::rage::IsCompatibleGamePe(*id));
     }
+
+    // Native-mode runners (e.g. Tequila Native: 0x0B073000 = 185020416) append a small bootstrap section.
+    CHECK(vc::rage::IsCompatibleGamePe({ 0x8664u, 185020416u, vc::rage::kExpectedCoffTimestamp }));
+    CHECK(!vc::rage::IsCompatibleGamePe({ 0x8664u, vc::rage::kExpectedImageSize - 0x1000u, vc::rage::kExpectedCoffTimestamp }));
+    CHECK(!vc::rage::IsCompatibleGamePe({ 0x8664u, vc::rage::kExpectedImageSize + vc::rage::kMaxNativeImageSizeSlack + 1u, vc::rage::kExpectedCoffTimestamp }));
+    CHECK(!vc::rage::IsCompatibleGamePe({ 0x8664u, 185020416u, vc::rage::kExpectedCoffTimestamp + 1u }));
 }
 
 void TestPdataStubExtractor() {

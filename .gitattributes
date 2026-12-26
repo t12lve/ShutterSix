@@ -6,3 +6,4 @@
 *.zip binary
 *.exe binary
 *.asi binary
+graphify-out/graph.json merge=graphify

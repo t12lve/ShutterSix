@@ -238,6 +238,12 @@ std::vector<ToastEntry> g_toasts;
 int g_lastToastRenderFrame = -1;
 float g_toastTopInset = 0.0f; // the telemetry strip can sit in the toast corner
 
+// One-shot startup update notification card state.
+uint32_t g_updateCardVersion = 0u;
+std::chrono::steady_clock::time_point g_updateCardStart{};
+int g_lastUpdateCardFrame = -1;
+float g_updateCardBottomInset = 0.0f;
+
 struct AutoToastSnapshot {
     bool initialized = false;
     bool timePaused = false;
@@ -1723,6 +1729,9 @@ void RangefinderViewModel::SyncFromIpc(const s6::ipc::ShutterSixIpcBlock& ipc) n
     guideCenterMark = (ipc.frameGuideFlags & s6::ipc::FrameGuideFlags::kCenterMark) != 0u;
     photoFilterIndex = s6::optics::ClampPhotoFilterIndex(static_cast<int>(ipc.photoFilterIndex));
     photoFilterStrength = std::clamp(static_cast<float>(ipc.photoFilterStrengthPct) / 100.0f, 0.0f, 1.0f);
+    updateMajor = ipc.updateMajor;
+    updateMinor = ipc.updateMinor;
+    updatePatch = ipc.updatePatch;
 }
 
 void RangefinderViewModel::WriteToIpc(s6::ipc::ShutterSixIpcBlock& ipc) const noexcept {
@@ -1807,6 +1816,9 @@ void RangefinderViewModel::WriteToIpc(s6::ipc::ShutterSixIpcBlock& ipc) const no
     ipc.photoFilterIndex = static_cast<uint8_t>(s6::optics::ClampPhotoFilterIndex(photoFilterIndex));
     ipc.photoFilterStrengthPct =
         static_cast<uint8_t>(std::clamp(static_cast<int>(std::lround(photoFilterStrength * 100.0f)), 0, 100));
+    ipc.updateMajor = updateMajor;
+    ipc.updateMinor = updateMinor;
+    ipc.updatePatch = updatePatch;
 }
 
 void PushToast(const char* label,
@@ -1846,6 +1858,133 @@ void PushToast(const char* label,
     e.tone = tone;
     e.createdAt = now;
     g_toasts.push_back(std::move(e));
+}
+
+void RenderUpdateCard(uint8_t major,
+                      uint8_t minor,
+                      uint8_t patch,
+                      bool drawerOpen,
+                      bool captureBusy,
+                      float uiScale,
+                      uint32_t viewportW,
+                      ImFont* monoFont) {
+    const int curFrame = ImGui::GetFrameCount();
+    if (curFrame == g_lastUpdateCardFrame) {
+        return;
+    }
+    g_lastUpdateCardFrame = curFrame;
+    g_updateCardBottomInset = 0.0f;
+
+    const uint32_t packed =
+        (static_cast<uint32_t>(major) << 16) |
+        (static_cast<uint32_t>(minor) << 8) |
+        static_cast<uint32_t>(patch);
+    if (packed == 0u || captureBusy) {
+        return;
+    }
+
+    const auto now = std::chrono::steady_clock::now();
+    if (g_updateCardVersion != packed) {
+        g_updateCardVersion = packed;
+        g_updateCardStart = now;
+    }
+
+    constexpr float kFadeInSec = 0.20f;
+    constexpr float kHoldSec = 10.0f;
+    constexpr float kFadeOutSec = 0.40f;
+    constexpr float kTotalSec = kFadeInSec + kHoldSec + kFadeOutSec;
+
+    const float age = std::chrono::duration<float>(now - g_updateCardStart).count();
+    if (age >= kTotalSec) {
+        return;
+    }
+
+    float alpha = 1.0f;
+    if (age < kFadeInSec) {
+        alpha = std::clamp(age / kFadeInSec, 0.0f, 1.0f);
+    } else if (age > (kFadeInSec + kHoldSec)) {
+        alpha = std::clamp(1.0f - (age - kFadeInSec - kHoldSec) / kFadeOutSec, 0.0f, 1.0f);
+    }
+    if (alpha <= 0.01f) {
+        return;
+    }
+
+    const int secsLeft = std::max(1, static_cast<int>(std::ceil(std::max(0.0f, (kFadeInSec + kHoldSec) - age))));
+
+    char titleStr[] = "ShutterSix Update";
+    char hideStr[32]{};
+    std::snprintf(hideStr, sizeof(hideStr), "(hiding in %d s)", secsLeft);
+    char verStr[80]{};
+#ifdef SHUTTERSIX_VERSION_STRING
+    std::snprintf(verStr, sizeof(verStr), "v%u.%u.%u available (installed: v%s)",
+                  major, minor, patch, SHUTTERSIX_VERSION_STRING);
+#else
+    std::snprintf(verStr, sizeof(verStr), "v%u.%u.%u available (installed: v%s)",
+                  major, minor, patch, VICECAM_VERSION_STRING);
+#endif
+    const char* footStr = "Download the latest release on GitHub";
+
+    const float scale = std::clamp(uiScale, 0.75f, 2.25f);
+    const float vpW = viewportW > 0u ? static_cast<float>(viewportW) : std::max(1.0f, ImGui::GetIO().DisplaySize.x);
+    const float drawerOffset = drawerOpen ? std::min(vpW - 16.0f, std::round(320.0f * scale)) : 0.0f;
+    const float margin = std::round(14.0f * scale);
+    const float barW = std::max(3.0f, std::round(4.0f * scale));
+    const float padLeft = std::round(14.0f * scale);
+    const float padRight = std::round(16.0f * scale);
+    const float padY = std::round(12.0f * scale);
+    const float titleGap = std::round(24.0f * scale);
+    const float lineGap1 = std::round(9.0f * scale);
+    const float lineGap2 = std::round(6.0f * scale);
+    const float rounding = std::round(6.0f * scale);
+
+    const float titleSize = std::round(15.0f * scale);
+    const float metaSize = std::round(12.0f * scale);
+    const float bodySize = std::round(13.0f * scale);
+    const float footSize = std::round(12.5f * scale);
+
+    ImFont* font = monoFont ? monoFont : ImGui::GetFont();
+    const ImVec2 tSz = font->CalcTextSizeA(titleSize, FLT_MAX, 0.0f, titleStr);
+    const ImVec2 hSz = font->CalcTextSizeA(metaSize, FLT_MAX, 0.0f, hideStr);
+    const ImVec2 vSz = font->CalcTextSizeA(bodySize, FLT_MAX, 0.0f, verStr);
+    const ImVec2 fSz = font->CalcTextSizeA(footSize, FLT_MAX, 0.0f, footStr);
+
+    const float row1W = tSz.x + titleGap + hSz.x;
+    const float innerW = std::max({ row1W, vSz.x, fSz.x });
+    const float cardW = std::round(barW + padLeft + innerW + padRight);
+    const float cardH = std::round(padY + tSz.y + lineGap1 + vSz.y + lineGap2 + fSz.y + padY);
+
+    const float x1 = vpW - drawerOffset - margin;
+    const float y0 = margin + g_toastTopInset;
+    const ImVec2 p0(x1 - cardW, y0);
+    const ImVec2 p1(x1, y0 + cardH);
+
+    const ImU32 bgCol = IM_COL32(20, 22, 26, static_cast<int>(std::lround(234.0f * alpha)));
+    const ImU32 brdCol = IM_COL32(255, 255, 255, static_cast<int>(std::lround(32.0f * alpha)));
+    const ImU32 accentCol = IM_COL32(194, 65, 45, static_cast<int>(std::lround(255.0f * alpha))); // Leica red #C2412D
+    const ImU32 titleCol = IM_COL32(240, 242, 246, static_cast<int>(std::lround(255.0f * alpha)));
+    const ImU32 metaCol = IM_COL32(148, 156, 170, static_cast<int>(std::lround(255.0f * alpha)));
+    const ImU32 bodyCol = IM_COL32(210, 214, 222, static_cast<int>(std::lround(255.0f * alpha)));
+    const ImU32 footCol = IM_COL32(150, 160, 176, static_cast<int>(std::lround(255.0f * alpha)));
+
+    ImDrawList* dl = ImGui::GetForegroundDrawList();
+    dl->AddRectFilled(p0, p1, bgCol, rounding);
+    dl->AddRectFilled(p0, ImVec2(p0.x + barW, p1.y), accentCol, rounding, ImDrawFlags_RoundCornersLeft);
+    dl->AddRect(p0, p1, brdCol, rounding, 0, 1.0f);
+
+    const float tx = p0.x + barW + padLeft;
+    float ty = p0.y + padY;
+    dl->AddText(font, titleSize, ImVec2(tx, ty), titleCol, titleStr);
+    const float hx = p1.x - padRight - hSz.x;
+    const float hy = ty + std::max(0.0f, (tSz.y - hSz.y) * 0.5f);
+    dl->AddText(font, metaSize, ImVec2(hx, hy), metaCol, hideStr);
+
+    ty += tSz.y + lineGap1;
+    dl->AddText(font, bodySize, ImVec2(tx, ty), bodyCol, verStr);
+
+    ty += vSz.y + lineGap2;
+    dl->AddText(font, footSize, ImVec2(tx, ty), footCol, footStr);
+
+    g_updateCardBottomInset = cardH + std::round(8.0f * scale);
 }
 
 void RenderToasts(bool drawerOpen,
@@ -1901,7 +2040,7 @@ void RenderToasts(bool drawerOpen,
     ImFont* font = monoFont ? monoFont : ImGui::GetFont();
     ImDrawList* dl = ImGui::GetForegroundDrawList();
 
-    float curY = margin;
+    float curY = margin + g_toastTopInset + g_updateCardBottomInset;
     // Draw newest first at the top-right
     for (auto it = snapshot.rbegin(); it != snapshot.rend(); ++it) {
         const float age = std::chrono::duration<float>(now - it->createdAt).count();
@@ -1988,6 +2127,28 @@ void RenderRangefinderDrawer(RangefinderViewModel& vm,
 #else
         ImGui::TextColored(Palette::kInkMuted, "v" VICECAM_VERSION_STRING);
 #endif
+        if (vm.HasUpdate()) {
+            char updLbl[32]{};
+            std::snprintf(updLbl, sizeof(updLbl), "UPDATE v%u.%u.%u",
+                          vm.updateMajor, vm.updateMinor, vm.updatePatch);
+            ImGui::SameLine(0.0f, std::round(8.0f * scale));
+            ImGui::PushStyleColor(ImGuiCol_Button, Palette::kBgSurface);
+            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, Palette::kBgHover);
+            ImGui::PushStyleColor(ImGuiCol_ButtonActive, Palette::kBgActive);
+            ImGui::PushStyleColor(ImGuiCol_Border, Palette::kAccentRange);
+            ImGui::PushStyleColor(ImGuiCol_Text, Palette::kInkPrimary);
+            ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.0f);
+            ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, std::round(2.0f * scale));
+            ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(std::round(6.0f * scale), std::round(1.0f * scale)));
+            if (ImGui::SmallButton(updLbl) && cb.onOpenUpdateUrl) {
+                cb.onOpenUpdateUrl();
+            }
+            if (ImGui::IsItemHovered()) {
+                ImGui::SetTooltip("Open GitHub Releases in browser");
+            }
+            ImGui::PopStyleVar(3);
+            ImGui::PopStyleColor(5);
+        }
         ImGui::SameLine(ImGui::GetWindowWidth() - ImGui::GetStyle().WindowPadding.x - ImGui::CalcTextSize("Close").x -
                         2.0f * ImGui::GetStyle().FramePadding.x);
         if (ImGui::SmallButton("Close")) {
@@ -2281,6 +2442,7 @@ void RenderTelemetryStrip(const RangefinderViewModel& vm, ImFont* monoFont) {
     }
 
     UpdateAutoToasts(vm);
+    RenderUpdateCard(vm.updateMajor, vm.updateMinor, vm.updatePatch, vm.drawerOpen, vm.captureBusy, scale, vm.viewportW, font);
     RenderToasts(vm.drawerOpen, vm.captureBusy, scale, vm.viewportW, font);
 }
 
@@ -2308,6 +2470,7 @@ void RenderRangefinderFromIpc(s6::ipc::ShutterSixIpcBlock& ipc,
     if (renderTelemetry) {
         RenderTelemetryStrip(vm, ImGui::GetFont());
     } else {
+        RenderUpdateCard(vm.updateMajor, vm.updateMinor, vm.updatePatch, renderDrawer, vm.captureBusy, vm.uiScale, viewportW, ImGui::GetFont());
         RenderToasts(renderDrawer, vm.captureBusy, vm.uiScale, viewportW, ImGui::GetFont());
     }
 

@@ -22,6 +22,7 @@
 #include "world/situations.h"
 #include "world/time_weather.h"
 #include "pipe/pipe_runtime_filter.h"
+#include "update_check.h"
 
 #include <algorithm>
 #include <cmath>
@@ -1632,6 +1633,54 @@ void TestPipeMultiSwapchainCompatibility() {
     std::cout << "[PASS] Pipe Multi-Swapchain & Overlay Compatibility\n";
 }
 
+void TestUpdateChecker(const std::filesystem::path& tempDir) {
+    using namespace s6::update;
+
+    const SemVer v110 = ParseSemVer("0.11.0");
+    const SemVer v120 = ParseSemVer("v0.12.0");
+    const SemVer v121 = ParseSemVer("V0.12.1-rc1");
+    const SemVer v200 = ParseSemVer("2.0");
+    Expect(v110.valid && v110.major == 0 && v110.minor == 11 && v110.patch == 0, "update.parse_plain");
+    Expect(v120.valid && v120.major == 0 && v120.minor == 12 && v120.patch == 0, "update.parse_v_prefix");
+    Expect(v121.valid && v121.major == 0 && v121.minor == 12 && v121.patch == 1, "update.parse_prerelease");
+    Expect(v200.valid && v200.major == 2 && v200.minor == 0 && v200.patch == 0, "update.parse_two_part");
+    Expect(!ParseSemVer("").valid && !ParseSemVer("abc").valid && !ParseSemVer("300.0.0").valid, "update.parse_invalid");
+
+    Expect(IsNewerVersion(v120, v110), "update.newer_minor");
+    Expect(IsNewerVersion(v121, v120), "update.newer_patch");
+    Expect(IsNewerVersion(v200, v121), "update.newer_major");
+    Expect(!IsNewerVersion(v110, v110), "update.equal_not_newer");
+    Expect(!IsNewerVersion(v110, v120), "update.older_not_newer");
+
+    const SemVer fromUrl = ParseReleaseTagFromLocation("https://github.com/t12lve/ShutterSix/releases/tag/v0.12.3");
+    Expect(fromUrl == SemVer{ 0, 12, 3, true }, "update.parse_github_location");
+    const SemVer fromRel = ParseReleaseTagFromLocation("/t12lve/ShutterSix/releases/tag/v1.0.0?foo=1");
+    Expect(fromRel == SemVer{ 1, 0, 0, true }, "update.parse_relative_location");
+    Expect(!ParseReleaseTagFromLocation("https://github.com/t12lve/ShutterSix/releases").valid, "update.reject_non_tag");
+
+    // Pack/unpack and IPC block round-trip.
+    const UpdateInfo unpacked = UnpackVersion(PackVersion(0u, 12u, 3u));
+    Expect(unpacked.Available() && unpacked.major == 0u && unpacked.minor == 12u && unpacked.patch == 3u, "update.pack_roundtrip");
+    alignas(64) s6::ipc::ShutterSixIpcBlock shared{};
+    s6::ipc::ShutterSixIpcBlock tx{};
+    tx.updateMajor = 0u;
+    tx.updateMinor = 12u;
+    tx.updatePatch = 3u;
+    s6::ipc::SeqlockWrite(&shared, tx);
+    s6::ipc::ShutterSixIpcBlock rx{};
+    Expect(s6::ipc::SeqlockRead(&shared, rx) && rx.updateMajor == 0u && rx.updateMinor == 12u && rx.updatePatch == 3u,
+           "update.ipc_roundtrip");
+
+    // INI opt-out ([updates] check_updates=0) works while default is ON.
+    const auto updIniDir = tempDir / "update_ini_test";
+    const vc::Config defCfg = vc::LoadOrCreateConfig(updIniDir);
+    Expect(defCfg.checkUpdates, "update.ini_default_on");
+    WritePrivateProfileStringW(L"updates", L"check_updates", L"0", (updIniDir / "ShutterSix.ini").c_str());
+    Expect(!vc::LoadOrCreateConfig(updIniDir).checkUpdates, "update.ini_opt_out");
+
+    std::cout << "[PASS] GitHub Update Checker Parsing, IPC & Config\n";
+}
+
 } // namespace
 
 namespace shuttersix::tests {
@@ -1659,6 +1708,7 @@ int RunShutterSixUnitTests() {
     TestDlss5NrFilters(tempDir);
     TestMcpFramingAndPreviewIpc(tempDir);
     TestPipeMultiSwapchainCompatibility();
+    TestUpdateChecker(tempDir);
 
     std::filesystem::remove_all(tempDir, ec);
 

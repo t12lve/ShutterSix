@@ -18,7 +18,10 @@
 namespace vc::rage {
 
 // Verified DirectX 12 Native Bridge binary constants.
+// Native-mode runners (Tequila Native, Darner Native, LarpSandwich Native) append a small
+// bootstrap section to 1.0.2.1 while keeping coffTimestamp and all game section RVAs intact.
 inline constexpr uint32_t kExpectedImageSize = 184995840u;
+inline constexpr uint32_t kMaxNativeImageSizeSlack = 16u * 1024u * 1024u;
 inline constexpr uint32_t kExpectedCoffTimestamp = 0x6AF783D4u;
 inline constexpr uint32_t kScriptTickRva = 0x03DE2550u;
 inline constexpr std::size_t kScriptTickPatchLen = 19u;
@@ -76,6 +79,7 @@ private:
 
 // Pure / testable helpers extracted from VISE.
 std::optional<PeIdentity> InspectPeHeader(std::span<const std::byte> imageBytes) noexcept;
+bool IsCompatibleGamePe(const PeIdentity& pe) noexcept;
 
 bool ExtractNativeHashFromStub(const uint8_t* entry,
                                const uint8_t* imageBegin,

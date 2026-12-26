@@ -11,6 +11,7 @@
 #include "paths/spline_path.h"
 #include "ui/drawer_state.h"
 #include "ui/rangefinder_ui.h"
+#include "update_check.h"
 #include "world/ped_catalog.h"
 
 #include <imgui.h>
@@ -59,6 +60,10 @@ void SyncVmFromRuntime(const Config& config) {
 
     g_vm.isReshadePipe = FreeCam::IsPipeActive();
     g_vm.runtimeLabel = FreeCam::RuntimeName();
+    const auto upd = s6::update::GetAvailableUpdate();
+    g_vm.updateMajor = upd.major;
+    g_vm.updateMinor = upd.minor;
+    g_vm.updatePatch = upd.patch;
     g_vm.freecamActive = snap.active;
     g_vm.drawerOpen = true;
     g_vm.telemetryVisible = (config.hudMode != HudMode::Hidden);
@@ -358,6 +363,9 @@ s6::ui::RangefinderCallbacks MakeCallbacks() {
             std::filesystem::create_directories(g_vm.captureDir, ec);
             ShellExecuteA(nullptr, "open", g_vm.captureDir.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
         }
+    };
+    cb.onOpenUpdateUrl = []() {
+        ShellExecuteW(nullptr, L"open", s6::update::kReleasesUrlW, nullptr, nullptr, SW_SHOWNORMAL);
     };
     cb.onApplyHotsample = [](uint32_t w, uint32_t h) {
         if (DxgiHook::ApplyHotsample(w, h)) {

@@ -258,6 +258,12 @@ struct RangefinderViewModel {
     // Optional hotkey labels shown in footer/header hints
     std::string runtimeLabel = "STANDALONE";
 
+    // Detected newer GitHub release (0.0.0 when up to date or unchecked)
+    uint8_t updateMajor = 0u;
+    uint8_t updateMinor = 0u;
+    uint8_t updatePatch = 0u;
+    bool HasUpdate() const noexcept { return (updateMajor | updateMinor | updatePatch) != 0u; }
+
     // Sync helpers for ShutterSixIpcBlock
     void SyncFromIpc(const s6::ipc::ShutterSixIpcBlock& ipc) noexcept;
     void WriteToIpc(s6::ipc::ShutterSixIpcBlock& ipc) const noexcept;
@@ -352,6 +358,7 @@ struct RangefinderCallbacks {
     // Lifecycle / IPC flush
     std::function<void()> onStateDirty;
     std::function<void()> onCloseDrawer;
+    std::function<void()> onOpenUpdateUrl;
 };
 
 struct RangefinderUiState {
@@ -396,6 +403,17 @@ void PushToast(const char* label,
                const char* value,
                ToastTone tone = ToastTone::Active,
                const char* dedupeKey = nullptr);
+
+// Render a one-shot startup update card (NativeQuit-style 3-line dark card with Leica-red accent bar
+// and live countdown) when a newer GitHub release is available; auto-hidden on capture, deduplicated per frame.
+void RenderUpdateCard(uint8_t major,
+                      uint8_t minor,
+                      uint8_t patch,
+                      bool drawerOpen,
+                      bool captureBusy,
+                      float uiScale = 1.0f,
+                      uint32_t viewportW = 0u,
+                      ImFont* monoFont = nullptr);
 
 // Render stacked top-right toasts (shifts left of the 320px Right Drawer when open; deduplicates per frame).
 void RenderToasts(bool drawerOpen,

@@ -9,6 +9,7 @@
 #include "optics/photo_studio_presets.h"
 #include "rage/photo_cam.h"
 #include "rage/time_fold.h"
+#include "update_check.h"
 #include "world/ped_catalog.h"
 #include "world/scene_preset.h"
 #include "world/situations.h"
@@ -500,6 +501,10 @@ void Initialize(const std::filesystem::path& moduleDir, const Config& cfg) {
     const auto rt = g_backend->Status();
     LogEvent("FreeCam::Initialize runtime=%s state=%d natives=%u status=\"%s\"",
              g_backend->Name(), static_cast<int>(rt.state), rt.nativeCount, rt.statusText.c_str());
+
+    s6::update::StartAsync(cfg.checkUpdates, [](const char* msg) {
+        LogEvent("%s", msg);
+    });
 }
 
 void OnConfigReloaded(const Config& cfg) {
@@ -777,6 +782,11 @@ void SyncIpc(const Config& cfg, HWND gameHwnd, bool drawerOpen) {
     g_localIpc.photoFilterIndex = static_cast<uint8_t>(s6::optics::ClampPhotoFilterIndex(ctrls.photoFilterIndex));
     g_localIpc.photoFilterStrengthPct =
         static_cast<uint8_t>(std::clamp(static_cast<int>(std::lround(ctrls.photoFilterStrength * 100.0f)), 0, 100));
+
+    const auto upd = s6::update::GetAvailableUpdate();
+    g_localIpc.updateMajor = upd.major;
+    g_localIpc.updateMinor = upd.minor;
+    g_localIpc.updatePatch = upd.patch;
 
     const auto hs = s6::hotsample::GetState();
     g_localIpc.nativeW = hs.nativeW;

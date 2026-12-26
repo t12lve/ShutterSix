@@ -172,14 +172,17 @@ struct alignas(64) ShutterSixIpcBlock {
     uint8_t nrHookState = 0u;         // pipe -> UI: bit0=tuningWritable, bit1=multipassOk, bit2=dedicatedHandles
     uint8_t nrPad[2]{};
 
-    // 0x1F0: MCP fast-preview handshake (8 bytes), framing guides & native Photo Mode filter (4 bytes), reserved (4 bytes)
+    // 0x1F0: MCP fast-preview handshake (8 bytes), framing guides & native Photo Mode filter (4 bytes), update version (3 bytes), reserved (1 byte)
     uint32_t previewReqSeq = 0u;        // ASI/MCP -> pipe: request clean preview JPEG + depth grid
     uint32_t previewAckSeq = 0u;        // pipe -> ASI/MCP: preview files written
     uint8_t frameGuidePreset = 0u;      // 0=Off, 1=16:9, 2=2.39:1, 3=4:3, 4=1:1, 5=9:16
     uint8_t frameGuideFlags = 0u;       // FrameGuideFlags (bit0=RuleOfThirds, bit1=CenterMark)
     uint8_t photoFilterIndex = 0u;      // 0=Off, 1..12 = s6::optics::kPhotoFilters
     uint8_t photoFilterStrengthPct = 100u; // 0..100 integer percent
-    uint8_t reserved[4]{};
+    uint8_t updateMajor = 0u;           // ASI -> pipe: latest GitHub release if newer than installed (0.0.0 = none)
+    uint8_t updateMinor = 0u;
+    uint8_t updatePatch = 0u;
+    uint8_t reserved = 0u;
 };
 
 static_assert(sizeof(ShutterSixIpcBlock) == 512, "ShutterSixIpcBlock must be exactly 512 bytes");

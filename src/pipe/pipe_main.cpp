@@ -16,10 +16,12 @@
 #include "../optics/dlss_nr_presets.h"
 #include "../ui/drawer_state.h"
 #include "../ui/rangefinder_ui.h"
+#include "../update_check.h"
 #include "../vicesuite.h"
 #include "../world/time_weather.h"
 
 #include <Windows.h>
+#include <shellapi.h>
 
 #include <algorithm>
 #include <cstdio>
@@ -650,7 +652,9 @@ void DrawOverlayCallback(uint32_t vpW, uint32_t vpH, void* /*userData*/) {
     // Composition framing guides draw behind the drawer, telemetry strip, and toasts.
     s6::ui::RenderFramingGuides(g_uiVm);
 
-    // Toasts ALWAYS render (even when the telemetry strip and the drawer are closed).
+    // Startup update card and toasts ALWAYS render (even when the telemetry strip and the drawer are closed).
+    s6::ui::RenderUpdateCard(g_uiVm.updateMajor, g_uiVm.updateMinor, g_uiVm.updatePatch,
+                             g_uiVm.drawerOpen, g_uiVm.captureBusy, g_uiVm.uiScale, g_uiVm.viewportW, nullptr);
     s6::ui::RenderToasts(g_uiVm.drawerOpen, g_uiVm.captureBusy, g_uiVm.uiScale, g_uiVm.viewportW, nullptr);
 
     bool dirty = false;
@@ -700,6 +704,9 @@ void DrawOverlayCallback(uint32_t vpW, uint32_t vpH, void* /*userData*/) {
         g_uiVm.drawerOpen = false;
         snap.uiFlags &= ~s6::ipc::UiFlags::kDrawerOpen;
         dirty = true;
+    };
+    cb.onOpenUpdateUrl = []() {
+        ShellExecuteW(nullptr, L"open", s6::update::kReleasesUrlW, nullptr, nullptr, SW_SHOWNORMAL);
     };
     cb.onStateDirty = [&]() {
         dirty = true;

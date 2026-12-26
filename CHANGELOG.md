@@ -4,6 +4,14 @@ All notable changes to **ShutterSix** (GPL-3.0-or-later fork of [PEVsufferer/Vic
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.11.2] - 2026-12-26
+
+### Added
+- **Optional Startup Update Check (`src/update_check.{h,cpp}`, `src/ui/rangefinder_ui.{h,cpp}`):** checks GitHub Releases once on startup (read-only, zero telemetry). When a newer release is available, shows a discreet 10-second `ShutterSix Update` card in the top-right corner (never included in captures) and an `UPDATE vX.Y.Z` button in the `Insert` drawer header. Disable anytime with `[updates] check_updates=0` in `ShutterSix.ini`.
+
+### Fixed
+- **Native-Mode Runners (Tequila v0.7.1 Native PC Renderer, Darner Native, LarpSandwich Native) — Native Photo Mode & Direct Engine Hooks (`src/rage/rage_runtime.{h,cpp}`):** `FindMappedGta6Image()` previously required an exact `SizeOfImage == 184995840` (`0x0B06D000`), which skipped rewritten native PC executables that append a small bootstrap section (such as Tequila v0.7.1 Native's `native\tequila.exe` at `185020416` / `0x0B073000`). ShutterSix now validates `coffTimestamp == 0x6AF783D4`, the `script_tick` prologue at `0x03DE2550`, and `imageSize` within `[kExpectedImageSize, kExpectedImageSize + 16 MiB]`, restoring full Native Photo Mode camera takeover (`photo_cam`), time-of-day/pause hooks (`time_fold`, `photo_pause`), material/shadow hooks, and chained script ticks on Tequila v0.7.1 Native (with VISE `v1.0.1` + ReShade `6.9.1` installed in `tequila\native\`).
+
 ## [0.11.1] - 2026-12-26
 
 ### Added

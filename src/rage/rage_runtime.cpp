@@ -324,7 +324,12 @@ bool VerifyMappedCodeRegion(std::uintptr_t imageBase) noexcept {
     return false;
 }
 
-std::optional<std::uintptr_t> FindMappedGta6Image() noexcept {
+struct MappedGameImage {
+    std::uintptr_t base = 0u;
+    uint32_t imageSize = 0u;
+};
+
+std::optional<MappedGameImage> FindMappedGta6Image() noexcept {
     constexpr std::size_t kPeHeaderScanBytes = 4096u;
     std::array<std::byte, kPeHeaderScanBytes> headerBuf{};
 
@@ -342,10 +347,9 @@ std::optional<std::uintptr_t> FindMappedGta6Image() noexcept {
             if (TryCopyPeHeaderBytes(mbi.BaseAddress, copySize, headerBuf.data())) {
                 const auto pe = InspectPeHeader(std::span<const std::byte>(headerBuf.data(), copySize));
                 if (pe.has_value() &&
-                    pe->imageSize == kExpectedImageSize &&
-                    pe->coffTimestamp == kExpectedCoffTimestamp &&
+                    IsCompatibleGamePe(*pe) &&
                     VerifyMappedCodeRegion(regionBase)) {
-                    return regionBase;
+                    return MappedGameImage{ regionBase, pe->imageSize };
                 }
             }
         }
@@ -1015,13 +1019,14 @@ void ScriptTickDetour(void* scriptThread) {
 
 void BootstrapWorker() {
     while (!g_bridge.shuttingDown.load(std::memory_order_acquire)) {
-        const auto matchBase = FindMappedGta6Image();
-        if (matchBase.has_value()) {
-            const uint64_t imageBase = static_cast<uint64_t>(*matchBase);
+        const auto match = FindMappedGta6Image();
+        if (match.has_value()) {
+            const uint64_t imageBase = static_cast<uint64_t>(match->base);
+            const uint32_t imageSize = match->imageSize;
             g_bridge.imageBase = imageBase;
-            g_bridge.imageSize = kExpectedImageSize;
+            g_bridge.imageSize = imageSize;
 
-            auto discovered = DiscoverPdataNativeHandlers(imageBase, kExpectedImageSize);
+            auto discovered = DiscoverPdataNativeHandlers(imageBase, imageSize);
             g_bridge.nativeTable.Clear();
             for (const auto& entry : discovered) {
                 (void)g_bridge.nativeTable.InsertIfAbsent(entry.hash, entry.handlerAddr);
@@ -1032,7 +1037,7 @@ void BootstrapWorker() {
                 return;
             }
 
-            void* contextFn = LocateScriptContextProbe(imageBase, kExpectedImageSize);
+            void* contextFn = LocateScriptContextProbe(imageBase, imageSize);
             g_bridge.contextProbe.store(contextFn, std::memory_order_release);
             g_bridge.contextProbeFaulted.store(false, std::memory_order_release);
 
@@ -1094,6 +1099,12 @@ void BootstrapWorker() {
 }
 
 } // namespace
+
+bool IsCompatibleGamePe(const PeIdentity& pe) noexcept {
+    return pe.coffTimestamp == kExpectedCoffTimestamp &&
+           pe.imageSize >= kExpectedImageSize &&
+           pe.imageSize <= kExpectedImageSize + kMaxNativeImageSizeSlack;
+}
 
 std::optional<PeIdentity> InspectPeHeader(std::span<const std::byte> imageBytes) noexcept {
     constexpr std::size_t kDosHeaderSize = 64u;
