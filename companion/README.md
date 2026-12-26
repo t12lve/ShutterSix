@@ -1,5 +1,7 @@
 # ShutterSix Companion
 
+![The companion with the preset "Slow-motion dive" sent to the game](../docs/media/feat-companion.jpg)
+
 A desktop app beside the game: presets, characters, poses, expressions, shots and lights for the ShutterSix mod. One click applies them. French and English.
 
 ## Use
