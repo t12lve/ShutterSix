@@ -190,6 +190,17 @@ await test("save, delete, put back", async () => {
   await click("#toast button");
   assert.equal(await js(`return all(".card").length`), 1);
 });
+await test("the language changes everywhere at once, also for a person of the game", async () => {
+  await load("mock=connected&lang=en&screen=people&part=untried");
+  await js(`const s = q("#q"); s.value = "fire marshal"; s.dispatchEvent(new Event("input", { bubbles: true }))`);
+  await click('.go[data-id="cs_fire_marshal"]');
+  const last = `return all("#target option").at(-1).textContent`;
+  assert.match(await js(last), /Fire Marshal/);
+  await key("5"); await click('[data-do="language"][data-id="fr"]');
+  assert.match(await js(last), /Capitaine des pompiers/);
+  assert.equal(await js(`return document.documentElement.lang`), "fr");
+});
+
 await test("people: add, choose, pose, hands, marks", async () => {
   await load("mock=connected&lang=en&screen=people");
   await click('.tile .go[data-id="bouncer"]');

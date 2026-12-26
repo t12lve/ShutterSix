@@ -197,7 +197,7 @@ function actingScreen() {
     body = `<p class="hint">${esc(t("marks_help"))}</p><div class="grid small">${tile({ cls: "act", art: once("clean", () => faceTile("none", [], 160, 150)), name: t("clean"), on: !has.length, go: { do: "mark", id: "" } })}${data.faces.marks.filter((m) => found(m.fr, m.en) && S.seen.abilities.marks.includes(m.id)).map((m) => tile({ cls: "act", art: once("mark" + m.id, () => faceTile("none", [m.id], 160, 150)), name: say(m), on: has.includes(m.id), go: { do: "mark", id: m.id } })).join("")}</div>`;
   } else {
     const l = ["none", ...S.seen.abilities.hand_items.filter((a) => a !== "none")];
-    body = ["right_hand", "left_hand"].map((h) => `<section><header><h2>${esc(t(h))}</h2></header><div class="grid rows">${l.map((a) => tile({ cls: "act", name: a === "none" ? t("nothing") : itemName(a), on: (now[h] || "none") === a, go: { do: "set-act", key: h, id: a } })).join("")}</div></section>`).join("");
+    body = `<p class="hint">${esc(t("hands_help"))}</p>` + ["right_hand", "left_hand"].map((h) => `<section><header><h2>${esc(t(h))}</h2></header><div class="grid rows">${l.map((a) => tile({ cls: "act", name: a === "none" ? t("nothing") : itemName(a), on: (now[h] || "none") === a, go: { do: "set-act", key: h, id: a } })).join("")}</div></section>`).join("");
   }
   const look = S.mix.picked.act?.value.look;
   return `<div class="tools">${tabs(parts, part, "part", "act")}<div class="end"><button class="btn act" data-do="look" aria-pressed="${!!look}">${esc(t("look"))}</button></div></div>${body}`;
@@ -503,11 +503,16 @@ async function favourite(key) {
   drawMain();
   try { await bridge.call("favourite", { key, on }); } catch (e) { if (on) S.fav.delete(key); else S.fav.add(key); drawMain(); failed(e); }
 }
+/** Takes the sentences and the names of the people in the language of the settings. */
+function speak() {
+  words = WORDS[lang()];
+  data.models = new Map(data.characters.flatMap((c) => [c[0], ...c[5]].map((m) => [m, (lang() === "fr" && c[2]) || c[1]])));
+}
 async function setting(change) {
   const was = { ...S.settings };
   Object.assign(S.settings, change);
   try { await bridge.call("settings", { settings: S.settings }); } catch (e) { S.settings = was; failed(e); }
-  words = WORDS[lang()];
+  speak();
   draw();
 }
 function go(screen) {
@@ -737,8 +742,7 @@ async function start() {
   const boot = await bridge.call("boot", { language: (asked.get("lang") || navigator.language).toLowerCase().startsWith("fr") ? "fr" : "en" });
   S.boot = boot; S.mine = boot.presets; S.fav = new Set(boot.favourites); S.settings = boot.settings; S.seen = boot.seen;
   if (!S.settings.language) S.settings.language = asked.get("lang") || "en";
-  words = WORDS[lang()];
-  data.models = new Map(data.characters.flatMap((c) => [c[0], ...c[5]].map((m) => [m, (lang() === "fr" && c[2]) || c[1]])));
+  speak();
   catalogue();
   dressAs(boot.seen.state?.player?.model);
   // For the tests: ?screen=acting&part=poses

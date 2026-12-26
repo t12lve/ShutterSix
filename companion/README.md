@@ -23,7 +23,7 @@ Closing the window keeps the app beside the clock (Settings changes that). The i
 | `S` | Shuffle the layers that are not locked |
 | `Ctrl S`, `Ctrl Z` | Save, undo |
 
-**What needs which mod.** Version 0.10 is enough for most presets. Face marks, frozen poses, things in hands and the 2264 characters that nobody tried need a later one. The app reads the catalogue of the mod and shows only what is there.
+**What needs which mod.** Version 0.10 is enough for most presets. Face marks, frozen poses, things in hands and the 2264 characters that nobody tried need a later one. Poses with weapons are in beta. The app reads the catalogue of the mod and shows only what is there.
 
 **macOS and Linux.** The game and the bridge are on Windows. There, the app manages and prepares presets, and says so.
 
