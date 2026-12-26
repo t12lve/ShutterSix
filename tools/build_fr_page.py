@@ -110,6 +110,8 @@ TEXT = {
         "Cinq personnes dansent la nuit sous des lumières roses et bleues",
     "Two police officers face Jason under red and blue lights":
         "Deux policiers face à Jason sous des lumières rouges et bleues",
+    "The ShutterSix companion app with its presets and four coloured blocks: camera, people, attitude and light":
+        "L'appli compagnon ShutterSix avec ses presets et quatre blocs de couleur : cadre, personnages, attitude et lumière",
     "A saved scene loaded around Jason: three people, their poses and a purple LED wall":
         "Une scène sauvegardée rechargée autour de Jason : trois personnes, leurs poses et un mur LED violet",
     "A Real Box with the money and car icons of the game on the left, and without them on the right":

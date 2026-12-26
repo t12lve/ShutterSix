@@ -7,7 +7,7 @@ RAW-grade EXR captures, 35mm optics, 45 3D `.cube` LUTs, multi-pass DLSS 5 filte
 
 **English** · [Français](README.fr.md) · [Interactive HTML Guide (FR)](docs/GUIDE.html) · [ShutterSIX MCP Guide — Beta (EN)](docs/MCP_GUIDE_EN.md) · [Guide ShutterSIX MCP — Bêta (FR)](docs/MCP_GUIDE_FR.md) · [Official Film (YouTube)](https://www.youtube.com/watch?v=px36TSlTWew) · [MCP Demo](https://youtu.be/ETZ5jntNiRg) · [Changelog](CHANGELOG.md)
 
-`v0.10.0` · `GPL-3.0` · `Tequila · Beddie · Darner · VODKA · VISE` · `ReShade 6.9.1 Bundled` · `ShutterSIX MCP (Beta)` · `Zero Telemetry`
+`v0.11.0` · `GPL-3.0` · `Tequila · Beddie · Darner · VODKA · VISE` · `ReShade 6.9.1 Bundled` · `ShutterSIX MCP (Beta)` · `Zero Telemetry`
 
 <p align="center">
   <a href="https://www.youtube.com/watch?v=px36TSlTWew">
@@ -28,7 +28,7 @@ GTA VI looks unreal out of the box, but the built-in camera puts guardrails on a
 **ShutterSix** replaces all of that with a clean, rangefinder-inspired toolset that stays out of your frame until you ask for it. Drop it in via the Windows installer (auto-detects your runtime `mods\` / `VISE` `plugins\` folder and ships with ReShade 6.9.1 pre-wired), hit `End` — even **inside Native Photo Mode** — frame your shot on keyboard or controller, and snap with `F12` or `A`.
 
 > **Rest in Peace VODKA.**<br>
-> **Mod is tested & working with:** **Tequila** (`v0.6.0`), **Beddie** (`v2.0.0`), **Darner** (menu launch verified), **VODKA** (up to `v0.9.2`), and **VISE** (`v0.9.10`) on GTA VI PC (`1.0.2.1`) with ReShade `6.9.1`.
+> **Mod is tested & working with:** **Tequila** (`v0.6.0`), **Beddie** (`v2.0.0`), **Darner** (FreeCam, poses and native Photo Mode verified), **VODKA** (up to `v0.9.2`), and **VISE** (`v0.9.10`) on GTA VI PC (`1.0.2.1`) with ReShade `6.9.1`.
 
 > **100% offline. Zero telemetry. Zero sockets.**  
 > ShutterSix never phones home, checks for updates, or sends data anywhere. Offline single-player only — never run it online or next to anti-cheat.
@@ -83,7 +83,7 @@ Hooks `_nvngx.dll` cleanly above `nvngx_dlssnr.dll` (so NVIDIA caller validation
 - **Catmull-Rom Camera Paths (Dolly Cam):** Multi-node centripetal splines (`alpha = 0.5`), shortest-arc rotation blending, per-node FoV/Roll/ToD/LUT/DoF/Fisheye interpolation, loop, player-relative tracking, 3-octave handheld shake, and JSON save/load (`ShutterSixPaths.json`).
 - **Video Shots:** Frame a start and an end, or pick `Push In`, `Pull Out`, `Truck`, `Crane`, `Orbit` or `Dolly Zoom` and an amount. 1 to 60 seconds, soft start and stop, preview, and `Keep as Path`.
 - **Poses, Expressions, Look at Camera & Studio Cast:** 40 poses (12 of them are held actions) and 13 facial expressions for the character you play and for up to 8 added people (37 models). They stay while FreeCam or Photo Mode is open, and 10 seconds more. In Native Photo Mode (including with FreeCam + `Timestop` active), ShutterSix lets the world run up to 12 seconds depending on the pose (about 2 seconds for an expression), then holds it again. **`Look at Camera` / `Clear Look`** (`People` tab & MCP) turns the selected person's head and eyes toward the active camera — verified standing, with poses, and inside Native Photo Mode. **`Face Marks`** puts ten wounds and dirt effects of the game on the face (black eye, nosebleed, scratches, cuts, blood, mud, burns), several at once. The 12 **`Action`** poses hold one moment: side dive, aim, slide, fall, jump. **`Right Hand` / `Left Hand` (Beta)** put a pistol, a revolver, a micro SMG, a bat or a knife in each hand. A shotgun or a rifle takes both hands. In the action poses the arms stretch and the eyes follow the gun. `Apply to Everyone` gives the pose, the expression, the face marks and the items of the selected person to all.
-- **Companion App (`companion/`):** presets for the whole picture on a second screen: camera, people, attitude and light, one click each, with variants, locks, favourites and undo. It lives in the system tray and talks to the mod over its local pipe. See [companion/README.md](companion/README.md).
+- **Companion App (`companion/`):** presets for the whole picture on a second screen: camera, people, attitude and light, one click each, with variants, locks, favourites and undo. It lives in the system tray and talks to the mod over its local pipe. Download **`ShutterSix-Companion-v0.1.0.exe`** on the [releases page](https://github.com/t12lve/ShutterSix/releases/latest), then see [companion/README.md](companion/README.md).
 - **Six Staged Situations & Saved Scenes:** `Duo Selfie`, `Photo Shoot`, `Beach Day`, `Street Crew`, `Club Night` and `Police Stop` set up cast, camera, lights, time and weather in one click. Save up to 32 scenes of your own (including `Headlights`) and load them around the character or at their original place (`ShutterSixScenes.json`).
 - **ShutterSix Stage (`Studio` tab):** Put a plain wall, a studio cove, a black box, a colour box, a tunnel, a cylinder or a dome around the character, a cast member or a vehicle. Every shape is made of real objects of the game, so nothing is drawn over people. `LED Wall` and `Light Wall` are panels of the game. `LED Rectangle`, `LED Square` and `LED Ring` hang one panel behind the head, `Light Tubes` are fluorescent tubes in any colour. `Shadow Blinds`, `Shadow Window` and `Shadow Leaves` throw a pattern of shadows on the face and the wall, like a studio cucoloris. `Black Box` is an absolute black room, `Real Box` a concrete one: they block the sun and the sky, so only your own lights count. From outside a closed room you see the inside. `Dark World` sits right next to `Show Stage`, turns on automatically when adding a closed volume, and turns off when deleting the last one. `Backlight` puts two strong lamps behind the subject. The elements can also be used in cutscenes (tried there: the black room, `LED Wall`, `Backlight` and `Shadow Blinds`). Each element has a size, a colour and a light; its row in the list switches it on or off and deletes it. `Plain Wall`, `Light Wall`, `Studio Cove`, `Colour Box`, `Tunnel`, `Cylinder` and `Dome` share one colour (the first one in the list wins). In FreeCam the game's icons (money, car) leave the picture while the stage is on screen (needs ReShade). Save a studio once, load it anywhere. Not tried yet: the cutscenes of a mission.
 - **Dynamic Hotsampling:** Live borderless resize presets (`4:5 IG`, `2:3 Poster`, `1:1 Square`, `21:9 Scope`, `4K`, `6K`, `8K`, or custom `W×H`) plus 1-click **Restore Native**.
@@ -170,13 +170,13 @@ The drawer has eight tabs: `Camera` (FreeCam, Timestop, Time & Frame Control, fo
 ## Installation
 
 ### Option 1 — Classic Windows Installer (Recommended)
-Run **`ShutterSix-Setup-v0.10.0.exe`** (Inno Setup 6, no admin required, clean Windows uninstaller):
+Run **`ShutterSix-Setup-v0.11.0.exe`** (Inno Setup 6, no admin required, clean Windows uninstaller):
 1. Auto-detects your **Tequila / Beddie / Darner / VODKA** (`mods\`) or **VISE** (`plugins\`) folder (if you pick `mods\` directly, it auto-normalizes one level up so nothing nests).
 2. Bundles official **ReShade 6.9.1 Add-on Support** + pre-configured `ShutterSix_Default.ini` + `ShutterSix_Optics.fx` (warns if a custom `dxgi.dll` is already present).
 3. Lets you toggle **ShutterSixPLUS (40 free LUTs)** and the optional **ShutterSIX MCP (Beta)** (`ShutterSix_MCP\`) and drops offline guides into `ShutterSix_Docs\`.
 
 ### Option 2 — ZIP / PowerShell Installer
-Extract `ShutterSix-v0.10.0-Full-With-ShutterSixPLUS.zip` (or `Core.zip`) and run:
+Extract `ShutterSix-v0.11.0-Full-With-ShutterSixPLUS.zip` (or `Core.zip`) and run:
 ```powershell
 .\install_shuttersix.ps1
 # Or non-interactive:

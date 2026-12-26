@@ -4,7 +4,7 @@ All notable changes to **ShutterSix** (GPL-3.0-or-later fork of [PEVsufferer/Vic
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.11.0] - 2026-12-26
 
 ### Added
 - **ShutterSix Companion (`companion/`):** a small desktop program for a second screen. One click sets the camera, the people, the pose and the light: 27 presets, each with variants, and your own, saved from the game. Lock a part, mix the others, undo. It lists the poses, the faces, the face marks, the hand items, 37 tried people and 2264 more by model name (not tried). It stays in the system tray, opens no network port, and works next to an MCP client. Windows only for the link with the game. macOS and Linux were not built yet.

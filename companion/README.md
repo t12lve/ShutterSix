@@ -8,7 +8,7 @@ A desktop app beside the game: presets, characters, poses, expressions, shots an
 
 1. Start GTA VI with ShutterSix.
 2. In the game, open the ShutterSix menu, tab Capture, and tick **Local MCP Bridge**. Or write `enabled=1` in section `[mcp]` of `ShutterSix.ini`.
-3. Start the app. It connects by itself.
+3. Start the app, `ShutterSix-Companion-v0.1.0.exe` on the [releases page](https://github.com/t12lve/ShutterSix/releases/latest). It connects by itself.
 
 The bridge answers one program at a time. If an assistant uses it at the same moment, the app says "Busy" and waits.
 
@@ -23,7 +23,7 @@ Closing the window keeps the app beside the clock (Settings changes that). The i
 | `S` | Shuffle the layers that are not locked |
 | `Ctrl S`, `Ctrl Z` | Save, undo |
 
-**What needs which mod.** Version 0.10 is enough for most presets. Face marks, frozen poses, things in hands and the 2264 characters that nobody tried need a later one. Poses with weapons are in beta. The app reads the catalogue of the mod and shows only what is there.
+**What needs which mod.** Version 0.10 is enough for most presets. Face marks, frozen poses, things in hands and the 2264 characters that nobody tried need version 0.11. Poses with weapons are in beta. The app reads the catalogue of the mod and shows only what is there.
 
 **macOS and Linux.** The game and the bridge are on Windows. There, the app manages and prepares presets, and says so.
 
