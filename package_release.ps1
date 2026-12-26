@@ -3,6 +3,7 @@
     Packages ShutterSix Release archives into dist/:
       - ShutterSix-<version>-Full-With-ShutterSixPLUS.zip
       - ShutterSix-<version>-Core.zip
+      - ShutterSix-Companion-v<version>.exe, when the companion app is built (also inside the installer)
       - SHA256SUMS.txt
 #>
 param(
@@ -171,12 +172,28 @@ if (-not $isccPath) {
     if ($cmd) { $isccPath = $cmd.Source }
 }
 
+# Companion app, when it is built (cargo build --release --locked in companion\)
+$companionBuilt = Join-Path $root "companion\target\release\shuttersix-companion.exe"
+$companionExe = $null
+$isccDefines = @()
+if (Test-Path -LiteralPath $companionBuilt -PathType Leaf) {
+    if ((Get-Content -LiteralPath (Join-Path $root "companion\Cargo.toml") -Raw) -notmatch '(?m)^version\s*=\s*"([^"]+)"') {
+        throw "No version found in companion\Cargo.toml"
+    }
+    $companionExe = Join-Path $dist ("ShutterSix-Companion-v" + $Matches[1] + ".exe")
+    Get-ChildItem -LiteralPath $dist -File -Filter "ShutterSix-Companion-v*.exe" | Remove-Item -Force
+    Copy-Item -LiteralPath $companionBuilt -Destination $companionExe -Force
+    $isccDefines += "/DCompanionExe=$companionBuilt"
+} else {
+    Write-Warning "Companion app not built: the installer will not contain it ($companionBuilt)."
+}
+
 $setupExe = $null
 $issScript = Join-Path $root "installer\ShutterSix.iss"
 if ($isccPath -and (Test-Path -LiteralPath $issScript -PathType Leaf)) {
     $plainVer = $Version.TrimStart("v")
     Write-Host "Building classic installer via $isccPath (v$plainVer)..."
-    & $isccPath "/DAppVersion=$plainVer" $issScript
+    & $isccPath "/DAppVersion=$plainVer" @isccDefines $issScript
     if ($LASTEXITCODE -ne 0) {
         throw "ISCC.exe failed with exit code $LASTEXITCODE"
     }
@@ -190,6 +207,7 @@ if ($isccPath -and (Test-Path -LiteralPath $issScript -PathType Leaf)) {
 
 $sumsTargets = @($fullZip, $coreZip)
 if ($setupExe) { $sumsTargets += $setupExe }
+if ($companionExe) { $sumsTargets += $companionExe }
 $sumsTargets += $licenseFile
 
 $sumsPath = Join-Path $dist "SHA256SUMS.txt"
@@ -200,4 +218,5 @@ $sumsTargets | ForEach-Object {
 Write-Host "Created $fullZip"
 Write-Host "Created $coreZip"
 if ($setupExe) { Write-Host "Created $setupExe" }
+if ($companionExe) { Write-Host "Created $companionExe" }
 Get-Content -LiteralPath $sumsPath | ForEach-Object { Write-Host $_ }

@@ -8,7 +8,7 @@ A desktop app beside the game: presets, characters, poses, expressions, shots an
 
 1. Start GTA VI with ShutterSix.
 2. In the game, open the ShutterSix menu, tab Capture, and tick **Local MCP Bridge**. Or write `enabled=1` in section `[mcp]` of `ShutterSix.ini`.
-3. Start the app, `ShutterSix-Companion-v0.1.0.exe` on the [releases page](https://github.com/t12lve/ShutterSix/releases/latest). It connects by itself.
+3. Start the app: the Windows installer of the mod puts it in the Start menu and, if you want, on the desktop. It is also a single file, `ShutterSix-Companion-v0.1.0.exe`, on the [releases page](https://github.com/t12lve/ShutterSix/releases/latest). It connects by itself.
 
 The bridge answers one program at a time. If an assistant uses it at the same moment, the app says "Busy" and waits.
 

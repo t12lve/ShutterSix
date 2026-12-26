@@ -42,7 +42,7 @@
         "description": "Free GTA VI PC photo mod. Describe a shot and your AI agent frames, focuses and saves it over local MCP. FreeCam, 16-bit EXR, depth maps, 45 LUTs.",
         "applicationCategory": "MultimediaApplication",
         "operatingSystem": "Windows",
-        "softwareVersion": "0.11.0",
+        "softwareVersion": "0.11.1",
         "isAccessibleForFree": true,
         "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
         "license": "https://www.gnu.org/licenses/gpl-3.0.html",
@@ -132,7 +132,7 @@
           <h1 class="hero-title" data-i18n="hero_title">Turn GTA VI into a full-frame camera.</h1>
           <p class="hero-lede" data-i18n="hero_lede">Build a studio around your character, light it and fly the camera yourself. Or describe the photo in one sentence and your AI agent takes it. With 16-bit EXR, 45 LUTs and DLSS 5 filters.</p>
           <div class="hero-actions">
-            <a class="btn-primary" href="#install" data-i18n="hero_cta">Download v0.11.0</a>
+            <a class="btn-primary" href="#install" data-i18n="hero_cta">Download v0.11.1</a>
             <a class="btn-secondary" href="#mcp" data-i18n="hero_mcp">See the AI photographer</a>
           </div>
 
@@ -431,7 +431,7 @@
           <article class="feature">
             <div class="feature-copy">
               <h3 class="feature-title" data-i18n="f_app_t">Companion app</h3>
-              <p class="feature-text" data-i18n="f_app_d">A small free program for your second screen. One click sets the camera, the people, the pose and the light: 27 presets with variants, plus your own. In French and English, for Windows. Download it next to the mod on the releases page, and tick Local MCP Bridge in the Capture tab. It talks to the game on your PC only.</p>
+              <p class="feature-text" data-i18n="f_app_d">A small free program for your second screen. One click sets the camera, the people, the pose and the light: 27 presets with variants, plus your own. In French and English, for Windows. The Windows installer adds it with its shortcuts. Tick Local MCP Bridge in the Capture tab to connect it. It talks to the game on your PC only.</p>
               <p class="feature-where"><span class="kbd">Insert</span> <span class="kbd">Capture</span></p>
             </div>
             <div class="feature-media">
@@ -942,15 +942,15 @@ capture_raw()</code></pre>
           <h2 class="section-title" data-i18n="inst_title">One installer for Tequila, Beddie, Darner, VODKA &amp; VISE.</h2>
           <p class="section-note" data-i18n="inst_note">Rest in Peace VODKA. Tested &amp; working with Tequila (v0.6.0), Beddie (v2.0.0), Darner (FreeCam, poses and Photo Mode verified), VODKA (up to v0.9.2), and VISE (v0.9.10). Includes ReShade 6.9.1 Add-on Support, offline only, zero telemetry, GPL v3.</p>
           <ul class="install-points">
-            <li data-i18n="inst_p1">Auto-detects Tequila / Beddie / Darner / VODKA mods\ and VISE plugins\.</li>
+            <li data-i18n="inst_p1">Finds Tequila, Beddie, Darner or VODKA, with or without VISE.</li>
             <li data-i18n="inst_p2">Smart Handoff avoids double DX12 hooks under Frame Gen.</li>
-            <li data-i18n="inst_p3">Ships with offline HTML guide, 100% free local ShutterSIX MCP (beta), and uninstaller.</li>
+            <li data-i18n="inst_p3">Ships with the companion app and its shortcuts, an offline HTML guide, the free local ShutterSIX MCP (beta), and an uninstaller.</li>
           </ul>
         </div>
 
         <div class="install-box">
-          <span class="install-filename">ShutterSix-Setup-v0.11.0.exe</span>
-          <a class="btn-primary" href="https://github.com/t12lve/ShutterSix/releases" data-i18n="inst_btn">Download v0.11.0</a>
+          <span class="install-filename">ShutterSix-Setup-v0.11.1.exe</span>
+          <a class="btn-primary" href="https://github.com/t12lve/ShutterSix/releases" data-i18n="inst_btn">Download v0.11.1</a>
           <a class="btn-secondary" href="./GUIDE.html" data-i18n="inst_guide">Open HTML guide</a>
           <a class="tip-link" href="https://streamlabs.com/t12lve/tip" target="_blank" rel="noopener noreferrer" data-i18n="inst_tip">Tip any amount</a>
         </div>
@@ -960,7 +960,7 @@ capture_raw()</code></pre>
 
   <footer class="site-footer">
     <div class="container footer-inner">
-      <p class="footer-credits" data-i18n="foot_credits">ShutterSix v0.11.0 (GPL v3), forked from PEVsufferer/ViceCam. Credits: letilav0/VISE, CaullenOmdahl/vi-spectator-cam, ReShade 6.9.1, Dear ImGui, MinHook, tinyexr, stb_image_write, nlohmann/json, GITC-Uplift, OptiScaler-DLSSNR, OpenNR-ReShade, VODKA.</p>
+      <p class="footer-credits" data-i18n="foot_credits">ShutterSix v0.11.1 (GPL v3), forked from PEVsufferer/ViceCam. Credits: letilav0/VISE, CaullenOmdahl/vi-spectator-cam, ReShade 6.9.1, Dear ImGui, MinHook, tinyexr, stb_image_write, nlohmann/json, GITC-Uplift, OptiScaler-DLSSNR, OpenNR-ReShade, VODKA.</p>
       <div class="footer-links">
         <a href="https://github.com/t12lve/ShutterSix">GitHub</a>
         <a href="https://github.com/t12lve/ShutterSix/blob/main/README.md">English readme</a>
@@ -1016,7 +1016,7 @@ capture_raw()</code></pre>
           sh_5: "Moves and zooms together: the subject keeps its size.",
           sh_6: "Goes from your start frame to your end frame.",
           f_app_t: "Companion app",
-          f_app_d: "A small free program for your second screen. One click sets the camera, the people, the pose and the light: 27 presets with variants, plus your own. In French and English, for Windows. Download it next to the mod on the releases page, and tick Local MCP Bridge in the Capture tab. It talks to the game on your PC only.",
+          f_app_d: "A small free program for your second screen. One click sets the camera, the people, the pose and the light: 27 presets with variants, plus your own. In French and English, for Windows. The Windows installer adds it with its shortcuts. Tick Local MCP Bridge in the Capture tab to connect it. It talks to the game on your PC only.",
           f_shot_t: "Video shots",
           f_shot_d: "Frame the start, choose a move and press Play. From 1 to 60 seconds, with a soft start and a soft stop.",
           f_icon_t: "No game icons in the picture",
@@ -1101,7 +1101,7 @@ capture_raw()</code></pre>
           btn_play: "Resume backdrop",
           hero_title: "Turn GTA VI into a full-frame camera.",
           hero_lede: "Build a studio around your character, light it and fly the camera yourself. Or describe the photo in one sentence and your AI agent takes it. With 16-bit EXR, 45 LUTs and DLSS 5 filters.",
-          hero_cta: "Download v0.11.0",
+          hero_cta: "Download v0.11.1",
           hero_sim: "Captured live in GTA VI. Pick a focal length or an aperture to simulate it on this photo.",
           hero_cap: "Captured live in GTA VI with ShutterSix optics and shallow iris bokeh.",
           cap_title: "One shutter press, six files.",
@@ -1157,14 +1157,14 @@ capture_raw()</code></pre>
           k_time: "Timestop and Frame-Skip",
           inst_title: "One installer for Tequila, Beddie, Darner, VODKA & VISE.",
           inst_note: "Rest in Peace VODKA. Tested & working with Tequila (v0.6.0), Beddie (v2.0.0), Darner (FreeCam, poses and Photo Mode verified), VODKA (up to v0.9.2), and VISE (v0.9.10). Includes ReShade 6.9.1 Add-on Support, offline only, zero telemetry, GPL v3.",
-          inst_p1: "Auto-detects Tequila / Beddie / Darner / VODKA mods\\ and VISE plugins\\.",
+          inst_p1: "Finds Tequila, Beddie, Darner or VODKA, with or without VISE.",
           inst_p2: "Smart Handoff avoids double DX12 hooks under Frame Gen.",
-          inst_p3: "Ships with offline HTML guide, 100% free local ShutterSIX MCP (beta), and uninstaller.",
-          inst_btn: "Download v0.11.0",
+          inst_p3: "Ships with the companion app and its shortcuts, an offline HTML guide, the free local ShutterSIX MCP (beta), and an uninstaller.",
+          inst_btn: "Download v0.11.1",
           inst_guide: "Open HTML guide",
           inst_tip: "Tip any amount",
           foot_tip: "Donate",
-          foot_credits: "ShutterSix v0.11.0 (GPL v3), forked from PEVsufferer/ViceCam. Credits: letilav0/VISE, CaullenOmdahl/vi-spectator-cam, ReShade 6.9.1, Dear ImGui, MinHook, tinyexr, stb_image_write, nlohmann/json, GITC-Uplift, OptiScaler-DLSSNR, OpenNR-ReShade, VODKA."
+          foot_credits: "ShutterSix v0.11.1 (GPL v3), forked from PEVsufferer/ViceCam. Credits: letilav0/VISE, CaullenOmdahl/vi-spectator-cam, ReShade 6.9.1, Dear ImGui, MinHook, tinyexr, stb_image_write, nlohmann/json, GITC-Uplift, OptiScaler-DLSSNR, OpenNR-ReShade, VODKA."
         },
         fr: {
           f_box_t: "Real Box",
@@ -1190,7 +1190,7 @@ capture_raw()</code></pre>
           sh_5: "Avance et zoome en même temps : le sujet garde sa taille.",
           sh_6: "Va de ton cadrage de départ à ton cadrage d'arrivée.",
           f_app_t: "Appli compagnon",
-          f_app_d: "Un petit programme gratuit pour ton deuxième écran. Un clic règle la caméra, les gens, la pose et la lumière : 27 presets avec variantes, plus les tiens. En français et en anglais, pour Windows. Télécharge-la à côté du mod sur la page des versions, puis coche Local MCP Bridge dans l'onglet Capture. Elle parle au jeu sur ton PC seulement.",
+          f_app_d: "Un petit programme gratuit pour ton deuxième écran. Un clic règle la caméra, les gens, la pose et la lumière : 27 presets avec variantes, plus les tiens. En français et en anglais, pour Windows. L'installeur Windows l'ajoute avec ses raccourcis. Coche Local MCP Bridge dans l'onglet Capture pour la connecter. Elle parle au jeu sur ton PC seulement.",
           f_shot_t: "Plans vidéo",
           f_shot_d: "Cadre le départ, choisis un mouvement et lance Play. De 1 à 60 secondes, avec un départ et un arrêt doux.",
           f_icon_t: "Pas d'icône du jeu sur l'image",
@@ -1275,7 +1275,7 @@ capture_raw()</code></pre>
           btn_play: "Reprendre fond",
           hero_title: "Transforme GTA VI en boîtier plein format.",
           hero_lede: "Monte un studio autour de ton personnage, éclaire-le et pilote la caméra toi-même. Ou décris la photo en une phrase : ton agent IA la prend. Avec EXR 16-bit, 45 LUTs et filtres DLSS 5.",
-          hero_cta: "Télécharger v0.11.0",
+          hero_cta: "Télécharger v0.11.1",
           hero_sim: "Capturé en jeu dans GTA VI. Choisis une focale ou une ouverture pour la simuler sur cette photo.",
           hero_cap: "Capturé en jeu dans GTA VI avec les optiques et le bokeh ShutterSix.",
           cap_title: "Un clic, six fichiers prêts.",
@@ -1331,14 +1331,14 @@ capture_raw()</code></pre>
           k_time: "Timestop et Frame-Skip",
           inst_title: "Un installeur pour Tequila, Beddie, Darner, VODKA & VISE.",
           inst_note: "Rest in Peace VODKA. Testé et fonctionnel avec Tequila (v0.6.0), Beddie (v2.0.0), Darner (FreeCam, poses et Mode Photo vérifiés), VODKA (jusqu'à v0.9.2) et VISE (v0.9.10). Inclut ReShade 6.9.1, hors-ligne, zéro télémétrie, GPL v3.",
-          inst_p1: "Détecte Tequila / Beddie / Darner / VODKA mods\\ et VISE plugins\\ automatiquement.",
+          inst_p1: "Trouve Tequila, Beddie, Darner ou VODKA, avec ou sans VISE.",
           inst_p2: "Smart Handoff sans double hook DX12 avec la Frame Gen.",
-          inst_p3: "Guide HTML hors-ligne, ShutterSIX MCP local 100 % gratuit (bêta) et désinstalleur inclus.",
-          inst_btn: "Télécharger v0.11.0",
+          inst_p3: "Appli compagnon avec ses raccourcis, guide HTML hors-ligne, ShutterSIX MCP local gratuit (bêta) et désinstalleur inclus.",
+          inst_btn: "Télécharger v0.11.1",
           inst_guide: "Ouvrir le guide HTML",
           inst_tip: "Don libre (soutenir)",
           foot_tip: "Faire un don",
-          foot_credits: "ShutterSix v0.11.0 (GPL v3), fork de PEVsufferer/ViceCam. Crédits : letilav0/VISE, CaullenOmdahl/vi-spectator-cam, ReShade 6.9.1, Dear ImGui, MinHook, tinyexr, stb_image_write, nlohmann/json, GITC-Uplift, OptiScaler-DLSSNR, OpenNR-ReShade, VODKA."
+          foot_credits: "ShutterSix v0.11.1 (GPL v3), fork de PEVsufferer/ViceCam. Crédits : letilav0/VISE, CaullenOmdahl/vi-spectator-cam, ReShade 6.9.1, Dear ImGui, MinHook, tinyexr, stb_image_write, nlohmann/json, GITC-Uplift, OptiScaler-DLSSNR, OpenNR-ReShade, VODKA."
         }
       };
 

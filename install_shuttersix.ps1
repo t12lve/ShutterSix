@@ -139,11 +139,15 @@ function Remove-PathSafe {
     return $true
 }
 
-function Test-VodkaMarkers {
+function Test-LauncherMarkers {
     param([string]$Dir)
     if (-not $Dir -or -not (Test-Path -LiteralPath $Dir -PathType Container)) { return $false }
     return (Test-Path -LiteralPath (Join-Path $Dir "vodka.exe")) -or
            (Test-Path -LiteralPath (Join-Path $Dir "vodka-launcher.exe")) -or
+           (Test-Path -LiteralPath (Join-Path $Dir "tequila.exe")) -or
+           (Test-Path -LiteralPath (Join-Path $Dir "tequila-launcher.exe")) -or
+           (Test-Path -LiteralPath (Join-Path $Dir "beddie-launcher.exe")) -or
+           (Test-Path -LiteralPath (Join-Path $Dir "darner.exe")) -or
            (Test-Path -LiteralPath (Join-Path $Dir ".vodka-install.lock"))
 }
 
@@ -165,9 +169,9 @@ function Detect-GameDir {
         foreach ($item in $items) {
             $dn = [string]$item.DisplayName
             $loc = [string]$item.InstallLocation
-            if ($loc -and ($dn -match "VODKA|VISE|Grand Theft Auto VI")) {
+            if ($loc -and ($dn -match "VODKA|TEQUILA|BEDDIE|DARNER|VISE|Grand Theft Auto VI")) {
                 $loc = $loc.TrimEnd('\', '/')
-                if ((Test-VodkaMarkers $loc) -or (Test-ViseMarkers $loc)) {
+                if ((Test-LauncherMarkers $loc) -or (Test-ViseMarkers $loc)) {
                     return $loc
                 }
             }
@@ -185,13 +189,13 @@ function Detect-GameDir {
         $level1 = Get-ChildItem -LiteralPath $drv.Root -Directory -ErrorAction SilentlyContinue
         foreach ($d1 in $level1) {
             if ($skip -contains $d1.Name.ToLowerInvariant()) { continue }
-            if ((Test-VodkaMarkers $d1.FullName) -or (Test-ViseMarkers $d1.FullName)) {
+            if ((Test-LauncherMarkers $d1.FullName) -or (Test-ViseMarkers $d1.FullName)) {
                 return $d1.FullName
             }
             $level2 = Get-ChildItem -LiteralPath $d1.FullName -Directory -ErrorAction SilentlyContinue
             foreach ($d2 in $level2) {
                 if ($skip -contains $d2.Name.ToLowerInvariant()) { continue }
-                if ((Test-VodkaMarkers $d2.FullName) -or (Test-ViseMarkers $d2.FullName)) {
+                if ((Test-LauncherMarkers $d2.FullName) -or (Test-ViseMarkers $d2.FullName)) {
                     return $d2.FullName
                 }
             }
@@ -227,13 +231,13 @@ if (-not $GameDir) {
     } elseif ($DryRun) {
         $GameDir = "C:\Games\Grand Theft Auto VI"
     } elseif ($isInteractive) {
-        $inputDir = Read-Host "Game directory path (folder containing vodka.exe or vise_core.dll)"
+        $inputDir = Read-Host "Game directory path (folder of Tequila, Beddie, Darner or VODKA)"
         if (-not $inputDir) {
             throw "Game directory is required."
         }
         $GameDir = $inputDir.Trim().Trim('"')
     } else {
-        throw "No VODKA/VISE install detected. Specify -GameDir when running non-interactively."
+        throw "No Tequila/Beddie/Darner/VODKA/VISE install detected. Specify -GameDir when running non-interactively."
     }
 }
 

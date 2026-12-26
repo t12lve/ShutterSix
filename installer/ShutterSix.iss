@@ -1,10 +1,13 @@
 #ifndef AppVersion
-  #define AppVersion "0.11.0"
+  #define AppVersion "0.11.1"
 #endif
 
 #define AppName "ShutterSix"
 #define AppPublisher "ShutterSix (GPL-3.0 fork of PEVsufferer/ViceCam)"
 #define AppURL "https://github.com/t12lve/ShutterSix"
+
+; package_release.ps1 gives CompanionExe when the companion app is built. Its folder does not depend on the launcher.
+#define CompanionDir "{autopf}\ShutterSix Companion"
 
 [Setup]
 AppId={{7E8A42C1-4F91-4A6D-9B27-6D52B31C80E6}
@@ -17,6 +20,8 @@ AppSupportURL={#AppURL}
 AppUpdatesURL={#AppURL}
 DefaultDirName={code:GetDefaultGameDir}
 DirExistsWarning=no
+; Always ask for the folder: a player can have several launchers
+DisableDirPage=no
 DisableProgramGroupPage=yes
 DisableWelcomePage=no
 LicenseFile=..\LICENSE
@@ -53,9 +58,19 @@ Name: "ReShade"; Description: "ReShade 6.8+ Pipe & Optics Shader (ShutterSix_Pip
 Name: "StarterLUTs"; Description: "Starter .cube LUTs (5 calibrated 33-cube LUTs)"; Types: full compact
 Name: "ShutterSixPLUS"; Description: "ShutterSixPLUS — 40 Curated GTA VI LUTs (Free Forever)"; Types: full
 Name: "McpServer"; Description: "ShutterSIX MCP — Local AI Photographer Server (Beta, 100% Free)"; Types: full compact
+#ifdef CompanionExe
+Name: "Companion"; Description: "ShutterSix Companion — Desktop App for a Second Screen (English / French)"; Types: full
+
+[Tasks]
+Name: "companiondesktop"; Description: "Create a desktop shortcut for ShutterSix Companion"; Components: Companion
+
+[Icons]
+Name: "{autoprograms}\ShutterSix Companion"; Filename: "{#CompanionDir}\ShutterSix-Companion.exe"; Components: Companion
+Name: "{autodesktop}\ShutterSix Companion"; Filename: "{#CompanionDir}\ShutterSix-Companion.exe"; Tasks: companiondesktop
+#endif
 
 [Files]
-; Core ASI (installed into mods\ for VODKA or plugins\ for VISE)
+; Core ASI (installed into plugins\ with VISE, into mods\ without it)
 Source: "..\build\Release\ShutterSix.asi"; DestDir: "{code:GetAsiInstallDir}"; Components: Core; Flags: ignoreversion
 
 ; ReShade 6.9.1 Add-on Support runtime (safe: never overwrites non-ReShade dxgi.dll)
@@ -93,9 +108,17 @@ Source: "..\tools\shuttersix-mcp\requirements.txt"; DestDir: "{app}\ShutterSix_M
 Source: "..\tools\shuttersix-mcp\pyproject.toml"; DestDir: "{app}\ShutterSix_MCP"; Components: McpServer; Flags: ignoreversion
 Source: "..\tools\shuttersix-mcp\configs\*"; DestDir: "{app}\ShutterSix_MCP\configs"; Components: McpServer; Flags: ignoreversion
 
+#ifdef CompanionExe
+; Companion app
+Source: "{#CompanionExe}"; DestDir: "{#CompanionDir}"; DestName: "ShutterSix-Companion.exe"; Components: Companion; Flags: ignoreversion
+Source: "..\companion\THIRD-PARTY.txt"; DestDir: "{#CompanionDir}"; Components: Companion; Flags: ignoreversion
+#endif
+
 [InstallDelete]
 ; A shader file of an older version, no longer used
 Type: files; Name: "{app}\reshade-shaders\Shaders\ShutterSix_Stage.fxh"
+; The mod in the other folder: Setup 0.11.0 could put it in mods\ although VISE was there
+Type: files; Name: "{code:GetOtherAsiDir}\ShutterSix.asi"
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\ShutterSix_Docs"
@@ -114,14 +137,17 @@ var
   ReShadeWarnShown: Boolean;
   ForeignDxgiWarnShown: Boolean;
   AutoDetectedDir: string;
-  AutoDetectedMode: string;
   DetectionDone: Boolean;
 
-function HasVodkaMarkers(Dir: string): Boolean;
+function HasLauncherMarkers(Dir: string): Boolean;
 begin
   Result :=
     FileExists(AddBackslash(Dir) + 'vodka.exe') or
     FileExists(AddBackslash(Dir) + 'vodka-launcher.exe') or
+    FileExists(AddBackslash(Dir) + 'tequila.exe') or
+    FileExists(AddBackslash(Dir) + 'tequila-launcher.exe') or
+    FileExists(AddBackslash(Dir) + 'beddie-launcher.exe') or
+    FileExists(AddBackslash(Dir) + 'darner.exe') or
     FileExists(AddBackslash(Dir) + '.vodka-install.lock');
 end;
 
@@ -144,25 +170,18 @@ begin
     (L = '$winreagent') or (L = 'documents and settings');
 end;
 
-function TryCheckCandidate(Dir: string; var FoundDir: string; var FoundMode: string): Boolean;
+function TryCheckCandidate(Dir: string; var FoundDir: string): Boolean;
 begin
   Result := False;
   if not DirExists(Dir) then Exit;
-  if HasVodkaMarkers(Dir) then
+  if HasLauncherMarkers(Dir) or HasViseMarkers(Dir) then
   begin
     FoundDir := RemoveBackslashUnlessRoot(Dir);
-    FoundMode := 'VODKA';
-    Result := True;
-  end
-  else if HasViseMarkers(Dir) then
-  begin
-    FoundDir := RemoveBackslashUnlessRoot(Dir);
-    FoundMode := 'VISE';
     Result := True;
   end;
 end;
 
-function ScanUninstallKey(RootKey: Integer; var FoundDir: string; var FoundMode: string): Boolean;
+function ScanUninstallKey(RootKey: Integer; var FoundDir: string): Boolean;
 var
   SubKeys: TArrayOfString;
   I: Integer;
@@ -177,13 +196,16 @@ begin
     DisplayName := '';
     RegQueryStringValue(RootKey, KeyPath, 'DisplayName', DisplayName);
     if (Pos('vodka', Lowercase(DisplayName)) > 0) or
+       (Pos('tequila', Lowercase(DisplayName)) > 0) or
+       (Pos('beddie', Lowercase(DisplayName)) > 0) or
+       (Pos('darner', Lowercase(DisplayName)) > 0) or
        (Pos('vise', Lowercase(DisplayName)) > 0) or
        (Pos('grand theft auto vi', Lowercase(DisplayName)) > 0) then
     begin
       InstallLoc := '';
       if RegQueryStringValue(RootKey, KeyPath, 'InstallLocation', InstallLoc) and (InstallLoc <> '') then
       begin
-        if TryCheckCandidate(RemoveBackslashUnlessRoot(InstallLoc), FoundDir, FoundMode) then
+        if TryCheckCandidate(RemoveBackslashUnlessRoot(InstallLoc), FoundDir) then
         begin
           Result := True;
           Exit;
@@ -193,7 +215,7 @@ begin
   end;
 end;
 
-function ScanDriveTwoLevels(DriveRoot: string; var FoundDir: string; var FoundMode: string): Boolean;
+function ScanDriveTwoLevels(DriveRoot: string; var FoundDir: string): Boolean;
 var
   Rec1, Rec2: TFindRec;
   Dir1, Dir2: string;
@@ -205,7 +227,7 @@ begin
       if ((Rec1.Attributes and FILE_ATTRIBUTE_DIRECTORY) <> 0) and (not IsSkippedRootDir(Rec1.Name)) then
       begin
         Dir1 := DriveRoot + Rec1.Name;
-        if TryCheckCandidate(Dir1, FoundDir, FoundMode) then
+        if TryCheckCandidate(Dir1, FoundDir) then
         begin
           Result := True;
           Exit;
@@ -217,7 +239,7 @@ begin
               if ((Rec2.Attributes and FILE_ATTRIBUTE_DIRECTORY) <> 0) and (not IsSkippedRootDir(Rec2.Name)) then
               begin
                 Dir2 := Dir1 + '\' + Rec2.Name;
-                if TryCheckCandidate(Dir2, FoundDir, FoundMode) then
+                if TryCheckCandidate(Dir2, FoundDir) then
                 begin
                   Result := True;
                   Exit;
@@ -245,19 +267,18 @@ begin
   if DetectionDone then Exit;
   DetectionDone := True;
   AutoDetectedDir := '';
-  AutoDetectedMode := '';
 
   { 1. Check uninstall registry keys }
-  if ScanUninstallKey(HKCU, AutoDetectedDir, AutoDetectedMode) then Exit;
-  if ScanUninstallKey(HKLM, AutoDetectedDir, AutoDetectedMode) then Exit;
+  if ScanUninstallKey(HKCU, AutoDetectedDir) then Exit;
+  if ScanUninstallKey(HKLM, AutoDetectedDir) then Exit;
 
-  { 2. Scan existing drives up to 2 directory levels for VODKA / VISE markers }
+  { 2. Scan existing drives up to 2 directory levels for launcher / VISE markers }
   for DriveIdx := Ord('C') to Ord('Z') do
   begin
     DriveRoot := Chr(DriveIdx) + ':\';
     if DirExists(DriveRoot) then
     begin
-      if ScanDriveTwoLevels(DriveRoot, AutoDetectedDir, AutoDetectedMode) then Exit;
+      if ScanDriveTwoLevels(DriveRoot, AutoDetectedDir) then Exit;
     end;
   end;
 
@@ -277,10 +298,6 @@ begin
     if DirExists(Candidates[I]) then
     begin
       AutoDetectedDir := Candidates[I];
-      if HasViseMarkers(AutoDetectedDir) or DirExists(AddBackslash(AutoDetectedDir) + 'plugins') then
-        AutoDetectedMode := 'VISE'
-      else
-        AutoDetectedMode := 'VODKA';
       Exit;
     end;
   end;
@@ -373,6 +390,30 @@ begin
     Result := AddBackslash(WizardDirValue) + 'mods';
 end;
 
+function GetOtherAsiDir(Param: string): string;
+begin
+  if GetSelectedRuntimeMode() = 'VISE' then
+    Result := AddBackslash(WizardDirValue) + 'mods'
+  else
+    Result := AddBackslash(WizardDirValue) + 'plugins';
+end;
+
+{ The line below the folder follows the folder }
+procedure ShowDetection(Sender: TObject);
+var
+  Dir, Leaf: string;
+begin
+  Dir := StripSubfolderLeaf(WizardForm.DirEdit.Text, Leaf);
+  if not (HasLauncherMarkers(Dir) or HasViseMarkers(Dir)) then
+    DetectLabel.Caption :=
+      'No launcher found in this folder. Select the folder of Tequila, Beddie, Darner or VODKA ' +
+      '(or its mods\ / plugins\ folder — ShutterSix will handle it).'
+  else if DetectRuntimeMode(Dir) = 'VISE' then
+    DetectLabel.Caption := 'Launcher found, with VISE: ShutterSix.asi goes into plugins\'
+  else
+    DetectLabel.Caption := 'Launcher found, without VISE: ShutterSix.asi goes into mods\';
+end;
+
 procedure InitializeWizard();
 var
   NoteLabel: TNewStaticText;
@@ -401,19 +442,8 @@ begin
   DetectLabel.Top := WizardForm.DirEdit.Top + WizardForm.DirEdit.Height + ScaleY(12);
   DetectLabel.Width := WizardForm.SelectDirPage.ClientWidth - WizardForm.DirEdit.Left - ScaleX(4);
   DetectLabel.Height := ScaleY(46);
-  if AutoDetectedDir <> '' then
-  begin
-    if AutoDetectedMode = 'VISE' then
-      DetectLabel.Caption := 'Detected VISE installation: ' + AutoDetectedDir + ' (ShutterSix.asi -> plugins\)'
-    else
-      DetectLabel.Caption := 'Detected VODKA installation: ' + AutoDetectedDir + ' (ShutterSix.asi -> mods\)';
-  end
-  else
-  begin
-    DetectLabel.Caption :=
-      'No VODKA/VISE install found automatically. Select the folder containing vodka.exe or vise_core.dll ' +
-      '(or its mods\ / plugins\ folder — ShutterSix will handle it).';
-  end;
+  WizardForm.DirEdit.OnChange := @ShowDetection;
+  ShowDetection(nil);
 
   ModePage := CreateCustomPage(
     wpSelectDir,
@@ -423,19 +453,19 @@ begin
 
   RadioVodka := TNewRadioButton.Create(ModePage);
   RadioVodka.Parent := ModePage.Surface;
-  RadioVodka.Caption := 'VODKA / Standalone ASI — install into <GameDir>\mods\';
+  RadioVodka.Caption := 'Without VISE (Tequila, Beddie, Darner, VODKA) — install into <GameDir>\mods\';
   RadioVodka.Left := 0;
   RadioVodka.Top := ScaleY(16);
   RadioVodka.Width := ModePage.SurfaceWidth;
 
   RadioVise := TNewRadioButton.Create(ModePage);
   RadioVise.Parent := ModePage.Surface;
-  RadioVise.Caption := 'VISE — install into <GameDir>\plugins\';
+  RadioVise.Caption := 'With VISE (any launcher) — install into <GameDir>\plugins\';
   RadioVise.Left := 0;
   RadioVise.Top := ScaleY(48);
   RadioVise.Width := ModePage.SurfaceWidth;
 
-  if AutoDetectedMode = 'VISE' then
+  if DetectRuntimeMode(WizardDirValue) = 'VISE' then
     RadioVise.Checked := True
   else
     RadioVodka.Checked := True;
@@ -529,9 +559,9 @@ var
   ModeLabel, AsiPath: string;
 begin
   if RadioVise.Checked then
-    ModeLabel := 'VISE (plugins\)'
+    ModeLabel := 'With VISE (plugins\)'
   else
-    ModeLabel := 'VODKA / Standalone ASI (mods\)';
+    ModeLabel := 'Without VISE (mods\)';
 
   AsiPath := AddBackslash(GetAsiInstallDir('')) + 'ShutterSix.asi';
 
@@ -542,7 +572,46 @@ begin
     MemoTypeInfo + NewLine + NewLine +
     MemoComponentsInfo + NewLine + NewLine +
     'LUT storage:' + NewLine + Space + ExpandConstant('{localappdata}\ShutterSix\luts\');
+
+#ifdef CompanionExe
+  if MemoTasksInfo <> '' then
+    Result := Result + NewLine + NewLine + MemoTasksInfo;
+  if WizardIsComponentSelected('Companion') then
+    Result := Result + NewLine + NewLine +
+      'ShutterSix Companion:' + NewLine +
+      Space + 'To connect it, tick "Local MCP Bridge" in the Capture tab of ShutterSix, in the game.';
+#endif
 end;
+
+#ifdef CompanionExe
+{ Closing its window leaves the app in the tray: ask it to quit, so that its file is free }
+procedure CloseCompanion();
+var
+  Exe: string;
+  ResultCode, I: Integer;
+begin
+  Exe := ExpandConstant('{#CompanionDir}\ShutterSix-Companion.exe');
+  if (not FileExists(Exe)) or (not CheckForMutexes('com.shuttersix.companion-sim')) then Exit;
+  Exec(Exe, '--quit', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  I := 0;
+  while CheckForMutexes('com.shuttersix.companion-sim') and (I < 50) do
+  begin
+    Sleep(100);
+    I := I + 1;
+  end;
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): string;
+begin
+  Result := '';
+  if WizardIsComponentSelected('Companion') then CloseCompanion();
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+begin
+  if CurUninstallStep = usUninstall then CloseCompanion();
+end;
+#endif
 
 procedure PatchIniValue(const FilePath, OldLine, NewLine: string);
 var

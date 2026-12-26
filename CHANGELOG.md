@@ -4,6 +4,15 @@ All notable changes to **ShutterSix** (GPL-3.0-or-later fork of [PEVsufferer/Vic
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.11.1] - 2026-12-26
+
+### Added
+- **The Companion App in the Windows Installer (`installer/ShutterSix.iss`):** `ShutterSix Companion` is a component of the full installation, with a Start menu shortcut and a desktop shortcut (a box to untick). One copy serves every launcher. An update or an uninstall closes the app first. Your presets stay after an uninstall.
+
+### Fixed
+- **The Installer Put the Mod in the Wrong Folder on an Update:** when ShutterSix was already installed, the page of the game folder did not show, and `mods\` was selected although VISE was there. The page now always shows, and the choice follows the folder: `plugins\` with VISE, `mods\` without it. A copy of `ShutterSix.asi` left in the other folder is removed.
+- **Launcher Names:** the installer and `install_shuttersix.ps1` now find Tequila, Beddie and Darner by their own files, and the pages name them.
+
 ## [0.11.0] - 2026-12-26
 
 ### Added

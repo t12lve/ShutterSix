@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ShutterSix — Guide d'utilisation v0.11.0</title>
+<title>ShutterSix — Guide d'utilisation v0.11.1</title>
 <meta name="description" content="Guide ShutterSix pour GTA VI PC : installation, touches, FreeCam, Mode Photo, captures EXR et profondeur, LUTs, DLSS 5 et pilotage par IA avec MCP.">
 <link rel="canonical" href="https://t12lve.github.io/ShutterSix/GUIDE.html">
 <style>
@@ -569,7 +569,7 @@
       </svg>
       <div>
         <div class="brand-title">SHUTTERSIX</div>
-        <div class="brand-sub">Guide d'utilisation v0.11.0</div>
+        <div class="brand-sub">Guide d'utilisation v0.11.1</div>
       </div>
     </div>
 
@@ -608,7 +608,7 @@
     <!-- 1. Premier lancement -->
     <section id="demarrage">
       <h2><span class="sec-num">01</span> Premier lancement (Tequila / Beddie / Darner / VODKA / VISE + ReShade 6.9.1)</h2>
-      <p>L'installeur <code>ShutterSix-Setup-v0.11.0.exe</code> détecte automatiquement votre dossier <strong>Tequila / Beddie / Darner / VODKA</strong> (<code>mods\</code>) ou <strong>VISE</strong> (<code>plugins\</code>). Si vous sélectionnez directement le dossier <code>mods</code> ou <code>plugins</code>, il remonte automatiquement d'un niveau pour éviter tout doublon <code>mods\mods\</code>.</p>
+      <p>L'installeur <code>ShutterSix-Setup-v0.11.1.exe</code> trouve votre dossier <strong>Tequila / Beddie / Darner / VODKA</strong> et vous le montre : vous pouvez choisir un autre launcher. Le mod va dans <code>plugins\</code> avec <strong>VISE</strong>, dans <code>mods\</code> sans lui. Si vous sélectionnez directement le dossier <code>mods</code> ou <code>plugins</code>, il remonte automatiquement d'un niveau pour éviter tout doublon <code>mods\mods\</code>. Il installe aussi l'<strong>appli compagnon</strong>, avec un raccourci dans le menu Démarrer et un raccourci sur le bureau si vous laissez la case cochée.</p>
 
       <div class="grid-2">
         <div class="card">
@@ -875,7 +875,7 @@
         <li><strong><code>People</code> :</strong> <code>Add at Camera</code> place la personne à 2,5 m devant la caméra, <code>Add Beside</code> à côté du personnage. 8 personnes au maximum. La liste montre une ligne par personne : <code>X</code> supprime une personne, dans n'importe quel ordre, et <code>Clear Cast</code> les supprime toutes. Le jeu choisit le visage et les vêtements : ils changent à chaque création.</li>
         <li><strong>Durée de vie :</strong> les poses et la troupe restent tant que FreeCam ou le Mode Photo est ouvert, plus 10 secondes (3 secondes pour une <code>Action</code> du personnage joué, pour vous rendre la main). Préparez-les en FreeCam, puis ouvrez le Mode Photo : le temps passé dans le menu pause ne compte pas. Elles s'arrêtent tout de suite quand une cinématique commence. ShutterSix ne supprime jamais un passant du jeu.</li>
         <li><strong>Pendant le Timestop :</strong> le jeu ne pose et ne crée personne quand le temps est figé. ShutterSix laisse donc le monde avancer pendant la création, et jusqu'à 12 secondes selon la pose (environ 2 secondes pour une expression), puis fige à nouveau. Il fait de même dans le Mode Photo natif, où le jeu est en pause. Placez la troupe avant de figer l'action que vous voulez photographier.</li>
-        <li><strong>Appli compagnon :</strong> téléchargez <code>ShutterSix-Companion-v0.1.0.exe</code> sur la page des versions GitHub, cochez <code>Local MCP Bridge</code> dans l'onglet <code>Capture</code>, puis ouvrez l'appli avant ou pendant le jeu. Elle est en français et en anglais. Un clic sur un preset règle le cadre, les personnages, l'attitude et la lumière. À droite, chaque bloc de couleur est une partie : <code>A</code>, <code>B</code>, <code>C</code> changent la variante, le cadenas la garde. <code>Annuler</code> revient en arrière, <code>Depuis le jeu</code> enregistre votre réglage actuel. La croix range l'appli dans la zone de notification. Les presets avec un décor demandent un endroit dégagé, 3 m autour du personnage.</li>
+        <li><strong>Appli compagnon :</strong> l'installeur Windows la met en place avec ses raccourcis (avec le ZIP, téléchargez <code>ShutterSix-Companion-v0.1.0.exe</code> sur la page des versions GitHub). Cochez <code>Local MCP Bridge</code> dans l'onglet <code>Capture</code>, puis ouvrez l'appli avant ou pendant le jeu. Elle est en français et en anglais. Un clic sur un preset règle le cadre, les personnages, l'attitude et la lumière. À droite, chaque bloc de couleur est une partie : <code>A</code>, <code>B</code>, <code>C</code> changent la variante, le cadenas la garde. <code>Annuler</code> revient en arrière, <code>Depuis le jeu</code> enregistre votre réglage actuel. La croix range l'appli dans la zone de notification. Les presets avec un décor demandent un endroit dégagé, 3 m autour du personnage.</li>
         <li><strong><code>Saved Scenes</code> (onglet <code>World</code>) :</strong> <code>Save Scene</code> garde la caméra, l'heure, la météo, les phares (<code>Headlights</code>), le filtre, la LUT, les effets d'objectif, les lumières, la pose, l'expression, les marques du visage et la troupe. <code>Load Here</code> remonte la scène autour du personnage. <code>Load at Origin</code> la remet à son lieu d'origine ; la troupe vient seulement à moins de 60 m de ce lieu. Les anciennes scènes sans champ <code>headlights</code> se chargent en mode <code>Game</code>. Les réglages DLSS 5 restent hors des scènes.</li>
         <li><strong>Toast <code>NO GROUND HERE</code> :</strong> le sol manque ou se trouve à plus de 2 m de hauteur d'écart (bord de quai, toit). ShutterSix ne place personne dans le vide.</li>
       </ul>
@@ -1060,7 +1060,7 @@
     </section>
 
     <footer class="footer">
-      <span>ShutterSix v0.11.0 — Fork de PEVsufferer/ViceCam (GNU GPL v3)</span>
+      <span>ShutterSix v0.11.1 — Fork de PEVsufferer/ViceCam (GNU GPL v3)</span>
       <span>100% local · Zéro réseau · <a href="https://streamlabs.com/t12lve/tip" target="_blank" rel="noopener noreferrer" style="color:var(--ink-2);">Soutenir (don libre)</a></span>
     </footer>
   </main>
