@@ -67,12 +67,13 @@ json SceneToJson(const Scene& s) {
     };
     if (s.hasPlayer) {
         j["player"] = { { "pos", { s.playerPos[0], s.playerPos[1], s.playerPos[2] } }, { "headingRad", s.playerHeadingRad },
-                        { "pose", s.playerPose }, { "face", s.playerFace }, { "marks", s.playerMarks } };
+                        { "pose", s.playerPose }, { "face", s.playerFace }, { "marks", s.playerMarks },
+                        { "right_hand", s.playerRightHand }, { "left_hand", s.playerLeftHand } };
         j["cast"] = json::array();
         for (const SceneActor& a : s.cast) {
             j["cast"].push_back({ { "model", a.model }, { "pos", { a.pos[0], a.pos[1], a.pos[2] } },
                                   { "headingRad", a.headingRad }, { "pose", a.pose }, { "face", a.face },
-                                  { "marks", a.marks } });
+                                  { "marks", a.marks }, { "right_hand", a.rightHand }, { "left_hand", a.leftHand } });
         }
     }
     return j;
@@ -131,6 +132,8 @@ Scene SceneFromJson(const json& j) {
         s.playerPose = j.at("player").value("pose", s.playerPose);
         s.playerFace = j.at("player").value("face", s.playerFace);
         s.playerMarks = j.at("player").value("marks", s.playerMarks);
+        s.playerRightHand = j.at("player").value("right_hand", s.playerRightHand);
+        s.playerLeftHand = j.at("player").value("left_hand", s.playerLeftHand);
         for (const json& ja : j.value("cast", json::array())) {
             SceneActor a{};
             a.model = ja.value("model", a.model);
@@ -139,6 +142,8 @@ Scene SceneFromJson(const json& j) {
             a.pose = ja.value("pose", a.pose);
             a.face = ja.value("face", a.face);
             a.marks = ja.value("marks", a.marks);
+            a.rightHand = ja.value("right_hand", a.rightHand);
+            a.leftHand = ja.value("left_hand", a.leftHand);
             s.cast.push_back(std::move(a));
         }
     }
@@ -203,7 +208,7 @@ void ApplySituation(const Situation& situation, Scene& scene) {
     scene.cast.clear();
     for (const SituationActor& a : situation.cast) {
         if (a.model) {
-            scene.cast.push_back({ a.model, { a.x, a.y, 0.0f }, s6::optics::DegToRad(a.headingDeg), a.pose, a.face, {} });
+            scene.cast.push_back({ a.model, { a.x, a.y, 0.0f }, s6::optics::DegToRad(a.headingDeg), a.pose, a.face, {}, "none", "none" });
         }
     }
     scene.rig = {};

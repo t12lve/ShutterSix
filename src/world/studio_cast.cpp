@@ -6,7 +6,9 @@
 #include "vise_natives.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <cstring>
 #include <optional>
 
 namespace vc {
@@ -16,11 +18,13 @@ namespace N = vise::natives;
 using vise::game::NativeInvoker;
 using s6::optics::PhotoJoaat32;
 using s6::world::kFaces;
+using s6::world::kHandItems;
 using s6::world::kPoses;
 
 constexpr uint64_t kStartScenarioInPlace = 0xEDD6EAB0ADB4ABC9ull; // 8 cells. The 9-cell variant crashes the game.
 constexpr uint64_t kApplyDamagePack = 0x7734F6C0B9206E78ull;
 constexpr uint64_t kClearDamagePack = 0xD34A375954DCB0DAull;
+constexpr uint64_t kPlayScriptedAnim = 0xB818030E885E113Aull;
 constexpr float kFileTimeoutSec = 5.0f;
 constexpr float kCreateTimeoutSec = 10.0f;
 constexpr float kShowSec = 2.0f;       // a change shows after that. A new ped can come out invisible: shown again as long
@@ -30,22 +34,55 @@ constexpr float kPoseStartSec = 12.0f; // the longest wait for a new pose
 constexpr float kFaceOverlapSec = 0.4f; // start the clip again before it fades out
 constexpr float kMaxStepM = 2.0f;       // more is an edge: a pier, a roof, a bridge
 constexpr float kPedMiddleM = 1.0f;     // the position of a ped is its middle
+constexpr float kFrozenLingerSec = 3.0f; // the character of the player must not hang in the air for long
+constexpr float kMakeAboveM = 6.0f;     // a weapon comes to the hand one moment after it was made: nobody sees it there
+constexpr std::array<const char*, 2> kHandBones = { "PH_R_HAND", "PH_L_HAND" };
+constexpr s6::world::PoseClip kGrip{ "gameplay@behaviors@hands@_legacy@base", "fist", 0.5f };
 constexpr const char* kStuck = "IN A VEHICLE: DO THIS BEFORE PHOTO MODE";
 
 uint32_t ScenarioHash(int pose) noexcept { return PhotoJoaat32(kPoses[static_cast<std::size_t>(pose)].scenario); }
 
 bool Same(const vise::NativeHandle& a, const vise::NativeHandle& b) noexcept { return a.lo == b.lo && a.hi == b.hi; }
 
+// Holds one moment of a clip. over: on top of what the rest of the body does.
+void PlayStill(NativeInvoker inv, vise::NativeHandle ped, const s6::world::PoseClip& clip, bool over) noexcept {
+    alignas(16) static std::array<uint8_t, 0x90> desc; // static: when the game reads it is not known
+    desc.fill(0u);
+    const auto put = [](std::size_t at, auto value) { std::memcpy(desc.data() + at, &value, sizeof(value)); };
+    put(0x08, PhotoJoaat32(clip.dict));
+    put(0x0C, PhotoJoaat32(clip.name));
+    put(0x10, clip.phase);
+    put(0x14, 0.0f); // speed
+    put(0x18, 1.0f);
+    put(0x28, int32_t{ -1 }); // no end
+    put(0x38, uint64_t{ over ? 34u : 2u });
+    put(0x40, uint64_t{ over ? 1u : 0u });
+    put(0x50, -1.0f);
+    (void)inv.invoke_void(kPlayScriptedAnim, ped, static_cast<const void*>(desc.data()));
+}
+
+bool PlaysClip(NativeInvoker inv, vise::NativeHandle ped, const s6::world::PoseClip& clip) noexcept {
+    return inv.call<bool>(N::ENTITY::IS_ENTITY_PLAYING_ANIM, ped, PhotoJoaat32(clip.dict), PhotoJoaat32(clip.name), int32_t{ 1 });
+}
+
+const s6::world::PoseClip& ClipOf(int pose) noexcept { return kPoses[static_cast<std::size_t>(pose)].clip; } // dict nullptr = none
+
 void StartPose(NativeInvoker inv, vise::NativeHandle ped, int pose) noexcept {
+    if (ClipOf(pose).dict) {
+        PlayStill(inv, ped, ClipOf(pose), false);
+        return;
+    }
     // No CLEAR_PED_TASKS first: in the same tick it cancels the new pose too.
     (void)inv.invoke_void(kStartScenarioInPlace, ped, ScenarioHash(pose), int32_t{ -1 }, false, uint32_t{ 0 }, -1.0f,
                           false);
 }
 
 // Only when the ped still plays our pose: the game or the player may have given it something else to do.
+// `starting`: a held clip that the game does not report yet. It would start later and never end, so clear it too.
 // Returns true when tasks were actually cleared.
-bool StopPose(NativeInvoker inv, vise::NativeHandle ped, int pose) noexcept {
-    if (pose != 0 && inv.call<bool>(N::PED::IS_PED_USING_SCENARIO_HASH, ped, ScenarioHash(pose))) {
+bool StopPose(NativeInvoker inv, vise::NativeHandle ped, int pose, bool starting) noexcept {
+    if (pose != 0 && (ClipOf(pose).dict ? starting || PlaysClip(inv, ped, ClipOf(pose))
+                                        : inv.call<bool>(N::PED::IS_PED_USING_SCENARIO_HASH, ped, ScenarioHash(pose)))) {
         // CLEAR_PED_TASKS would first finish the movement, up to 5 s for a dance.
         (void)vise::game::Task(inv).clear_ped_tasks_immediately(ped, true);
         return true;
@@ -62,6 +99,9 @@ std::optional<float> GroundBelow(const vise_host_api_v1* host, const vise::Vec3&
 }
 
 bool PlaysPose(NativeInvoker inv, vise::NativeHandle ped, int pose) noexcept {
+    if (ClipOf(pose).dict) {
+        return PlaysClip(inv, ped, ClipOf(pose));
+    }
     // Both TASK::IS_PED_ACTIVE_IN_SCENARIO and TASK::IS_PED_EXITING_SCENARIO read a 2nd bool arg at cell 2.
     return inv.call<bool>(N::PED::IS_PED_USING_SCENARIO_HASH, ped, ScenarioHash(pose)) &&
            inv.call<bool>(N::TASK::IS_PED_ACTIVE_IN_SCENARIO, ped, false) &&
@@ -70,6 +110,12 @@ bool PlaysPose(NativeInvoker inv, vise::NativeHandle ped, int pose) noexcept {
 
 void DeletePed(const vise_host_api_v1* host, vise::NativeHandle ped) noexcept {
     (void)vise::game::Ped(host, ped).delete_ped(ped, true);
+}
+
+void DeleteItem(const vise_host_api_v1* host, vise::NativeHandle object) noexcept {
+    // The game deletes an object only for the script that owns it, and our tick does not always run in the same script.
+    (void)NativeInvoker(host).invoke_void(N::ENTITY::SET_ENTITY_AS_MISSION_ENTITY, object, true, true);
+    (void)vise::game::Object(host).delete_object(object);
 }
 
 void ReleaseModel(const vise_host_api_v1* host, uint64_t model) noexcept {
@@ -146,6 +192,21 @@ const char* StudioCast::SetMarks(int actor, uint32_t marks) noexcept {
     return nullptr;
 }
 
+const char* StudioCast::SetHand(int actor, int hand, int item) noexcept {
+    if (const char* why = Refusal(actor)) {
+        return why;
+    }
+    if (hand < kRight || hand > kLeft || item < 0 || item >= s6::world::kHandItemCount) {
+        return "UNKNOWN";
+    }
+    if (actor == kCharacter && last_.inVehicle && item != 0) {
+        return "LEAVE THE VEHICLE";
+    }
+    Find(actor)->view.hands[static_cast<std::size_t>(hand)] = item;
+    closedSec_ = 0.0f;
+    return nullptr;
+}
+
 const char* StudioCast::CopyToEveryone(int actor) noexcept {
     const Slot* from = Find(actor);
     if (!from) {
@@ -154,6 +215,7 @@ const char* StudioCast::CopyToEveryone(int actor) noexcept {
     const int pose = from->view.pose;
     const int face = from->view.face;
     const uint32_t marks = from->view.marks;
+    const std::array<int, 2> hands = from->view.hands;
     const int count = static_cast<int>(std::count_if(cast_.begin(), cast_.end(),
                                                      [](const Slot& s) { return s.phase != Phase::Leaving; }));
     const char* refused = nullptr; // one refusal, as the character in a vehicle, must not stop the others
@@ -164,6 +226,9 @@ const char* StudioCast::CopyToEveryone(int actor) noexcept {
         if (const char* why = SetPose(i, pose)) refused = why;
         if (const char* why = SetFace(i, face)) refused = why;
         if (const char* why = SetMarks(i, marks)) refused = why;
+        for (const int hand : { kRight, kLeft }) {
+            if (const char* why = SetHand(i, hand, hands[static_cast<std::size_t>(hand)])) refused = why;
+        }
     }
     return refused;
 }
@@ -274,6 +339,7 @@ void StudioCast::Abandon(Slot& slot) noexcept {
 }
 
 void StudioCast::Drop(const vise_host_api_v1* host, Slot& slot) {
+    EmptyHands(host, slot);
     if (slot.view.ped.valid()) {
         DeletePed(host, slot.view.ped);
     }
@@ -301,13 +367,15 @@ const char* StudioCast::TakeNotice() noexcept {
 float StudioCast::Step(const vise_host_api_v1* host, const Env& env) {
     last_ = env;
     StepOrphan(host);
+    const float made = StepMaking(host, env);
     if (!Same(env.character, character_.view.ped)) { // the player switched character, or it is loading
         const NativeInvoker inv(host);
         if (character_.view.ped.valid() && character_.lookAtActive) {
             (void)inv.invoke_void(N::TASK::TASK_CLEAR_LOOK_AT, character_.view.ped);
         }
-        StopPose(inv, character_.view.ped, character_.posePlaying);
+        StopPose(inv, character_.view.ped, character_.posePlaying, character_.poseWaitSec > 0.0f);
         StepMarks(host, character_, 0u);
+        EmptyHands(host, character_);
         character_ = {};
         character_.view.ped = env.character;
         if (env.character.valid()) {
@@ -319,8 +387,12 @@ float StudioCast::Step(const vise_host_api_v1* host, const Env& env) {
         Release(host);
         return 0.0f;
     }
+    if (closedSec_ > kFrozenLingerSec && character_.view.pose != 0 && ClipOf(character_.view.pose).dict) {
+        character_.view.pose = 0;
+        character_.poseDirty = true;
+    }
     const float own = character_.view.ped.valid() ? StepSlot(host, env, character_) : 0.0f;
-    return (std::max)(own, StepCast(host, env));
+    return (std::max)({ made, own, StepCast(host, env) });
 }
 
 float StudioCast::StepSlot(const vise_host_api_v1* host, const Env& env, Slot& slot) {
@@ -350,19 +422,39 @@ float StudioCast::StepSlot(const vise_host_api_v1* host, const Env& env, Slot& s
         slot.poseDirty = slot.poseDirty || slot.posePlaying != 0; // the pose holds the old place until it starts again
         seconds = kShowSec;
     }
+    seconds = (std::max)(seconds, StepPose(host, env, slot));
+    seconds = (std::max)(seconds, StepHands(host, slot));
+    if (StepGrip(host, env, slot)) seconds = kShowSec;
+    seconds = (std::max)(seconds, StepLookAt(host, env, slot));
+    StepMarks(host, slot, slot.view.marks);
+    return StepFace(host, env, slot) ? (std::max)(seconds, kShowSec) : seconds;
+}
+
+float StudioCast::StepPose(const vise_host_api_v1* host, const Env& env, Slot& slot) {
+    const NativeInvoker inv(host);
+    const vise::NativeHandle ped = slot.view.ped;
     if (slot.poseDirty) {
-        seconds = kShowSec;
+        const s6::world::PoseClip& next = ClipOf(slot.view.pose);
+        if (next.dict && !FileReady(host, PhotoJoaat32(next.dict))) { // the old pose stays on until then
+            slot.poseFileSec += env.dt;
+            if (slot.poseFileSec <= kFileTimeoutSec) {
+                return 0.0f;
+            }
+            notice_ = "POSE NOT LOADED";
+            slot.view.pose = 0;
+        }
+        slot.poseFileSec = 0.0f;
         if (slot.view.pose == 0) {
             slot.poseDirty = false;
             slot.poseClearing = false;
+            (void)StopPose(inv, ped, slot.posePlaying, slot.poseWaitSec > 0.0f);
             slot.poseWaitSec = 0.0f;
-            (void)StopPose(inv, ped, slot.posePlaying);
             slot.posePlaying = 0;
         } else if (slot.posePlaying != 0) {
             // Clearing and starting in the same tick cancels the new pose too, and clearing on a paused frame
             // would coalesce with StartPose. Clear on a running tick, then start the new pose on the next one.
             if (env.running) {
-                const bool cleared = StopPose(inv, ped, slot.posePlaying);
+                const bool cleared = StopPose(inv, ped, slot.posePlaying, slot.poseWaitSec > 0.0f);
                 slot.posePlaying = 0;
                 slot.poseWaitSec = 0.0f;
                 if (cleared) {
@@ -384,14 +476,138 @@ float StudioCast::StepSlot(const vise_host_api_v1* host, const Env& env, Slot& s
             slot.posePlaying = slot.view.pose;
             if (slot.lookAtActive) slot.lookDirty = true;
         }
-    } else if (slot.poseWaitSec > 0.0f) {
+        return kShowSec;
+    }
+    if (slot.poseWaitSec > 0.0f) {
         const bool plays = PlaysPose(inv, ped, slot.posePlaying);
         slot.poseWaitSec = plays ? 0.0f : slot.poseWaitSec - (env.running ? env.dt : 0.0f);
-        seconds = kShowSec;
+        return kShowSec;
     }
-    seconds = (std::max)(seconds, StepLookAt(host, env, slot));
-    StepMarks(host, slot, slot.view.marks);
-    return StepFace(host, env, slot) ? (std::max)(seconds, kShowSec) : seconds;
+    return 0.0f;
+}
+
+bool StudioCast::FileReady(const vise_host_api_v1* host, uint32_t dict) {
+    const NativeInvoker inv(host);
+    if (inv.call<bool>(N::STREAMING::HAS_ANIM_DICT_LOADED, dict)) {
+        return true;
+    }
+    if (std::find(dicts_.begin(), dicts_.end(), dict) == dicts_.end()) {
+        dicts_.push_back(dict);
+    }
+    (void)inv.invoke_void(N::STREAMING::REQUEST_ANIM_DICT, dict);
+    return false;
+}
+
+// The weapon goes to the hand that asked for it. Nobody wants it any more: it goes away.
+float StudioCast::StepMaking(const vise_host_api_v1* host, const Env& env) {
+    if (making_.item == 0) {
+        return 0.0f;
+    }
+    const auto hand = static_cast<std::size_t>(making_.hand);
+    const auto waits = [&](const Slot& s) {
+        return making_.ped.valid() && Same(s.view.ped, making_.ped) && s.phase == Phase::Live &&
+               s.view.hands[hand] == making_.item;
+    };
+    Slot* slot = waits(character_) ? &character_ : nullptr;
+    for (Slot& s : cast_) {
+        slot = waits(s) ? &s : slot;
+    }
+    vise::NativeHandle object{};
+    const auto state = spawner.pollWeapon(object);
+    if (state == rage::ped_spawn::State::Waiting) {
+        making_.sec += env.dt;
+        if (slot && making_.sec > kCreateTimeoutSec) {
+            slot->view.hands[hand] = 0;
+            making_.ped = {};
+            notice_ = "NO ANSWER FROM THE GAME";
+        }
+        return 0.0f;
+    }
+    const NativeInvoker inv(host);
+    const int item = making_.item;
+    making_ = {};
+    const int32_t bone = slot ? inv.call<int32_t>(N::ENTITY::GET_ENTITY_BONE_INDEX_BY_NAME, slot->view.ped, PhotoJoaat32(kHandBones[hand]))
+                              : -1;
+    if (state == rage::ped_spawn::State::Ready && bone >= 0) {
+        (void)inv.invoke_void(N::ENTITY::SET_ENTITY_COLLISION, object, false, false, false);
+        (void)inv.invoke_void(N::ENTITY::ATTACH_ENTITY_TO_ENTITY, object, slot->view.ped, bone, vise::Vec3{ 0.07f, 0.0f, 0.0f },
+                              vise::Vec3{ -1.5708f, 0.0f, 0.0f }, false, false, false, true, int32_t{ 2 });
+        slot->held[hand] = { item, object };
+        return kShowSec;
+    }
+    if (state == rage::ped_spawn::State::Ready) {
+        DeleteItem(host, object);
+    }
+    if (slot) {
+        slot->view.hands[hand] = 0;
+        notice_ = "THE GAME REFUSED THE ITEM";
+    }
+    return 0.0f;
+}
+
+float StudioCast::StepHands(const vise_host_api_v1* host, Slot& slot) {
+    float seconds = 0.0f;
+    for (const int hand : { kRight, kLeft }) {
+        const auto h = static_cast<std::size_t>(hand);
+        Held& held = slot.held[h];
+        const int wanted = slot.view.hands[h];
+        if (held.item != wanted && held.item != 0) {
+            DeleteItem(host, held.object);
+            held = {};
+            seconds = kShowSec;
+        }
+        if (wanted == 0 || held.item != 0 || making_.item != 0) {
+            continue;
+        }
+        const vise::Vec3 at = vise::game::Entity(host, slot.view.ped).coords(true);
+        if (spawner.requestWeapon(PhotoJoaat32(kHandItems[static_cast<std::size_t>(wanted)].preset), { at.x, at.y, at.z + kMakeAboveM })) {
+            making_.item = wanted;
+            making_.hand = hand;
+            making_.ped = slot.view.ped;
+        } else {
+            slot.view.hands[h] = 0;
+            notice_ = "ITEMS NOT AVAILABLE";
+        }
+    }
+    return seconds;
+}
+
+bool StudioCast::OpenFingers(const vise_host_api_v1* host, Slot& slot) noexcept {
+    const bool was = slot.gripping && slot.view.ped.valid();
+    slot.gripping = false;
+    if (was) {
+        (void)NativeInvoker(host).invoke_void(N::ENTITY::STOP_ENTITY_ANIM, slot.view.ped, PhotoJoaat32(kGrip.dict),
+                                              PhotoJoaat32(kGrip.name), 0.0f);
+    }
+    return was;
+}
+
+// Closes the fingers on what the hands hold, except in a pose that does it already.
+bool StudioCast::StepGrip(const vise_host_api_v1* host, const Env& env, Slot& slot) {
+    const NativeInvoker inv(host);
+    const bool holds = slot.held[kRight].item != 0 || slot.held[kLeft].item != 0;
+    if (!holds || kPoses[static_cast<std::size_t>(slot.posePlaying)].grips) {
+        return OpenFingers(host, slot);
+    }
+    // A change of the pose also opens the hands: close them again after it.
+    if (slot.poseDirty || slot.poseWaitSec > 0.0f || (slot.gripping && !env.running) || PlaysClip(inv, slot.view.ped, kGrip) ||
+        !FileReady(host, PhotoJoaat32(kGrip.dict))) {
+        return false;
+    }
+    PlayStill(inv, slot.view.ped, kGrip, true);
+    const bool first = !slot.gripping;
+    slot.gripping = true;
+    return first;
+}
+
+void StudioCast::EmptyHands(const vise_host_api_v1* host, Slot& slot) noexcept {
+    (void)OpenFingers(host, slot);
+    for (Held& held : slot.held) {
+        if (held.item != 0) {
+            DeleteItem(host, held.object);
+        }
+        held = {};
+    }
 }
 
 float StudioCast::StepLookAt(const vise_host_api_v1* host, const Env& env, Slot& slot) noexcept {
@@ -463,11 +679,7 @@ bool StudioCast::StepFace(const vise_host_api_v1* host, const Env& env, Slot& sl
             slot.clip = nullptr; // the neutral clip ran: the game has its face back
             return false;
         }
-    } else if (!inv.call<bool>(N::STREAMING::HAS_ANIM_DICT_LOADED, dict)) {
-        if (std::find(dicts_.begin(), dicts_.end(), dict) == dicts_.end()) {
-            dicts_.push_back(dict);
-        }
-        (void)inv.invoke_void(N::STREAMING::REQUEST_ANIM_DICT, dict);
+    } else if (!FileReady(host, dict)) {
         slot.clipSec += env.dt;
         if (slot.clipSec > kFileTimeoutSec) {
             slot.clip = nullptr;
@@ -515,6 +727,10 @@ float StudioCast::StepCast(const vise_host_api_v1* host, const Env& env) {
             slot.phaseSec = 0.0f;
         };
         if (slot.phase == Phase::Loading) {
+            if (!slot.view.modelName.empty() && !inv.call<bool>(N::STREAMING::IS_MODEL_A_PED, slot.view.model)) {
+                fail("NO SUCH PERSON");
+                continue;
+            }
             slot.modelHeld = true;
             if (inv.call<bool>(N::STREAMING::HAS_MODEL_LOADED, slot.view.model)) {
                 enter(Phase::Queued);
@@ -588,8 +804,9 @@ void StudioCast::Release(const vise_host_api_v1* host) {
         if (character_.lookAtActive) {
             (void)inv.invoke_void(N::TASK::TASK_CLEAR_LOOK_AT, character_.view.ped);
         }
-        StopPose(inv, character_.view.ped, character_.posePlaying);
+        StopPose(inv, character_.view.ped, character_.posePlaying, character_.poseWaitSec > 0.0f);
         StepMarks(host, character_, 0u);
+        EmptyHands(host, character_);
         const s6::world::FaceClip& neutral = kFaces[0].male;
         if (character_.clip && inv.call<bool>(N::STREAMING::HAS_ANIM_DICT_LOADED, PhotoJoaat32(neutral.dict))) {
             (void)inv.invoke_void(N::PED::PLAY_FACIAL_ANIM, character_.view.ped, PhotoJoaat32(neutral.name),
@@ -606,6 +823,7 @@ void StudioCast::Release(const vise_host_api_v1* host) {
         Drop(host, slot);
     }
     cast_.clear();
+    making_.ped = {};
     for (const uint32_t dict : dicts_) {
         (void)inv.invoke_void(N::STREAMING::REMOVE_ANIM_DICT, dict);
     }

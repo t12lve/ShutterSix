@@ -124,6 +124,10 @@ struct State {
     int32_t castFace[kMaxCastRows]{};
     uint32_t characterMarks = 0;
     uint32_t castMarks[kMaxCastRows]{};
+    int32_t characterRightHand = 0;
+    int32_t characterLeftHand = 0;
+    int32_t castRightHand[kMaxCastRows]{};
+    int32_t castLeftHand[kMaxCastRows]{};
 };
 
 enum class Cmd : int32_t {
@@ -216,6 +220,8 @@ inline State FromViewModel(const s6::ui::RangefinderViewModel& vm) {
     s.characterPose = vm.characterPose;
     s.characterFace = vm.characterFace;
     s.characterMarks = vm.characterMarks;
+    s.characterRightHand = vm.characterRightHand;
+    s.characterLeftHand = vm.characterLeftHand;
     s.castCount = (std::min)(static_cast<int32_t>(vm.cast.size()), kMaxCastRows);
     for (int32_t i = 0; i < s.castCount; ++i) {
         const s6::ui::CastMemberUi& member = vm.cast[static_cast<size_t>(i)];
@@ -223,6 +229,8 @@ inline State FromViewModel(const s6::ui::RangefinderViewModel& vm) {
         s.castPose[i] = member.pose;
         s.castFace[i] = member.face;
         s.castMarks[i] = member.marks;
+        s.castRightHand[i] = member.rightHand;
+        s.castLeftHand[i] = member.leftHand;
     }
     return s;
 }
@@ -255,9 +263,11 @@ inline void ToViewModel(const State& s, s6::ui::RangefinderViewModel& vm) {
     vm.characterPose = s.characterPose;
     vm.characterFace = s.characterFace;
     vm.characterMarks = s.characterMarks;
+    vm.characterRightHand = s.characterRightHand;
+    vm.characterLeftHand = s.characterLeftHand;
     vm.cast.clear();
     for (int32_t i = 0; i < std::clamp(s.castCount, 0, kMaxCastRows); ++i) {
-        vm.cast.push_back({ s.castNames[i], s.castPose[i], s.castFace[i], s.castMarks[i] });
+        vm.cast.push_back({ s.castNames[i], s.castPose[i], s.castFace[i], s.castMarks[i], s.castRightHand[i], s.castLeftHand[i] });
     }
 }
 

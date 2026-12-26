@@ -1238,6 +1238,12 @@ void RenderPeopleTab(RangefinderViewModel& vm,
     uint32_t marks = actor < 0 ? vm.characterMarks : vm.cast[static_cast<std::size_t>(actor)].marks;
     ImGui::TextUnformatted("Face Marks");
     if (PickMarks(marks)) studio(StudioOp::Marks, actor, static_cast<int>(marks));
+    int right = actor < 0 ? vm.characterRightHand : vm.cast[static_cast<std::size_t>(actor)].rightHand;
+    int left = actor < 0 ? vm.characterLeftHand : vm.cast[static_cast<std::size_t>(actor)].leftHand;
+    ImGui::TextUnformatted("Right Hand");
+    if (PickFrom("##studio_right", s6::world::kHandItems, right)) studio(StudioOp::RightHand, actor, right);
+    ImGui::TextUnformatted("Left Hand");
+    if (PickFrom("##studio_left", s6::world::kHandItems, left)) studio(StudioOp::LeftHand, actor, left);
     if (ImGui::Button("Left", ImVec2(quarterW, 0.0f))) studio(StudioOp::Move, actor, 0, -0.25f);
     ImGui::SameLine();
     if (ImGui::Button("Right", ImVec2(quarterW, 0.0f))) studio(StudioOp::Move, actor, 0, 0.25f);
@@ -1257,11 +1263,11 @@ void RenderPeopleTab(RangefinderViewModel& vm,
     if (ImGui::IsItemHovered()) ImGui::SetTooltip("Stops looking at the camera and returns the gaze to normal.");
     ImGui::BeginDisabled(castCount == 0);
     if (ImGui::Button("Apply to Everyone", ImVec2(availW, 0.0f))) studio(StudioOp::Everyone, actor);
-    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Everyone takes the pose, the expression and the face marks of the selected person.");
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Everyone takes the pose, the expression, the face marks and the hand items of the selected person.");
     if (ConfirmButton("cast_clear", "Clear Cast", "Clear for Good?", ImVec2(availW, 0.0f))) studio(StudioOp::Clear, -1);
     ImGui::EndDisabled();
     ImGui::PushStyleColor(ImGuiCol_Text, Palette::kInkMuted);
-    ImGui::TextWrapped("Poses and people stay while FreeCam or Photo Mode is open, and 10 seconds more. 8 people at most.");
+    ImGui::TextWrapped("Poses and people stay while FreeCam or Photo Mode is open, and 10 seconds more (3 for an Action of your character). 8 people at most.");
     ImGui::PopStyleColor();
 
     DrawSectionHeader("Actor Basics", scale);

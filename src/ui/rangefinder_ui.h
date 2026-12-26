@@ -61,6 +61,8 @@ struct CastMemberUi {
     int pose = 0;
     int face = 0;
     uint32_t marks = 0u;
+    int rightHand = 0; // s6::world::kHandItems
+    int leftHand = 0;
 };
 
 struct RangefinderViewModel {
@@ -210,6 +212,8 @@ struct RangefinderViewModel {
     int characterPose = 0; // s6::world::kPoses
     int characterFace = 0; // s6::world::kFaces
     uint32_t characterMarks = 0u; // s6::world::kMarks, one bit for each
+    int characterRightHand = 0; // s6::world::kHandItems
+    int characterLeftHand = 0;
     std::vector<CastMemberUi> cast;
 
     // ShutterSix Stage: walls and lights around a subject
@@ -268,9 +272,11 @@ enum class StudioOp : int32_t {
     Remove,
     Clear,
     Stage,      // value = s6::world::kSituations
-    Everyone,   // the pose, the expression and the marks of the actor go to all. New values go last: the number crosses DLLs
+    Everyone,   // the pose, the expression, the marks and the hand items of the actor go to all. New values go last: the number crosses DLLs
     LookAtCamera, // value != 0 aims head/eyes at current camera position, value == 0 clears look-at
     Marks,      // value = s6::world::kMarks, one bit for each, 0 = clean
+    RightHand,  // value = s6::world::kHandItems
+    LeftHand,
 };
 
 struct RangefinderCallbacks {

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
-// Poses, expressions and face marks of the character, and the peds that ShutterSix adds for a picture.
+// Poses, expressions, face marks and hand items of the character, and the peds that ShutterSix adds for a picture.
 // They live while FreeCam or native Photo Mode is open, plus kLingerSec: opening Photo Mode closes FreeCam.
 // Only peds created here are ever deleted.
 
@@ -9,8 +9,10 @@
 #include "pose_catalog.h"
 #include "../rage/vise_sdk.h"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
+#include <string>
 #include <vector>
 
 namespace vc {
@@ -68,18 +70,24 @@ public:
         float dt = 0.0f;
     };
 
-    // Ped creation, replaced by the tests.
+    // Creation of peds and of weapons, replaced by the tests.
     struct Spawner {
         bool (*request)(uint64_t, const vise::Vec3&, float) noexcept = &rage::ped_spawn::Request;
         rage::ped_spawn::State (*poll)(vise::NativeHandle&) noexcept = &rage::ped_spawn::Poll;
+        bool (*requestWeapon)(uint32_t, const vise::Vec3&) noexcept = &rage::ped_spawn::RequestWeapon;
+        rage::ped_spawn::State (*pollWeapon)(vise::NativeHandle&) noexcept = &rage::ped_spawn::PollWeapon;
     };
+
+    enum Hand : int { kRight, kLeft };
 
     struct Actor {
         vise::NativeHandle ped{};
         uint64_t model = 0u;
+        std::string modelName; // only for a model that is not in s6::world::kPedModels
         int pose = 0; // s6::world::kPoses
         int face = 0; // s6::world::kFaces
         uint32_t marks = 0u; // s6::world::kMarks, one bit for each
+        std::array<int, 2> hands{}; // by Hand, s6::world::kHandItems
         vise::Vec3 pos{};         // cast only: the session knows where the character stands
         float headingRad = 0.0f;
     };
@@ -88,12 +96,13 @@ public:
     const char* SetPose(int actor, int pose) noexcept;
     const char* SetFace(int actor, int face) noexcept;
     const char* SetMarks(int actor, uint32_t marks) noexcept; // the whole set, 0 = clean
+    const char* SetHand(int actor, int hand, int item) noexcept;
     const char* CopyToEveryone(int actor) noexcept;
     const char* TurnTo(int actor, float headingRad) noexcept;
     const char* SetLookAtCamera(int actor, const vise::Vec3& target) noexcept;
     const char* ClearLookAt(int actor) noexcept;
     const char* Move(int actor, const vise::Vec3& by, float turnRad) noexcept;
-    // Model, place, pose, face and marks. The ped stands on the ground there, at most 2 m higher or lower.
+    // Model, place, pose, face, marks and hand items. The ped stands on the ground there, at most 2 m higher or lower.
     // fromAbove: whatever the height, for a place in front of the camera.
     const char* Add(const Actor& wanted, bool fromAbove = false);
     const char* Remove(int actor) noexcept;
@@ -112,6 +121,11 @@ public:
 private:
     enum class Phase : uint8_t { Loading, Queued, Creating, Live, Leaving };
 
+    struct Held {
+        int item = 0; // s6::world::kHandItems
+        vise::NativeHandle object{};
+    };
+
     struct Slot {
         Actor view{};
         Phase phase = Phase::Live;
@@ -126,6 +140,9 @@ private:
         int posePlaying = 0; // what the ped does, view.pose is what the user wants
         float poseWaitSec = 0.0f; // > 0: that pose has not begun yet
         bool poseClearing = false; // cleared the old pose on a running tick; start the new one on the next running tick
+        float poseFileSec = 0.0f;  // since we asked for the file of a frozen pose
+        std::array<Held, 2> held{}; // by Hand
+        bool gripping = false;     // the fingers are closed on it
         float phaseSec = 0.0f;
         const s6::world::FaceClip* clip = nullptr; // nullptr = we leave the face alone
         bool faceDirty = false;
@@ -142,6 +159,13 @@ private:
     const char* Refusal(int actor) noexcept;
     float StepSlot(const vise_host_api_v1* host, const Env& env, Slot& slot);
     float StepLookAt(const vise_host_api_v1* host, const Env& env, Slot& slot) noexcept;
+    float StepPose(const vise_host_api_v1* host, const Env& env, Slot& slot);
+    bool FileReady(const vise_host_api_v1* host, uint32_t dict); // asks for it, and gives it back at the end
+    float StepMaking(const vise_host_api_v1* host, const Env& env);
+    float StepHands(const vise_host_api_v1* host, Slot& slot);
+    bool StepGrip(const vise_host_api_v1* host, const Env& env, Slot& slot);
+    static bool OpenFingers(const vise_host_api_v1* host, Slot& slot) noexcept;
+    static void EmptyHands(const vise_host_api_v1* host, Slot& slot) noexcept;
     static void StepMarks(const vise_host_api_v1* host, Slot& slot, uint32_t wanted) noexcept;
     bool StepFace(const vise_host_api_v1* host, const Env& env, Slot& slot);
     float StepCast(const vise_host_api_v1* host, const Env& env);
@@ -153,7 +177,13 @@ private:
     Env last_{};
     Slot character_{};
     std::vector<Slot> cast_;
-    std::vector<uint32_t> dicts_; // facial files that we asked the game for
+    std::vector<uint32_t> dicts_; // files of animations that we asked the game for
+    struct {                      // the weapon that the game makes now, for this hand of this ped
+        int item = 0;             // 0 = none
+        int hand = kRight;
+        vise::NativeHandle ped{}; // not valid: nobody waits for it any more
+        float sec = 0.0f;
+    } making_;
     bool orphan_ = false;         // a creation we gave up on: delete its ped if it comes
     uint64_t orphanModel_ = 0u;
     float closedSec_ = 0.0f;

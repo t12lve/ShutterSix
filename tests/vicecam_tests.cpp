@@ -25,6 +25,7 @@
 #include "tick_arbiter.h"
 #include "ui/drawer_state.h"
 #include "waypoints.h"
+#include "world/ped_catalog.h"
 #include "world/scene_preset.h"
 
 #include <intrin.h>
@@ -533,6 +534,13 @@ struct MockWorld {
     uint32_t scenarioCells = 0u;
     std::vector<uint32_t> damagePacks; // on any ped
     int damageCalls = 0;
+    uint32_t still = 0u; // clip that the last ped holds, and the one on top of it for the hands
+    uint32_t grip = 0u;
+    int stillCalls = 0;
+    int gripCalls = 0;
+    bool clipReported = true; // the game reports a clip only some frames after the call
+    float stillSpeed = -1.0f;
+    std::vector<int32_t> attachedTo; // bones
     int clearTasksCalls = 0;
     bool filesLoaded = true; // models and animation files
     int faceCalls = 0;
@@ -707,6 +715,42 @@ vise_status_t VISE_CALL MockInvokeNative(void* user, uint64_t hash, vise_native_
         else std::erase(m->damagePacks, pack);
         return VISE_OK;
     }
+    if (hash == 0xB818030E885E113Aull) { // PLAY_ENTITY_SCRIPTED_ANIM
+        const auto* desc = reinterpret_cast<const uint8_t*>(static_cast<uintptr_t>(ctx->args[2]));
+        uint32_t clip = 0u;
+        uint64_t flags = 0u;
+        std::memcpy(&clip, desc + 0x0C, sizeof(clip));
+        std::memcpy(&flags, desc + 0x38, sizeof(flags));
+        std::memcpy(&m->stillSpeed, desc + 0x14, sizeof(m->stillSpeed));
+        const bool over = (flags & 32u) != 0u;
+        (over ? m->grip : m->still) = clip;
+        ++(over ? m->gripCalls : m->stillCalls);
+        return VISE_OK;
+    }
+    if (hash == N::ENTITY::IS_ENTITY_PLAYING_ANIM) {
+        const uint32_t clip = static_cast<uint32_t>(ctx->args[3]);
+        ctx->return_count = 1u;
+        ctx->returns[0] = m->clipReported && clip != 0u && (clip == m->still || clip == m->grip) ? 1u : 0u;
+        return VISE_OK;
+    }
+    if (hash == N::ENTITY::STOP_ENTITY_ANIM) {
+        m->grip = 0u;
+        return VISE_OK;
+    }
+    if (hash == N::ENTITY::GET_ENTITY_BONE_INDEX_BY_NAME) {
+        ctx->return_count = 1u;
+        ctx->returns[0] = static_cast<uint32_t>(ctx->args[2]) == s6::optics::PhotoJoaat32("PH_R_HAND") ? 386u : 161u;
+        return VISE_OK;
+    }
+    if (hash == N::ENTITY::ATTACH_ENTITY_TO_ENTITY) {
+        m->attachedTo.push_back(static_cast<int32_t>(ctx->args[4]));
+        return VISE_OK;
+    }
+    if (hash == N::STREAMING::IS_MODEL_A_PED) {
+        ctx->return_count = 1u;
+        ctx->returns[0] = ctx->args[0] == vise::game::model_hash64("a_ped_00") ? 1u : 0u;
+        return VISE_OK;
+    }
     if (hash == 0xEDD6EAB0ADB4ABC9ull) { // TASK_START_SCENARIO_IN_PLACE_HASH
         ++m->scenarioCalls;
         m->scenarioCells = ctx->arg_count;
@@ -733,6 +777,7 @@ vise_status_t VISE_CALL MockInvokeNative(void* user, uint64_t hash, vise_native_
     if (hash == N::TASK::CLEAR_PED_TASKS_IMMEDIATELY) {
         ++m->clearTasksCalls;
         m->scenario = 0u;
+        m->still = m->grip = 0u;
         return VISE_OK;
     }
     if (hash == N::TASK::TASK_LOOK_AT_ENTITY) {
@@ -1257,6 +1302,41 @@ void TestFrameSkip() {
     CHECK(Near(world.lastTimeScale, 0.0001f));
 }
 
+// The game's side of a weapon creation.
+struct FakeArmory {
+    static inline MockWorld* world = nullptr;
+    static inline uint32_t preset = 0u; // 0 = nothing asked
+    static inline int requests = 0;
+    static inline bool answers = true;
+
+    static bool Request(uint32_t wanted, const vise::Vec3&) noexcept {
+        if (preset != 0u) {
+            return false;
+        }
+        preset = wanted;
+        ++requests;
+        return true;
+    }
+    static vc::rage::ped_spawn::State Poll(vise::NativeHandle& out) noexcept {
+        using vc::rage::ped_spawn::State;
+        if (preset == 0u || !answers) {
+            return preset == 0u ? State::Idle : State::Waiting;
+        }
+        MockWorld::Prop weapon{};
+        weapon.handle = out = { 0x900u + static_cast<uint64_t>(requests), 9u };
+        weapon.model = preset;
+        world->props.push_back(weapon);
+        preset = 0u;
+        return State::Ready;
+    }
+    static void Reset(MockWorld& w) {
+        world = &w;
+        preset = 0u;
+        requests = 0;
+        answers = true;
+    }
+};
+
 // The game's side of a ped creation.
 struct FakeSpawner {
     static inline MockWorld* world = nullptr;
@@ -1293,7 +1373,8 @@ struct FakeSpawner {
         requests = 0;
         ticksLeft = 0;
         pending = false;
-        return { &Request, &Poll };
+        FakeArmory::Reset(w);
+        return { &Request, &Poll, &FakeArmory::Request, &FakeArmory::Poll };
     }
 };
 
@@ -3991,10 +4072,12 @@ struct FakeScriptGame {
     uint8_t* image = nullptr;
     vise_host_api_v1 host{};
     int asked = 0;
+    vise_native_ctx_v1 last{}; // the last call
 
     static vise_status_t VISE_CALL Invoke(void* ctx, uint64_t, vise_native_ctx_v1* call) {
         auto& game = *static_cast<FakeScriptGame*>(ctx);
         ++game.asked;
+        game.last = *call;
         game.task[0x12] = 0u;
         call->returns[0] = reinterpret_cast<uint64_t>(game.task);
         call->return_count = 1u;
@@ -4093,6 +4176,164 @@ void TestCreationOutlivesScripts() {
     game.task[0x12] = 5u;
     game.Run(41u, 13.8, true, true);
     CHECK(ps::PollObject() == ps::State::Ready && !ps::Waiting());
+
+    // A weapon does not wait for an object of the Stage. The preset is in the description, the token is last.
+    CHECK(ps::RequestObject(1u, {}) && ps::RequestWeapon(0xABCD1234u, { 1.0f, 2.0f, 3.0f }) && !ps::RequestWeapon(1u, {}));
+    game.Run(41u, 13.9);
+    CHECK(game.asked == 6 && game.last.arg_count == 20u && game.last.args[2] == 0xABCD123400000000ull && game.last.args[19] == 12u);
+    game.task[0x12] = 5u;
+    const vise::NativeHandle made{ 0x55u, 0x66u };
+    std::memcpy(game.task + 0x28, &made, sizeof(made));
+    game.Run(41u, 14.0);
+    vise::NativeHandle weapon{};
+    CHECK(ps::PollWeapon(weapon) == ps::State::Ready && weapon.lo == made.lo && weapon.hi == made.hi);
+    CHECK(ps::PollObject() == ps::State::Ready && !ps::Waiting());
+}
+
+// A movement held still, and things in the hands.
+void TestActionsAndHandItems() {
+    namespace W = s6::world;
+    using s6::optics::PhotoJoaat32;
+    MockWorld world{};
+    world.npcExists = true;
+    vise_host_api_v1 host{};
+    host.size = sizeof(host);
+    host.abi_major = VISE_ABI_MAJOR;
+    host.abi_minor = VISE_ABI_MINOR;
+    host.ctx = &world;
+    host.query_capability = &MockQueryCap;
+    host.invoke_native = &MockInvokeNative;
+    vc::StudioCast studio;
+    studio.spawner = FakeSpawner::Reset(world);
+    using Cast = vc::StudioCast;
+    constexpr int kMe = Cast::kCharacter;
+    Cast::Env env{};
+    env.dt = 0.1f;
+    env.open = true;
+    env.character = world.pedHandle;
+    const auto run = [&](int ticks) {
+        float seconds = 0.0f;
+        for (int i = 0; i < ticks; ++i) seconds = (std::max)(seconds, studio.Step(&host, env));
+        return seconds;
+    };
+    (void)run(1);
+    const int dive = W::FindPose("dive_side");
+    const int aim = W::FindPose("aim");
+    const int crossed = W::FindPose("arms_crossed");
+    const int pistol = W::FindHandItem("pistol");
+    const int bat = W::FindHandItem("bat");
+    CHECK(dive > 0 && aim > 0 && pistol > 0 && bat > 0 && W::FindHandItem("none") == 0 && W::FindHandItem("nope") == -1);
+    for (const W::Pose& p : W::kPoses) CHECK(p.scenario == nullptr || p.clip.dict == nullptr); // one or the other
+
+    // An action waits for its file while the old pose stays, then holds still.
+    CHECK(studio.SetPose(kMe, crossed) == nullptr);
+    (void)run(3);
+    world.filesLoaded = false;
+    CHECK(studio.SetPose(kMe, dive) == nullptr);
+    CHECK(run(3) == 0.0f && world.stillCalls == 0 && world.scenario == PhotoJoaat32("stand_armscrossed"));
+    world.filesLoaded = true;
+    CHECK(run(3) > 0.0f && world.stillCalls == 1 && world.scenario == 0u);
+    CHECK(world.still == PhotoJoaat32("start_fwd_45") && world.stillSpeed == 0.0f);
+    CHECK(run(20) == 0.0f && world.stillCalls == 1);
+    CHECK(studio.SetPose(kMe, crossed) == nullptr); // and back to an ordinary pose
+    (void)run(3);
+    CHECK(world.still == 0u && world.scenario == PhotoJoaat32("stand_armscrossed"));
+    // A file that never comes ends the wait.
+    world.filesLoaded = false;
+    CHECK(studio.SetPose(kMe, dive) == nullptr);
+    (void)run(60);
+    CHECK(studio.TakeNotice() != nullptr && studio.Character().pose == 0 && world.scenario == 0u);
+    world.filesLoaded = true;
+    // The character does not hang in the air for 10 s after FreeCam. An ordinary pose stays as long as before.
+    CHECK(studio.SetPose(kMe, dive) == nullptr);
+    (void)run(3);
+    env.open = false;
+    (void)run(28);
+    CHECK(world.still != 0u);
+    (void)run(5);
+    CHECK(world.still == 0u && studio.Character().pose == 0);
+    env.open = true;
+    (void)run(1);
+
+    // Stopped before the game reports it: it must not start later and hold the character for ever.
+    world.clipReported = false;
+    CHECK(studio.SetPose(kMe, dive) == nullptr);
+    (void)run(2);
+    CHECK(world.still != 0u && studio.SetPose(kMe, 0) == nullptr);
+    (void)run(2);
+    CHECK(world.still == 0u);
+    world.clipReported = true;
+
+    // Two weapons, one creation at a time, each on its own hand. The fingers close.
+    CHECK(studio.SetHand(kMe, 2, pistol) != nullptr && studio.SetHand(kMe, Cast::kRight, W::kHandItemCount) != nullptr);
+    CHECK(studio.SetHand(kMe, Cast::kRight, pistol) == nullptr && studio.SetHand(kMe, Cast::kLeft, pistol) == nullptr);
+    (void)run(1);
+    CHECK(FakeArmory::requests == 1);
+    (void)run(5);
+    CHECK(world.props.size() == 2u && world.attachedTo == (std::vector<int32_t>{ 386, 161 }));
+    CHECK(world.props[0].model == PhotoJoaat32("weaponpreset_pistol_polymer_standard") && !world.props[0].solid);
+    CHECK(world.grip == PhotoJoaat32("fist") && world.gripCalls == 1);
+    CHECK(run(10) == 0.0f && FakeArmory::requests == 2);
+    // A new pose opens the hands: closed again. A pose that grips needs no help.
+    CHECK(studio.SetPose(kMe, dive) == nullptr);
+    (void)run(5);
+    CHECK(world.still == PhotoJoaat32("start_fwd_45") && world.grip != 0u && world.props.size() == 2u);
+    CHECK(studio.SetPose(kMe, aim) == nullptr);
+    (void)run(5);
+    CHECK(world.still == PhotoJoaat32("aim_def_front") && world.grip == 0u);
+    // Another item takes the place of the first, and nothing stays behind.
+    CHECK(studio.SetHand(kMe, Cast::kLeft, bat) == nullptr);
+    (void)run(5);
+    CHECK(world.props.size() == 2u && world.props[1].model == PhotoJoaat32("weaponpreset_melee_bat_wood"));
+    CHECK(studio.SetHand(kMe, Cast::kLeft, 0) == nullptr && studio.SetHand(kMe, Cast::kRight, 0) == nullptr);
+    (void)run(2);
+    CHECK(world.props.empty());
+
+    // Someone who leaves takes the weapon along, also one that the game still makes.
+    Cast::Actor ped{};
+    ped.model = vise::game::model_hash64("a_ped_00");
+    ped.modelName = "a_ped_00";
+    ped.pos = { 1.0f, 2.0f, world.groundZResult + 1.0f };
+    ped.hands = { pistol, 0 };
+    CHECK(studio.Add(ped) == nullptr);
+    (void)run(6);
+    CHECK(studio.Cast().size() == 1u && world.props.size() == 1u && studio.Cast()[0].modelName == "a_ped_00");
+    CHECK(studio.CopyToEveryone(0) == nullptr && studio.Character().hands == ped.hands);
+    (void)run(4);
+    CHECK(world.props.size() == 2u);
+    CHECK(studio.Remove(0) == nullptr);
+    (void)run(1);
+    CHECK(world.props.size() == 1u);
+    CHECK(studio.Add(ped) == nullptr);
+    FakeArmory::answers = false;
+    (void)run(5);
+    CHECK(FakeArmory::preset != 0u && studio.Remove(0) == nullptr);
+    (void)run(2);
+    FakeArmory::answers = true;
+    (void)run(2);
+    CHECK(world.props.size() == 1u && FakeArmory::preset == 0u);
+    CHECK(world.grip != 0u && world.still == 0u);
+    env.cutscene = true;
+    (void)run(1);
+    CHECK(world.props.empty() && studio.Character().hands[0] == 0);
+    CHECK(world.grip == 0u); // the fingers do not stay closed on nothing
+    env.cutscene = false;
+    (void)run(1);
+    // No answer: the hand is empty again and says why. The late weapon goes away.
+    FakeArmory::answers = false;
+    CHECK(studio.SetHand(kMe, Cast::kRight, bat) == nullptr);
+    (void)run(110);
+    CHECK(studio.TakeNotice() != nullptr && studio.Character().hands[0] == 0);
+    FakeArmory::answers = true;
+    (void)run(2);
+    CHECK(world.props.empty());
+    // A name that is not a person is refused before the game loads it.
+    ped.model = 0x77u;
+    ped.modelName = "a_car";
+    CHECK(studio.Add(ped) == nullptr);
+    (void)run(1);
+    CHECK(studio.Cast().empty() && studio.TakeNotice() != nullptr);
+    CHECK(W::IsModelName("s_m_x_aa_clubdj_00") && !W::IsModelName("") && !W::IsModelName("A b") && !W::IsModelName("../x"));
 }
 
 int g_fakeViseCalls = 0;
@@ -4263,6 +4504,7 @@ int main() {
     TestRageCamSession();
     TestFrameSkip();
     TestStudioCast();
+    TestActionsAndHandItems();
     TestRealBoxWalls();
     TestMaterial();
     TestShadowLight();

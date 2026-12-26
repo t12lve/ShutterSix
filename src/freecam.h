@@ -146,7 +146,9 @@ void CopyPoseToEveryone(int actor); // the pose and the expression of that actor
 void TurnToCamera(int actor);
 void LookAtCamera(int actor, bool enable);
 void MoveActor(int actor, float right, float forward, float turnDeg); // metres, as the camera sees them
+void SetHandItem(int actor, int hand, int item); // StudioCast::Hand, s6::world::kHandItems, 0 = empty
 void AddPed(int model, bool atCamera); // s6::world::kPedModels. In front of the camera, or beside the character
+void AddPedModel(const std::string& name, bool atCamera); // any person of the game, see s6::world::IsModelName
 void RemovePed(int actor);
 void ClearCast();
 bool StageSituation(int index); // s6::world::kSituations

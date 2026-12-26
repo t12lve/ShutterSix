@@ -205,13 +205,15 @@ json CastJson(const vc::SessionSnapshot& snap) {
     for (const vc::StudioCast::Actor& a : snap.cast) {
         cast.push_back({
             { "index", cast.size() },
-            { "model", PedModelId(a.model) },
+            { "model", a.modelName.empty() ? PedModelId(a.model) : a.modelName.c_str() },
             { "ready", a.ped.valid() },
             { "pos", { a.pos.x, a.pos.y, a.pos.z } },
             { "heading_deg", vc::WrapDeg(vc::RadToDeg(a.headingRad)) },
             { "pose", s6::world::kPoses[static_cast<size_t>(a.pose)].id },
             { "face", s6::world::kFaces[static_cast<size_t>(a.face)].id },
             { "marks", s6::world::MarkIds(a.marks) },
+            { "right_hand", s6::world::kHandItems[static_cast<size_t>(a.hands[vc::StudioCast::kRight])].id },
+            { "left_hand", s6::world::kHandItems[static_cast<size_t>(a.hands[vc::StudioCast::kLeft])].id },
         });
     }
     return cast;
@@ -289,6 +291,8 @@ json BuildStateJson() {
             { "pose", s6::world::kPoses[static_cast<size_t>(snap.character.pose)].id },
             { "face", s6::world::kFaces[static_cast<size_t>(snap.character.face)].id },
             { "marks", s6::world::MarkIds(snap.character.marks) },
+            { "right_hand", s6::world::kHandItems[static_cast<size_t>(snap.character.hands[vc::StudioCast::kRight])].id },
+            { "left_hand", s6::world::kHandItems[static_cast<size_t>(snap.character.hands[vc::StudioCast::kLeft])].id },
         } },
         { "cast", CastJson(snap) },
         { "time", {
@@ -1067,6 +1071,25 @@ json HandleSetActor(const json& args) {
     if (args.contains("marks") && !s6::world::FindMarks(args["marks"].get<std::vector<std::string>>(), marks)) {
         throw std::runtime_error("unknown mark");
     }
+    constexpr std::array<const char*, 2> kHands = { "right_hand", "left_hand" }; // by StudioCast::Hand
+    std::array<int, 2> items{};
+    for (size_t hand = 0; hand < kHands.size(); ++hand) {
+        items[hand] = args.contains(kHands[hand]) ? s6::world::FindHandItem(args[kHands[hand]].get<std::string>()) : 0;
+        if (items[hand] < 0) throw std::runtime_error("unknown hand item");
+    }
+    const std::string anyModel = args.contains("add_ped_model") ? args["add_ped_model"].get<std::string>() : std::string{};
+    if (args.contains("add_ped_model") && !s6::world::IsModelName(anyModel)) {
+        throw std::runtime_error("add_ped_model takes the name of a ped model, in lower case");
+    }
+    const auto known = [&args](const char* key, auto find, const char* error) {
+        const int found = args.contains(key) ? find(args[key].get<std::string>()) : 0;
+        if (found < 0) throw std::runtime_error(error);
+        return found;
+    };
+    const int pedModel = known("add_ped", s6::world::FindPedModel, "unknown ped model");
+    const int pose = known("pose", s6::world::FindPose, "unknown pose");
+    const int face = known("face", s6::world::FindFace, "unknown face");
+    const int actor = args.value("actor", vc::StudioCast::kCharacter);
     if (args.contains("headlights")) {
         const auto state = args["headlights"].is_string()
             ? s6::world::FindHeadlights(args["headlights"].get<std::string>())
@@ -1112,23 +1135,22 @@ json HandleSetActor(const json& args) {
         vc::FreeCam::ClearCast();
     }
     if (args.contains("add_ped")) {
-        const int model = s6::world::FindPedModel(args["add_ped"].get<std::string>());
-        if (model < 0) throw std::runtime_error("unknown ped model");
-        vc::FreeCam::AddPed(model, args.value("at_camera", true));
+        vc::FreeCam::AddPed(pedModel, args.value("at_camera", true));
     }
-    const int actor = args.value("actor", vc::StudioCast::kCharacter);
+    if (!anyModel.empty()) {
+        vc::FreeCam::AddPedModel(anyModel, args.value("at_camera", true));
+    }
     if (args.contains("pose")) {
-        const int pose = s6::world::FindPose(args["pose"].get<std::string>());
-        if (pose < 0) throw std::runtime_error("unknown pose");
         vc::FreeCam::PlayPose(actor, pose);
     }
     if (args.contains("face")) {
-        const int face = s6::world::FindFace(args["face"].get<std::string>());
-        if (face < 0) throw std::runtime_error("unknown face");
         vc::FreeCam::PlayFace(actor, face);
     }
     if (args.contains("marks")) {
         vc::FreeCam::SetFaceMarks(actor, marks);
+    }
+    for (size_t hand = 0; hand < kHands.size(); ++hand) {
+        if (args.contains(kHands[hand])) vc::FreeCam::SetHandItem(actor, static_cast<int>(hand), items[hand]);
     }
     if (args.contains("move") && args["move"].is_object()) {
         const json& m = args["move"];
@@ -1150,6 +1172,8 @@ json HandleSetActor(const json& args) {
         out["poses"] = CatalogIds(s6::world::kPoses);
         out["faces"] = CatalogIds(s6::world::kFaces);
         out["marks"] = CatalogIds(s6::world::kMarks);
+        out["hand_items"] = CatalogIds(s6::world::kHandItems);
+        out["add_ped_model"] = true; // the command takes any person of the game
         out["ped_models"] = CatalogIds(s6::world::kPedModels);
     }
     return out;

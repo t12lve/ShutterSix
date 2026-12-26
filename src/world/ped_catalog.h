@@ -66,4 +66,14 @@ inline constexpr std::array<PedModel, 37> kPedModels = {{
 inline constexpr int kPedModelCount = static_cast<int>(kPedModels.size());
 inline constexpr int FindPedModel(std::string_view id) noexcept { return FindById(kPedModels, id); }
 
+// A person of the game that is not in the list, by the name of the model.
+inline constexpr bool IsModelName(std::string_view name) noexcept {
+    for (const char c : name) {
+        if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_')) {
+            return false;
+        }
+    }
+    return !name.empty() && name.size() < 64u;
+}
+
 } // namespace s6::world

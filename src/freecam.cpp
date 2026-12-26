@@ -1260,13 +1260,12 @@ void MoveActor(int actor, float right, float forward, float turnDeg) {
     PushStudio([=](StudioCast& studio) { return studio.Move(actor, by, DegToRad(turnDeg)); });
 }
 
-void AddPed(int model, bool atCamera) {
-    if (model < 0 || model >= s6::world::kPedModelCount) {
-        return;
-    }
+void SetHandItem(int actor, int hand, int item) {
+    PushStudio([=](StudioCast& studio) { return studio.SetHand(actor, hand, item); });
+}
+
+static void AddPerson(StudioCast::Actor ped, bool atCamera) {
     const SessionSnapshot snap = GetSnapshot();
-    StudioCast::Actor ped{};
-    ped.model = s6::world::kPedModels[static_cast<size_t>(model)].model;
     if (atCamera) {
         constexpr float kAhead = 2.5f;
         const float yaw = DegToRad(snap.cam.yaw);
@@ -1289,6 +1288,38 @@ void AddPed(int model, bool atCamera) {
         }
         return studio.Add(wanted, atCamera);
     });
+}
+
+void AddPed(int model, bool atCamera) {
+    if (model < 0 || model >= s6::world::kPedModelCount) {
+        return;
+    }
+    StudioCast::Actor ped{};
+    ped.model = s6::world::kPedModels[static_cast<size_t>(model)].model;
+    AddPerson(ped, atCamera);
+}
+
+// A name from the list of the studio, or the name of any person of the game.
+static bool SetModel(StudioCast::Actor& actor, const std::string& name) {
+    if (const int known = s6::world::FindPedModel(name); known >= 0) {
+        actor.model = s6::world::kPedModels[static_cast<size_t>(known)].model;
+        return true;
+    }
+    if (!s6::world::IsModelName(name)) {
+        return false;
+    }
+    actor.model = s6::world::Model(name);
+    const auto listed = std::find_if(s6::world::kPedModels.begin(), s6::world::kPedModels.end(),
+                                     [&](const s6::world::PedModel& m) { return m.model == actor.model; });
+    actor.modelName = listed == s6::world::kPedModels.end() ? name : std::string{};
+    return true;
+}
+
+void AddPedModel(const std::string& name, bool atCamera) {
+    StudioCast::Actor ped{};
+    if (SetModel(ped, name)) {
+        AddPerson(ped, atCamera);
+    }
 }
 
 void RemovePed(int actor) {
@@ -1411,13 +1442,17 @@ static s6::world::Scene CaptureScene() {
     s.playerPose = s6::world::kPoses[static_cast<size_t>(snap.character.pose)].id;
     s.playerFace = s6::world::kFaces[static_cast<size_t>(snap.character.face)].id;
     s.playerMarks = s6::world::MarkIds(snap.character.marks);
+    s.playerRightHand = s6::world::kHandItems[static_cast<size_t>(snap.character.hands[StudioCast::kRight])].id;
+    s.playerLeftHand = s6::world::kHandItems[static_cast<size_t>(snap.character.hands[StudioCast::kLeft])].id;
     for (const StudioCast::Actor& a : snap.cast) {
         const auto model = std::find_if(s6::world::kPedModels.begin(), s6::world::kPedModels.end(),
                                         [&](const s6::world::PedModel& m) { return m.model == a.model; });
-        if (model != s6::world::kPedModels.end()) {
-            s.cast.push_back({ model->id, { a.pos.x, a.pos.y, a.pos.z }, a.headingRad,
+        if (model != s6::world::kPedModels.end() || !a.modelName.empty()) {
+            s.cast.push_back({ model != s6::world::kPedModels.end() ? std::string(model->id) : a.modelName, { a.pos.x, a.pos.y, a.pos.z }, a.headingRad,
                                s6::world::kPoses[static_cast<size_t>(a.pose)].id,
-                               s6::world::kFaces[static_cast<size_t>(a.face)].id, s6::world::MarkIds(a.marks) });
+                               s6::world::kFaces[static_cast<size_t>(a.face)].id, s6::world::MarkIds(a.marks),
+                               s6::world::kHandItems[static_cast<size_t>(a.hands[StudioCast::kRight])].id,
+                               s6::world::kHandItems[static_cast<size_t>(a.hands[StudioCast::kLeft])].id });
         }
     }
     s.camera = CameraNode(snap);
@@ -1477,18 +1512,23 @@ static bool ApplyCast(const s6::world::Scene& s) {
     const int pose = s6::world::FindPose(s.playerPose);
     const int face = s6::world::FindFace(s.playerFace);
     uint32_t marks = 0u;
-    bool known = s6::world::FindMarks(s.playerMarks, marks) && pose >= 0 && face >= 0;
+    const int right = s6::world::FindHandItem(s.playerRightHand);
+    const int left = s6::world::FindHandItem(s.playerLeftHand);
+    bool known = s6::world::FindMarks(s.playerMarks, marks) && pose >= 0 && face >= 0 && right >= 0 && left >= 0;
     std::vector<StudioCast::Actor> cast;
     for (const s6::world::SceneActor& a : s.cast) {
-        const int model = s6::world::FindPedModel(a.model);
         const int actorPose = s6::world::FindPose(a.pose);
         const int actorFace = s6::world::FindFace(a.face);
         StudioCast::Actor actor{};
-        known = s6::world::FindMarks(a.marks, actor.marks) && known && model >= 0 && actorPose >= 0 && actorFace >= 0;
-        if (model < 0) {
+        const int actorRight = s6::world::FindHandItem(a.rightHand);
+        const int actorLeft = s6::world::FindHandItem(a.leftHand);
+        known = s6::world::FindMarks(a.marks, actor.marks) && known && actorPose >= 0 && actorFace >= 0 && actorRight >= 0 &&
+                actorLeft >= 0;
+        if (!SetModel(actor, a.model)) {
+            known = false;
             continue;
         }
-        actor.model = s6::world::kPedModels[static_cast<size_t>(model)].model;
+        actor.hands = { (std::max)(actorRight, 0), (std::max)(actorLeft, 0) };
         actor.pose = (std::max)(actorPose, 0);
         actor.face = (std::max)(actorFace, 0);
         actor.pos = { a.pos[0], a.pos[1], a.pos[2] };
@@ -1500,6 +1540,8 @@ static bool ApplyCast(const s6::world::Scene& s) {
         const char* refused = studio.SetPose(StudioCast::kCharacter, (std::max)(pose, 0));
         if (const char* why = studio.SetFace(StudioCast::kCharacter, (std::max)(face, 0))) refused = why;
         if (const char* why = studio.SetMarks(StudioCast::kCharacter, marks)) refused = why;
+        if (const char* why = studio.SetHand(StudioCast::kCharacter, StudioCast::kRight, (std::max)(right, 0))) refused = why;
+        if (const char* why = studio.SetHand(StudioCast::kCharacter, StudioCast::kLeft, (std::max)(left, 0))) refused = why;
         for (const StudioCast::Actor& actor : cast) {
             if (const char* why = studio.Add(actor)) refused = why;
         }

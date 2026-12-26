@@ -19,6 +19,7 @@ namespace {
 
 constexpr uint64_t kCreatePedOutfitVariant = 0x84FAC91ED5FE7B56ull;
 constexpr uint64_t kCreateObjectNoOffset = 0xB5D931480F975EE7ull;
+constexpr uint64_t kCreateWeaponObject = 0x369B62E9F091CA37ull;
 constexpr int32_t kNoOutfit = -15793149; // the value that the game's scripts pass
 constexpr uint8_t kTaskFinished = 5u;
 constexpr double kScriptGoneSec = 3.0;
@@ -34,24 +35,26 @@ constexpr std::array<uint8_t, 19> kUnpinBytes = { 0x41, 0x57, 0x41, 0x56, 0x41, 
 using PinFn = void (*)(void* holder, void* task);
 
 enum class Phase : uint8_t { Idle, Queued, Creating, Done };
+enum class Kind : uint8_t { Ped, Object, Weapon };
 
 struct Creation {
     Phase phase = Phase::Idle;
-    bool object = false; // else a ped
+    Kind kind = Kind::Ped;
     bool made = false;
-    uint64_t model = 0u;
+    uint64_t model = 0u; // of a weapon: its preset
     vise::Vec3 pos{};
     float headingRad = 0.0f;
     alignas(16) std::array<uint32_t, 4> pin{}; // the game's holder: word 0 is the strong handle
     uintptr_t heapOwner = 0u;                  // heap that holds the pin
     uint32_t scriptId = 0u;                    // script of that heap: the game gives the place of a dead one to the next
     double scriptSeenSec = 0.0;
-    vise::NativeHandle ped{};
+    vise::NativeHandle entity{};
 };
 
 std::mutex g_mutex;
 Creation g_ped;
 Creation g_object;
+Creation g_weapon;
 OldestScript g_oldestPed;
 OldestScript g_oldestObject;
 bool g_off = false; // after a fault
@@ -118,7 +121,7 @@ void Finish(Creation& c, const char* error) noexcept {
     c.phase = Phase::Done;
     c.made = (error == nullptr);
     if (error) {
-        c.ped = {};
+        c.entity = {};
         g_error.store(error, std::memory_order_release);
     }
 }
@@ -152,6 +155,32 @@ void PushObject(vise::NativeCall& nc, const Creation& c, uint32_t token) noexcep
     (void)nc.push_u64(token);
 }
 
+void PushWeapon(vise::NativeCall& nc, const Creation& c, uint32_t token) noexcept {
+    std::array<uint8_t, 144> desc{}; // the game takes this description by value
+    const uint32_t preset = static_cast<uint32_t>(c.model);
+    std::memcpy(desc.data() + 20, &preset, sizeof(preset));
+    std::memcpy(desc.data() + 64, &c.pos.x, sizeof(float));
+    std::memcpy(desc.data() + 68, &c.pos.y, sizeof(float));
+    std::memcpy(desc.data() + 72, &c.pos.z, sizeof(float));
+    desc[102] = 1u; // both as in the scripts of the game
+    desc[120] = 1u;
+    for (std::size_t at = 0; at < desc.size(); at += sizeof(uint64_t)) {
+        uint64_t cell = 0u;
+        std::memcpy(&cell, desc.data() + at, sizeof(cell));
+        (void)nc.push_u64(cell);
+    }
+    (void)nc.push_u64(0u);
+    (void)nc.push_u64(token);
+}
+
+struct Recipe {
+    uint64_t native;
+    void (*push)(vise::NativeCall&, const Creation&, uint32_t) noexcept;
+};
+constexpr std::array<Recipe, 3> kRecipes = {{ // in the order of Kind
+    { kCreatePedOutfitVariant, &PushPed }, { kCreateObjectNoOffset, &PushObject }, { kCreateWeaponObject, &PushWeapon },
+}};
+
 void StepThunk(void* user) {
     auto& ctx = *static_cast<StepContext*>(user);
     Creation& c = *ctx.creation;
@@ -161,7 +190,7 @@ void StepThunk(void* user) {
     }
 
     if (c.phase == Phase::Queued) {
-        const uint32_t token = c.object ? ctx.script->objectTaskToken : ctx.script->pedTaskToken;
+        const uint32_t token = c.kind == Kind::Ped ? ctx.script->pedTaskToken : ctx.script->objectTaskToken;
         if (token == 0u || !ctx.scriptStays) {
             return;
         }
@@ -171,10 +200,10 @@ void StepThunk(void* user) {
             return;
         }
         vise::NativeCall nc{};
-        (c.object ? PushObject : PushPed)(nc, c, token);
+        const Recipe& recipe = kRecipes[static_cast<std::size_t>(c.kind)];
+        recipe.push(nc, c, token);
         ctx.started = true;
-        const vise_status_t status = ctx.host->invoke_native(
-            ctx.host->ctx, c.object ? kCreateObjectNoOffset : kCreatePedOutfitVariant, &nc.ctx);
+        const vise_status_t status = ctx.host->invoke_native(ctx.host->ctx, recipe.native, &nc.ctx);
         const uint64_t task = nc.return_u64();
         g_off = g_off || status == VISE_ERR_INTERNAL; // the call faulted
         if (status != VISE_OK || task < 0x10000u) {
@@ -203,26 +232,26 @@ void StepThunk(void* user) {
     }
     c.scriptSeenSec = ctx.script->nowSec;
     uint8_t taskStatus = 0u;
-    vise::NativeHandle ped{};
-    if (!ReadTask(StrongTarget(owner, c.pin[0]), taskStatus, ped) || taskStatus < kTaskFinished) {
+    vise::NativeHandle entity{};
+    if (!ReadTask(StrongTarget(owner, c.pin[0]), taskStatus, entity) || taskStatus < kTaskFinished) {
         return;
     }
     ctx.started = true;
     reinterpret_cast<PinFn>(ctx.script->imageBase + kUnpinRva)(c.pin.data(), nullptr);
-    c.ped = ped;
-    Finish(c, c.object || ped.valid() ? nullptr : "the game made no ped");
+    c.entity = entity;
+    Finish(c, c.kind == Kind::Object || entity.valid() ? nullptr : "the game made nothing");
 }
 
 bool Busy(const Creation& c) noexcept { return c.phase == Phase::Queued || c.phase == Phase::Creating; }
 
-bool Queue(Creation& c, bool object, uint64_t model, const vise::Vec3& pos, float headingRad) noexcept {
+bool Queue(Creation& c, Kind kind, uint64_t model, const vise::Vec3& pos, float headingRad) noexcept {
     std::lock_guard<std::mutex> lock(g_mutex);
     if (g_off || c.phase != Phase::Idle || model == 0u) {
         return false;
     }
     c = {};
     c.phase = Phase::Queued;
-    c.object = object;
+    c.kind = kind;
     c.model = model;
     c.pos = pos;
     c.headingRad = headingRad;
@@ -230,7 +259,7 @@ bool Queue(Creation& c, bool object, uint64_t model, const vise::Vec3& pos, floa
     return true;
 }
 
-State Take(Creation& c, vise::NativeHandle& outPed) noexcept {
+State Take(Creation& c, vise::NativeHandle& outEntity) noexcept {
     std::lock_guard<std::mutex> lock(g_mutex);
     if (c.phase == Phase::Idle) {
         return State::Idle;
@@ -238,7 +267,7 @@ State Take(Creation& c, vise::NativeHandle& outPed) noexcept {
     if (c.phase != Phase::Done) {
         return State::Waiting;
     }
-    outPed = c.ped;
+    outEntity = c.entity;
     const bool made = c.made;
     c = {};
     return made ? State::Ready : State::Failed;
@@ -263,17 +292,21 @@ bool ReadTask(uintptr_t task, uint8_t& outStatus, vise::NativeHandle& outPed) no
 }
 
 bool Request(uint64_t model, const vise::Vec3& pos, float headingRad) noexcept {
-    return Queue(g_ped, false, model, pos, headingRad);
+    return Queue(g_ped, Kind::Ped, model, pos, headingRad);
 }
 
 State Poll(vise::NativeHandle& outPed) noexcept { return Take(g_ped, outPed); }
 
-bool RequestObject(uint64_t model, const vise::Vec3& pos) noexcept { return Queue(g_object, true, model, pos, 0.0f); }
+bool RequestObject(uint64_t model, const vise::Vec3& pos) noexcept { return Queue(g_object, Kind::Object, model, pos, 0.0f); }
 
 State PollObject() noexcept {
     vise::NativeHandle unused{};
     return Take(g_object, unused);
 }
+
+bool RequestWeapon(uint32_t preset, const vise::Vec3& pos) noexcept { return Queue(g_weapon, Kind::Weapon, preset, pos, 0.0f); }
+
+State PollWeapon(vise::NativeHandle& outWeapon) noexcept { return Take(g_weapon, outWeapon); }
 
 void Step(const vise_host_api_v1* host, const Script& script) noexcept {
     std::lock_guard<std::mutex> lock(g_mutex);
@@ -283,7 +316,7 @@ void Step(const vise_host_api_v1* host, const Script& script) noexcept {
     const uint32_t id = ScriptIdOf(script.thread);
     const bool pedStays = id != 0u && script.hasPed && g_oldestPed.Is(id, script.nowSec);
     const bool objStays = id != 0u && script.hasObject && g_oldestObject.Is(id, script.nowSec);
-    for (Creation* c : { &g_ped, &g_object }) {
+    for (Creation* c : { &g_ped, &g_object, &g_weapon }) {
         if (!Busy(*c)) {
             continue;
         }
@@ -291,14 +324,14 @@ void Step(const vise_host_api_v1* host, const Script& script) noexcept {
             Finish(*c, "creation is off until restart");
             continue;
         }
-        StepContext ctx{ host, &script, c, id, c->object ? objStays : pedStays };
+        StepContext ctx{ host, &script, c, id, c->kind == Kind::Ped ? pedStays : objStays };
         if (InvokeGuarded(StepThunk, &ctx).faulted && ctx.started) {
             // The game's own state is unknown now: never ask again in this session.
             g_off = true;
             Finish(*c, "creation failed, off until restart");
         }
     }
-    g_waiting.store(Busy(g_ped) || Busy(g_object), std::memory_order_release);
+    g_waiting.store(Busy(g_ped) || Busy(g_object) || Busy(g_weapon), std::memory_order_release);
 }
 
 bool Waiting() noexcept { return g_waiting.load(std::memory_order_acquire); }

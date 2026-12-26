@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
-// Poses, facial expressions and marks on the face, all from the game's own files. Each entry was tried in game.
+// Poses, facial expressions, marks on the face and things to hold, all from the game's own files. Each entry was tried in game.
 // The ids go into scene files and MCP commands: never rename or reuse one.
 // Scenario names: shyncf-source/gta6-runtime-hashes. Facial clip names: Florinida Research Library.
 
@@ -13,13 +13,22 @@
 
 namespace s6::world {
 
+// One picture of a movement of the game. The ped holds it, in the air too.
+struct PoseClip {
+    const char* dict = nullptr;
+    const char* name = nullptr;
+    float phase = 0.0f; // 0 to 1 in the movement
+};
+
 struct Pose {
     const char* label;
     const char* id;
-    const char* scenario; // nullptr = no pose
+    const char* scenario; // nullptr = a clip, or no pose
+    PoseClip clip{};
+    bool grips = false; // the hands are closed already
 };
 
-inline constexpr std::array<Pose, 29> kPoses = {{
+inline constexpr std::array<Pose, 41> kPoses = {{
     { "None",                    "none",             nullptr },
     { "Arms Crossed",            "arms_crossed",     "stand_armscrossed" },
     { "Look at Phone",           "phone",            "stand_cellphone" },
@@ -49,6 +58,32 @@ inline constexpr std::array<Pose, 29> kPoses = {{
     { "Lean and Smoke (needs a wall)",  "lean_smoke", "lean_wall_back_smoke" },
     { "Lean with Phone (needs a wall)", "lean_phone", "lean_wall_back_cellphone" },
     { "Lean Left (needs a wall)",       "lean_left",  "lean_wall_onleft" },
+    // Movements held still, seen on a woman and on a man. The names of the clips are those of the game.
+    { "Action: Side Dive",       "dive_side",        nullptr,
+      { "gameplay@locomotion@female_generic@evasion@dive@idle@right", "start_fwd_45", 0.38f } },
+    { "Action: Wide Dive",       "dive_wide",        nullptr,
+      { "gameplay@locomotion@female_generic@evasion@dive@idle@left", "start_fwd_-45", 0.35f } },
+    { "Action: Forward Dive",    "dive_forward",     nullptr,
+      { "gameplay@locomotion@male_generic@evasion@dive@idle@right", "start_fwd_45", 0.38f } },
+    { "Action: Aim",             "aim",              nullptr,
+      { "gameplay@ai_combat@cop_f@shortarm@base@standing@aim@idle@stance_lw", "aim_def_front", 0.2f }, true },
+    { "Action: Aim, One Hand",   "aim_one_hand",     nullptr,
+      { "gameplay@ai_combat@gang_m@shortarm@base@standing@aim@idle@stance_lw", "aim_def_front_rh", 0.2f }, true },
+    { "Action: Aim, Kneeling",   "aim_kneel",        nullptr,
+      { "gameplay@ai_combat@cop_m@shortarm@base@crouch_knee@aim@idle@stance_lw", "aim_def_front", 0.2f }, true },
+    { "Action: Slide",           "slide",            nullptr,
+      { "gameplay@locomotion@male_generic@terrain@sliding@normal@var_a@high_intensity", "slide_high", 0.4f } },
+    { "Action: Fall",            "fall",             nullptr,
+      { "gameplay@traversal@generic@fall@ground@normal@feet_first", "fall_casual", 0.3f } },
+    { "Action: Jump",            "jump",             nullptr,
+      { "gameplay@traversal@generic@jump@ground@normal@stand@run@flat@casual@long@var_a", "jump_rf", 0.4f } },
+    { "Action: Startled",        "startled",         nullptr,
+      { "gameplay@ai_combat@amb_m@shortarm@timid@standing@aim_outro@surrender@idle_turn@stance_lw@rh_2h@set_a", "fwd_0",
+        0.5f } },
+    { "Action: Open Arms",       "open_arms",        nullptr,
+      { "gameplay@gestures@amb@female@common@standing", "f_mock_wave_fronthigh_lr_001", 0.5f } },
+    { "Action: Point",           "point",            nullptr,
+      { "gameplay@gestures@amb@male@common@standing", "m_pos_point_frontmid_r_001", 0.5f } },
 }};
 
 struct FaceClip {
@@ -104,12 +139,34 @@ inline constexpr std::array<Mark, 10> kMarks = {{ // a set of marks is one bit f
     { "Cut: Nose",        "nose_cut",       0x9CBAFDCCu },
     { "Covered in Blood", "blood_heavy",    0x854DA60Eu },
     { "Mud",              "mud",            0x3FA888ECu },
-    { "Soot",             "soot",           0x44FEF28Fu },
+    { "Burnt",            "burnt",          0x44FEF28Fu },
 }};
 inline constexpr std::uint32_t kAllMarks = (1u << kMarks.size()) - 1u;
 
+// Weapons of the game, by the name of a preset that its scripts use. Each was seen in a hand.
+struct HandItem {
+    const char* label;
+    const char* id;
+    const char* preset; // nullptr = an empty hand
+};
+
+inline constexpr std::array<HandItem, 11> kHandItems = {{
+    { "None",                    "none",           nullptr },
+    { "Pistol",                  "pistol",         "weaponpreset_pistol_polymer_standard" },
+    { "Service Pistol",          "pistol_service", "weaponpreset_pistol_service_standard" },
+    { "Revolver",                "revolver",       "weaponpreset_revolver_civilian_standard" },
+    { "Micro SMG",               "smg_micro",      "weaponpreset_smg_micro_standard" },
+    { "Pump Shotgun",            "shotgun_pump",   "weaponpreset_shotgun_pumpaction_short" },
+    { "Double-Barrel Shotgun",   "shotgun_double", "weaponpreset_shotgun_double_standard" },
+    { "Carbine",                 "carbine",        "weaponpreset_autorifle_carbine_standard" },
+    { "Short Assault Rifle",     "rifle_short",    "weaponpreset_autorifle_assault_short" },
+    { "Baseball Bat",            "bat",            "weaponpreset_melee_bat_wood" },
+    { "Knife",                   "knife",          "weaponpreset_melee_knife_combat" },
+}};
+
 inline constexpr int kPoseCount = static_cast<int>(kPoses.size());
 inline constexpr int kFaceCount = static_cast<int>(kFaces.size());
+inline constexpr int kHandItemCount = static_cast<int>(kHandItems.size());
 
 template <class Table>
 constexpr int FindById(const Table& table, std::string_view id) noexcept { // -1 = unknown
@@ -122,6 +179,7 @@ constexpr int FindById(const Table& table, std::string_view id) noexcept { // -1
 }
 inline constexpr int FindPose(std::string_view id) noexcept { return FindById(kPoses, id); }
 inline constexpr int FindFace(std::string_view id) noexcept { return FindById(kFaces, id); }
+inline constexpr int FindHandItem(std::string_view id) noexcept { return FindById(kHandItems, id); }
 
 inline std::vector<std::string> MarkIds(std::uint32_t marks) {
     std::vector<std::string> ids;

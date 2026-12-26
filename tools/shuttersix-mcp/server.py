@@ -803,7 +803,7 @@ def manage_scenes(
     here: bool = True,
     situation: Literal["duo_selfie", "photo_shoot", "beach_day", "street_crew", "club_night", "police_stop"] | None = None,
 ) -> dict[str, Any]:
-    """Saves and loads whole scenes: camera, time, weather, headlights, filter, LUT, lens, lights, pose, expression, face marks and cast.
+    """Saves and loads whole scenes: camera, time, weather, headlights, filter, LUT, lens, lights, pose, expression, face marks, hand items and cast.
     load with here=True rebuilds the scene around the character, here=False at the place where it was saved.
     load_studio takes only the walls and the lights of the scene and puts them around the character: a studio to use again.
     action='stage' sets up a ready-made situation around the character. It replaces the current cast and lights."""
@@ -819,20 +819,27 @@ def direct_cast(
     pose: str | None = None,
     face: str | None = None,
     marks: list[str] | None = None,
+    right_hand: str | None = None,
+    left_hand: str | None = None,
     turn_to_camera: bool = False,
     look_at_camera: bool | None = None,
     move_right_m: float = 0.0,
     move_away_m: float = 0.0,
     turn_deg: float = 0.0,
     add_ped: str | None = None,
+    add_ped_model: str | None = None,
     at_camera: bool = True,
     remove: bool = False,
     clear_cast: bool = False,
     show_catalog: bool = False,
 ) -> dict[str, Any]:
     """Poses, facial expressions and extra people (8 at most). actor=-1 is the player character, 0.. a member of `cast`.
-    show_catalog=True returns every pose, face, mark and ped model name; 'none' stops a pose or an expression.
+    show_catalog=True returns every pose, face, mark, hand item and ped model name; 'none' stops a pose or an expression.
     marks puts wounds and dirt of the game on the face, several at once (["black_eye", "mud"]). It is the whole set: [] cleans.
+    right_hand and left_hand hold a weapon of the game, for the picture only ("pistol", "bat"); "none" empties the hand.
+    Poses dive_side, dive_wide, dive_forward, aim, aim_one_hand, aim_kneel, slide, fall, jump, startled, open_arms and point
+    are one moment of a movement, held still. Side dive with two pistols: pose="dive_side", right_hand="pistol", left_hand="pistol".
+    add_ped_model adds any person of the game by the name of the model ("s_m_x_aa_clubdj_00"), placed as add_ped.
     look_at_camera=True turns the actor's head and eyes toward the current camera position; False clears look-at.
     add_ped puts someone 2.5 m in front of the camera, or beside the character with at_camera=False.
     Moves are in metres as the camera sees them. All of it ends 10 s after FreeCam and Photo Mode are both closed."""
@@ -843,6 +850,10 @@ def direct_cast(
         args["face"] = face
     if marks is not None:
         args["marks"] = list(marks)
+    if right_hand is not None:
+        args["right_hand"] = right_hand
+    if left_hand is not None:
+        args["left_hand"] = left_hand
     if turn_to_camera:
         args["turn_to_camera"] = True
     if look_at_camera is not None:
@@ -851,6 +862,9 @@ def direct_cast(
         args["move"] = {"right_m": float(move_right_m), "away_m": float(move_away_m), "turn_deg": float(turn_deg)}
     if add_ped is not None:
         args["add_ped"] = add_ped
+    if add_ped_model is not None:
+        args["add_ped_model"] = add_ped_model
+    if add_ped is not None or add_ped_model is not None:
         args["at_camera"] = at_camera
     if remove:
         args["remove"] = True

@@ -157,9 +157,13 @@ void SyncVmFromRuntime(const Config& config) {
     g_vm.characterPose = snap.character.pose;
     g_vm.characterFace = snap.character.face;
     g_vm.characterMarks = snap.character.marks;
+    g_vm.characterRightHand = snap.character.hands[StudioCast::kRight];
+    g_vm.characterLeftHand = snap.character.hands[StudioCast::kLeft];
     g_vm.cast.clear();
     for (const StudioCast::Actor& a : snap.cast) {
-        s6::ui::CastMemberUi member{ std::to_string(g_vm.cast.size() + 1), a.pose, a.face, a.marks };
+        s6::ui::CastMemberUi member{ std::to_string(g_vm.cast.size() + 1), a.pose, a.face, a.marks,
+                                         a.hands[StudioCast::kRight], a.hands[StudioCast::kLeft] };
+        if (!a.modelName.empty()) member.name += ". " + a.modelName;
         for (const s6::world::PedModel& m : s6::world::kPedModels) {
             if (m.model == a.model) {
                 member.name += std::string(". ") + m.label;
@@ -471,6 +475,8 @@ s6::ui::RangefinderCallbacks MakeCallbacks() {
             case StudioOp::Stage: (void)FreeCam::StageSituation(value); break;
             case StudioOp::Everyone: FreeCam::CopyPoseToEveryone(actor); break;
             case StudioOp::LookAtCamera: FreeCam::LookAtCamera(actor, value != 0); break;
+            case StudioOp::RightHand: FreeCam::SetHandItem(actor, StudioCast::kRight, value); break;
+            case StudioOp::LeftHand: FreeCam::SetHandItem(actor, StudioCast::kLeft, value); break;
             case StudioOp::Marks: FreeCam::SetFaceMarks(actor, static_cast<uint32_t>(value)); break;
         }
     };

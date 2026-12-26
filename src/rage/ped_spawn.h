@@ -2,7 +2,8 @@
 #pragma once
 
 // Creates one ped at a time with PED::_CREATE_PED_OUTFIT_VARIANT, the call that the game's own scripts make, and one
-// object at a time with OBJECT::CREATE_OBJECT_NO_OFFSET. The two do not wait for each other.
+// object at a time with OBJECT::CREATE_OBJECT_NO_OFFSET, and one weapon at a time as an object without an owner.
+// The three do not wait for each other.
 // The game answers with an asynchronous task. The task lives on the heap of the running script: it must be pinned
 // there, else the game frees it under the creation and crashes.
 //
@@ -56,6 +57,10 @@ State Poll(vise::NativeHandle& outPed) noexcept;
 // The same for an object. Ready does not say which object it is: look for the model at the place that was asked.
 bool RequestObject(uint64_t model, const vise::Vec3& pos) noexcept;
 State PollObject() noexcept;
+
+// A weapon with all its parts, from one of the presets of the game (JOAAT). Ready comes with the object.
+bool RequestWeapon(uint32_t preset, const vise::Vec3& pos) noexcept;
+State PollWeapon(vise::NativeHandle& outWeapon) noexcept;
 
 // Does the work. Called by the script hook, on the script thread, also while nothing waits: it learns which script stays.
 void Step(const vise_host_api_v1* host, const Script& script) noexcept;
